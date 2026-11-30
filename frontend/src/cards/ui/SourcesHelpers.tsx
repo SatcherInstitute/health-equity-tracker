@@ -97,6 +97,10 @@ function formatTimePeriodRange({ min, max }: TimePeriodRange): string {
 // one metric. Wide historical tables keep a row for every year even when the
 // requested metric starts later (HIV PrEP starts in 2017), so those empty rows
 // would otherwise stretch the range back to the table's first year.
+// Every number left in the row is a requested metric: removeUnrequestedColumns
+// has already stripped the rest, and fips and demographic values are strings.
+// A query for two metrics with different coverage gets the union, which is the
+// span the card actually draws.
 function rowHasMetricValue(row: HetRow): boolean {
   return Object.entries(row).some(
     ([key, value]) =>
