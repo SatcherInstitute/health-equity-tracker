@@ -6,6 +6,8 @@ const NOISE_PATTERNS = [
   'Failed to fetch dynamically imported module',
   // Safari's wording for the same stale-chunk failure after a deploy
   'Importing a module script failed',
+  // Firefox's wording
+  'error loading dynamically imported module',
   'Non-Error exception captured',
   'ChunkLoadError',
   'Script error.',
