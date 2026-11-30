@@ -74,6 +74,8 @@ For intersectional topics (e.g. HIV prevalence for Black women), `MetricConfig.m
 
 Global UI state is managed with Jotai atoms, URL-synced via `jotai-location` (`src/utils/sharedSettingsState.ts`).
 
+**Card footer source years come from the rendered rows, not the metadata.** `Sources.tsx` derives each "(data from YYYY)" label from the min/max `time_period` of the rows in `queryResponses` (`getDerivedSourceYears` in `cards/ui/SourcesHelpers.tsx`), so a card cannot disagree with the data it draws. The derived label applies only to a response's primary dataset (the first `consumedDatasetIds` entry); joined sources such as ACS population keep their `original_data_sourced` label, as does any response whose rows carry no `time_period`. Rows with no numeric metric value are ignored, because a wide historical table keeps a row for every year even when a metric starts later (HIV PrEP starts in 2017). `VariableProvider.removeUnrequestedColumns` keeps `time_period` on current queries too for this reason, but most current tables drop the column (`preserve_only_current_time_period_rows` defaults to `keep_time_period_col=False`), so their footers still use the hand-maintained `original_data_sourced` until the backend keeps it.
+
 **Absence taxonomy for maps:** Three distinct reasons a geography's value can be absent, each requiring a different visual signal and label (see `src/charts/mapGlobals.ts`):
 
 - `DATA_SUPPRESSED` (grey fill, "Suppressed"): the source measured this rate and withheld it to protect privacy. Only provable from the rate's own `suppressionFlagMetricId` column and applies only to that metric and its numerator.
