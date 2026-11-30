@@ -17,7 +17,8 @@ import type { ColorScheme } from './choroplethMap/types'
 //                    so all three read as capitalized labels rather than prose.
 //   DATA_UNAVAILABLE the source does not publish this field at all. Denominators
 //                    come from a separate source (ACS), so a topic's suppression
-//                    rules can never apply to them.
+//                    rules can never apply to them. PHRMA is the exception: CMS
+//                    publishes its own denominators and suppresses those too.
 export const DATA_SUPPRESSED = 'Suppressed'
 export const NO_DATA_MESSAGE = 'No data'
 export const DATA_UNAVAILABLE = 'Unavailable'

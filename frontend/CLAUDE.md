@@ -78,7 +78,7 @@ Global UI state is managed with Jotai atoms, URL-synced via `jotai-location` (`s
 
 - `DATA_SUPPRESSED` (grey fill, "Suppressed"): the source measured this rate and withheld it to protect privacy. Only provable from the rate's own `suppressionFlagMetricId` column and applies only to that metric and its numerator.
 - `NO_DATA_MESSAGE` (white fill, "No data"): the source publishes this field but measured no value for this geography.
-- `DATA_UNAVAILABLE` (unavailable in tooltips, "Unavailable"): the source does not publish this field at all. Denominators come from a separate source (ACS), so a topic's suppression rules can never apply to them.
+- `DATA_UNAVAILABLE` (unavailable in tooltips, "Unavailable"): the source does not publish this field at all. Denominators come from a separate source (ACS), so a topic's suppression rules can never apply to them. Exception: PHRMA (Medicare) denominators come from CMS itself and are suppressed alongside the numerators, so `processPhrmaData` labels any null count as suppressed.
 
 A `MetricConfig` must declare its `suppressionFlagMetricId` so the map can distinguish suppressed from missing. Cards must include that column in their requested `metricIds` or data preprocessing strips it.
 
