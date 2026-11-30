@@ -132,11 +132,12 @@ export const processPhrmaData = (
       fieldConfig:
         | typeof countColsMap.numeratorConfig
         | typeof countColsMap.denominatorConfig,
+      missingLabel: string,
     ) => {
       if (!fieldConfig) return
 
       const value = row[fieldConfig.metricId]
-      if (value === null) return DATA_SUPPRESSED
+      if (value === null) return missingLabel
       if (value >= 0) return value.toLocaleString()
       return value
     }
@@ -145,10 +146,18 @@ export const processPhrmaData = (
     const denominatorId = countColsMap?.denominatorConfig?.metricId
 
     if (numeratorId) {
-      newRow[numeratorId] = processField(countColsMap?.numeratorConfig)
+      // CMS suppresses small adherence counts, so a null numerator is withheld
+      newRow[numeratorId] = processField(
+        countColsMap?.numeratorConfig,
+        DATA_SUPPRESSED,
+      )
     }
     if (denominatorId) {
-      newRow[denominatorId] = processField(countColsMap?.denominatorConfig)
+      // Beneficiary counts are not subject to suppression, so a null is missing
+      newRow[denominatorId] = processField(
+        countColsMap?.denominatorConfig,
+        DATA_UNAVAILABLE,
+      )
     }
 
     return newRow

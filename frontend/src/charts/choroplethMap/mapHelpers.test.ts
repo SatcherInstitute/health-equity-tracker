@@ -6,6 +6,7 @@ import {
   createDataMap,
   getMaternalContextByFips,
   getMaternalContextEntries,
+  processPhrmaData,
 } from './mapHelpers'
 
 const metric = {
@@ -166,5 +167,39 @@ describe('maternal care context tooltip entries', () => {
     })
     expect(entry['Adequate prenatal care']).toEqual('70.2% of live births')
     expect(entry['Living in a maternity care desert']).toBeUndefined()
+  })
+})
+
+describe('processPhrmaData suppressed vs unavailable labels', () => {
+  const phrmaCountColsMap = {
+    numeratorConfig: { metricId: 'statins_adherence_estimated_total' },
+    denominatorConfig: { metricId: 'statins_beneficiaries_estimated_total' },
+  } as any
+
+  it('labels a missing numerator as suppressed', () => {
+    const [row] = processPhrmaData(
+      [
+        {
+          statins_adherence_estimated_total: null,
+          statins_beneficiaries_estimated_total: 1200,
+        },
+      ],
+      phrmaCountColsMap,
+    )
+    expect(row.statins_adherence_estimated_total).toEqual(DATA_SUPPRESSED)
+    expect(row.statins_beneficiaries_estimated_total).toEqual('1,200')
+  })
+
+  it('labels a missing denominator as unavailable, not suppressed', () => {
+    const [row] = processPhrmaData(
+      [
+        {
+          statins_adherence_estimated_total: null,
+          statins_beneficiaries_estimated_total: null,
+        },
+      ],
+      phrmaCountColsMap,
+    )
+    expect(row.statins_beneficiaries_estimated_total).toEqual(DATA_UNAVAILABLE)
   })
 })
