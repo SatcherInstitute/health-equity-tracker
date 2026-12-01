@@ -17,7 +17,7 @@ import type {
   DataTypeId,
 } from '../data/config/MetricConfigTypes'
 import { GEORGIA_FIPS, USA_FIPS } from '../data/utils/ConstantsGeography'
-import { Fips } from '../data/utils/Fips'
+import { Fips, isFipsString } from '../data/utils/Fips'
 import { FIPS_MAP } from '../data/utils/FipsData'
 import { flag } from '../featureFlags'
 
@@ -327,19 +327,27 @@ function getValidatedSelections(
   return validated
 }
 
-function getFipsListFromMadlib(madlib: MadLib) {
-  const madLibMode = madlib.id
+// getValidatedSelections already cleans URL input, so this is a backstop: a
+// madlib built some other way (or by a stale bundle) still renders the mode's
+// default location instead of throwing in `new Fips()`.
+function getFipsFromMadlibSlot(madlib: MadLib, index: number): Fips {
+  const code = getPhraseValue(madlib, index)
+  if (code && isFipsString(code)) return new Fips(code)
+  const fallback = madlib.defaultSelections[index]
+  return new Fips(fallback && isFipsString(fallback) ? fallback : USA_FIPS)
+}
 
-  switch (madLibMode) {
+function getFipsListFromMadlib(madlib: MadLib): Fips[] {
+  switch (madlib.id) {
     case 'disparity':
-      return [new Fips(getPhraseValue(madlib, 3))]
+      return [getFipsFromMadlibSlot(madlib, 3)]
     case 'comparegeos':
       return [
-        new Fips(getPhraseValue(madlib, 3)),
-        new Fips(getPhraseValue(madlib, 5)),
+        getFipsFromMadlibSlot(madlib, 3),
+        getFipsFromMadlibSlot(madlib, 5),
       ]
     case 'comparevars':
-      return [new Fips(getPhraseValue(madlib, 5))]
+      return [getFipsFromMadlibSlot(madlib, 5)]
   }
 }
 
