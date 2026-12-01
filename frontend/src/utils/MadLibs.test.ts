@@ -117,7 +117,7 @@ describe('getFipsListFromMadlib', () => {
   })
 
   test('falls back to the default location for a missing or invalid slot', () => {
-    for (const code of [undefined, '135', '']) {
+    for (const code of [undefined, '135', '', '99', '13999']) {
       const activeSelections = { 1: 'hiv', 3: code } as Record<number, string>
       expect(
         getFipsListFromMadlib({ ...disparity, activeSelections })[0].code,

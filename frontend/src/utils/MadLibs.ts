@@ -330,11 +330,20 @@ function getValidatedSelections(
 // getValidatedSelections already cleans URL input, so this is a backstop: a
 // madlib built some other way (or by a stale bundle) still renders the mode's
 // default location instead of throwing in `new Fips()`.
+// isFipsString only checks the format; a well-formed code missing from
+// FIPS_MAP would still throw later in getDisplayName().
+function isKnownFips(code: string): boolean {
+  return isFipsString(code) && Object.hasOwn(FIPS_MAP, code)
+}
+
 function getFipsFromMadlibSlot(madlib: MadLib, index: number): Fips {
   const code = getPhraseValue(madlib, index)
-  if (code && isFipsString(code)) return new Fips(code)
+  if (code && isKnownFips(code)) return new Fips(code)
   const fallback = madlib.defaultSelections[index]
-  return new Fips(fallback && isFipsString(fallback) ? fallback : USA_FIPS)
+  console.warn(
+    `MadLib ${madlib.id} slot ${index} has unknown FIPS "${code}"; using default`,
+  )
+  return new Fips(fallback && isKnownFips(fallback) ? fallback : USA_FIPS)
 }
 
 function getFipsListFromMadlib(madlib: MadLib): Fips[] {
