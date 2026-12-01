@@ -117,6 +117,7 @@ describe('getFipsListFromMadlib', () => {
   })
 
   test('falls back to the default location for a missing or invalid slot', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     for (const code of [undefined, '135', '', '99', '13999']) {
       const activeSelections = { 1: 'hiv', 3: code } as Record<number, string>
       expect(
@@ -135,5 +136,7 @@ describe('getFipsListFromMadlib', () => {
         activeSelections: { 1: 'hiv', 3: 'covid', 5: '135' },
       })[0].code,
     ).toBe(comparevars.defaultSelections[5])
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
   })
 })
