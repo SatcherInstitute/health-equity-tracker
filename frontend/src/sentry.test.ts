@@ -1,11 +1,14 @@
 import { handlePreloadError, isNoise } from './sentry'
 
 describe('isNoise', () => {
-  test('filters stale-chunk errors from Chrome and Safari', () => {
+  test('filters stale-chunk errors from Chrome, Safari, and Firefox', () => {
     expect(
       isNoise('Failed to fetch dynamically imported module: /assets/a.js'),
     ).toBe(true)
     expect(isNoise('Importing a module script failed.')).toBe(true)
+    expect(
+      isNoise('error loading dynamically imported module: /assets/a.js'),
+    ).toBe(true)
   })
 
   test('keeps real errors', () => {
