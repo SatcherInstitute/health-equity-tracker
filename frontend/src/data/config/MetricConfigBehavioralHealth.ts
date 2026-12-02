@@ -133,18 +133,23 @@ export type BehavioralHealthMetricId =
   | 'ahr_18plus_population_pct'
   | 'depression_pct_share'
   | 'depression_per_100k'
+  | 'depression_per_100k_is_suppressed'
   | 'depression_estimated_total'
   | 'excessive_drinking_pct_share'
   | 'excessive_drinking_pct_rate'
+  | 'excessive_drinking_pct_rate_is_suppressed'
   | 'excessive_drinking_estimated_total'
   | 'frequent_mental_distress_pct_share'
   | 'frequent_mental_distress_per_100k'
+  | 'frequent_mental_distress_per_100k_is_suppressed'
   | 'frequent_mental_distress_estimated_total'
   | 'non_medical_drug_use_pct_share'
   | 'non_medical_drug_use_per_100k'
+  | 'non_medical_drug_use_per_100k_is_suppressed'
   | 'non_medical_drug_use_estimated_total'
   | 'suicide_pct_share'
   | 'suicide_per_100k'
+  | 'suicide_per_100k_is_suppressed'
   | 'suicide_estimated_total'
 
 export const DEPRESSION_METRICS: DataTypeConfig[] = [
@@ -194,6 +199,7 @@ export const DEPRESSION_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Cases of depression per 100k adults',
         shortLabel: 'cases per 100k adults',
         type: 'per100k',
+        suppressionFlagMetricId: 'depression_per_100k_is_suppressed',
         rateNumeratorMetric: {
           metricId: 'depression_estimated_total',
           chartTitle: 'Cases of depression',
@@ -259,6 +265,7 @@ export const EXCESSIVE_DRINKING_METRICS: DataTypeConfig[] = [
         chartTitle: 'Excessive drinking cases',
         shortLabel: '% of adults',
         type: 'pct_rate',
+        suppressionFlagMetricId: 'excessive_drinking_pct_rate_is_suppressed',
       },
     },
   },
@@ -312,6 +319,7 @@ export const SUBSTANCE_MISUSE_METRICS: DataTypeConfig[] = [
         chartTitle: 'Non-medical drug use',
         shortLabel: 'cases per 100k adults',
         type: 'per100k',
+        suppressionFlagMetricId: 'non_medical_drug_use_per_100k_is_suppressed',
 
         rateNumeratorMetric: {
           metricId: 'non_medical_drug_use_estimated_total',
@@ -378,6 +386,8 @@ export const FREQUENT_MENTAL_DISTRESS_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Frequent mental distress cases per 100k adults',
         shortLabel: 'cases per 100k adults',
         type: 'per100k',
+        suppressionFlagMetricId:
+          'frequent_mental_distress_per_100k_is_suppressed',
 
         rateNumeratorMetric: {
           metricId: 'frequent_mental_distress_estimated_total',
@@ -435,6 +445,7 @@ export const SUICIDE_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Suicides per 100k people',
         shortLabel: 'suicides per 100k',
         type: 'per100k',
+        suppressionFlagMetricId: 'suicide_per_100k_is_suppressed',
 
         rateNumeratorMetric: {
           metricId: 'suicide_estimated_total',

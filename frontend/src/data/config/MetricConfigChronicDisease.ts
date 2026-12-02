@@ -21,18 +21,23 @@ export type ChronicDiseaseMetricId =
   | 'ahr_18plus_population_pct'
   | 'asthma_pct_share'
   | 'asthma_per_100k'
+  | 'asthma_per_100k_is_suppressed'
   | 'asthma_estimated_total'
   | 'cardiovascular_diseases_pct_share'
   | 'cardiovascular_diseases_per_100k'
+  | 'cardiovascular_diseases_per_100k_is_suppressed'
   | 'cardiovascular_diseases_estimated_total'
   | 'chronic_kidney_disease_pct_share'
   | 'chronic_kidney_disease_per_100k'
+  | 'chronic_kidney_disease_per_100k_is_suppressed'
   | 'chronic_kidney_disease_estimated_total'
   | 'copd_pct_share'
   | 'copd_per_100k'
+  | 'copd_per_100k_is_suppressed'
   | 'copd_estimated_total'
   | 'diabetes_pct_share'
   | 'diabetes_per_100k'
+  | 'diabetes_per_100k_is_suppressed'
   | 'diabetes_estimated_total'
 
 export const ASTHMA_METRICS: DataTypeConfig[] = [
@@ -67,6 +72,7 @@ export const ASTHMA_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Asthma cases per 100k adults',
         shortLabel: 'asthma per 100k adults',
         type: 'per100k',
+        suppressionFlagMetricId: 'asthma_per_100k_is_suppressed',
         rateNumeratorMetric: {
           metricId: 'asthma_estimated_total',
           shortLabel: 'asthma',
@@ -131,6 +137,8 @@ export const CARDIOVASCULAR_DISEASES_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Cases of cardiovascular diseases per 100k adults',
         shortLabel: 'cases per 100k adults',
         type: 'per100k',
+        suppressionFlagMetricId:
+          'cardiovascular_diseases_per_100k_is_suppressed',
         rateNumeratorMetric: {
           metricId: 'cardiovascular_diseases_estimated_total',
           shortLabel: 'cases',
@@ -196,6 +204,8 @@ export const CHRONIC_KIDNEY_DISEASE_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Chronic kidney disease per 100k adults',
         shortLabel: 'cases per 100k adults',
         type: 'per100k',
+        suppressionFlagMetricId:
+          'chronic_kidney_disease_per_100k_is_suppressed',
         rateNumeratorMetric: {
           metricId: 'chronic_kidney_disease_estimated_total',
           shortLabel: 'cases',
@@ -268,6 +278,7 @@ export const DIABETES_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Diabetes cases per 100k adults',
         shortLabel: 'cases per 100k adults',
         type: 'per100k',
+        suppressionFlagMetricId: 'diabetes_per_100k_is_suppressed',
         rateNumeratorMetric: {
           metricId: 'diabetes_estimated_total',
           shortLabel: 'cases',
@@ -331,6 +342,7 @@ export const COPD_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'COPD cases per 100k adults',
         shortLabel: 'cases per 100k adults',
         type: 'per100k',
+        suppressionFlagMetricId: 'copd_per_100k_is_suppressed',
         rateNumeratorMetric: {
           metricId: 'copd_estimated_total',
           shortLabel: 'cases',

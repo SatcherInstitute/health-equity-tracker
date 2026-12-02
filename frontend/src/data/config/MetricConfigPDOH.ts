@@ -136,6 +136,7 @@ export type PDOHMetricId =
   | 'total_us_congress_count'
   | 'total_us_congress_names'
   | 'voter_participation_pct_rate'
+  | 'voter_participation_pct_rate_is_suppressed'
   | 'women_executive_pct_relative_inequity'
   | 'women_state_leg_pct_relative_inequity'
   | 'women_this_race_executive_count'
@@ -171,6 +172,7 @@ export const VOTER_PARTICIPATION_METRICS: DataTypeConfig[] = [
         chartTitle: 'Voter participation',
         shortLabel: '% voter participation',
         type: 'pct_rate',
+        suppressionFlagMetricId: 'voter_participation_pct_rate_is_suppressed',
         timeSeriesCadence: 'fourYearly',
         isGeneralPopulationComparison: true,
         populationComparisonMetric: {

@@ -48,6 +48,7 @@ export type SDOHMetricId =
   | 'ahr_population_pct'
   | 'ahr_18plus_population_pct'
   | 'avoided_care_pct_rate'
+  | 'avoided_care_pct_rate_is_suppressed'
   | 'avoided_care_pct_share'
   | 'avoided_care_estimated_total'
   | 'poverty_count'
@@ -58,6 +59,7 @@ export type SDOHMetricId =
   | 'poverty_pop_estimated_total'
   | 'poverty_population_pct'
   | 'preventable_hospitalizations_per_100k'
+  | 'preventable_hospitalizations_per_100k_is_suppressed'
   | 'unemployment_estimated_total'
   | 'unemployment_pct_rate'
   | 'unemployment_pct_relative_inequity'
@@ -302,6 +304,7 @@ export const CARE_AVOIDANCE_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Care avoidance due to cost',
         shortLabel: '% avoided care',
         type: 'pct_rate',
+        suppressionFlagMetricId: 'avoided_care_pct_rate_is_suppressed',
         rateNumeratorMetric: {
           metricId: 'avoided_care_estimated_total',
           shortLabel: 'Avoided care',
@@ -359,6 +362,8 @@ export const PREVENTABLE_HOSP_METRICS: DataTypeConfig[] = [
           'Preventable hospitalizations per 100k adult Medicare enrollees',
         shortLabel: 'cases per 100k',
         type: 'per100k',
+        suppressionFlagMetricId:
+          'preventable_hospitalizations_per_100k_is_suppressed',
         isGeneralPopulationComparison: true,
         populationComparisonMetric: {
           chartTitle: '',
