@@ -617,11 +617,14 @@ def preserve_most_recent_year_rows_per_topic(df: pd.DataFrame, topic_prefixes: L
 
     """
 
-    # collect base_cols (non-metric id columns like state_name, race_and_ethnicity, etc.)
+    # collect base_cols (non-metric id columns like state_name, race_and_ethnicity, etc.).
+    # Suppression flags belong to their topic, not the id, or rows from different years would
+    # fail to merge whenever topics differ in their most recent year.
     base_cols = [
         col
         for col in df.columns
-        if not std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES) and col != std_col.TIME_PERIOD_COL
+        if not std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES + [std_col.IS_SUPPRESSED_SUFFIX])
+        and col != std_col.TIME_PERIOD_COL
     ]
 
     # split df based on data recency

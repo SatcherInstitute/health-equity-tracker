@@ -95,7 +95,12 @@
                 "value": 10.4,
                 "measure": {
                     "name": "Asthma"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },
@@ -199,7 +204,12 @@
                 "value": 10.1,
                 "measure": {
                     "name": "Avoided Care Due to Cost"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },
@@ -267,7 +277,12 @@
                 "value": 9.1,
                 "measure": {
                     "name": "Cardiovascular Diseases"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },
@@ -335,7 +350,12 @@
                 "value": 3.5,
                 "measure": {
                     "name": "Chronic Kidney Disease"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },
@@ -403,7 +423,12 @@
                 "value": 6.8,
                 "measure": {
                     "name": "Chronic Obstructive Pulmonary Disease"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },
@@ -635,7 +660,12 @@
                 "value": 11.5,
                 "measure": {
                     "name": "Diabetes"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },
