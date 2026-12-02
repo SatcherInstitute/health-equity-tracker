@@ -18,7 +18,7 @@ The user may pass a PR number as an argument (e.g. `/infra-test 4854`). If none 
 gh pr view [<number>] --json number,title,body,headRefName,baseRefName
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 GH_USER=$(gh api user -q .login)
-FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | awk '{print $1}')
+FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | cut -f1)
 ```
 
 Confirm the PR base is `main`. If the PR is already merged or closed, print an error and stop.

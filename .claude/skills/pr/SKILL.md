@@ -39,7 +39,7 @@ If there are commits, push the branch to the fork and open a draft-quality PR. T
 
 ```bash
 GH_USER=$(gh api user -q .login)
-FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | awk '{print $1}')
+FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | cut -f1)
 if [ "$CLAUDE_CODE_REMOTE" = "true" ]; then PUSH_REMOTE=origin; HEAD_SPEC="$BRANCH"
 elif [ -n "$FORK_REMOTE" ]; then PUSH_REMOTE=$FORK_REMOTE; HEAD_SPEC="${GH_USER}:${BRANCH}"
 else echo "No fork remote found. Run \`git remote -v\` and add your fork as a remote." >&2; exit 1; fi
@@ -74,7 +74,7 @@ Then gather everything the rest of the skill needs. **This is one call, not six.
 ```bash
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 GH_USER=$(gh api user -q .login)
-FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | awk '{print $1}')
+FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | cut -f1)
 git fetch origin main --quiet
 echo "REPO=$REPO FORK=$FORK_REMOTE"
 echo "=== changed files ==="; git diff origin/main --name-only
@@ -88,7 +88,7 @@ echo "=== commits on branch ==="; git log origin/main..HEAD --oneline
 HEAD_OWNER=$(gh pr view <number> --json headRepositoryOwner -q .headRepositoryOwner.login)
 HEAD_REPO=$(gh pr view <number> --json headRepository -q .headRepository.name)
 # the remote whose push URL is the head repo: origin for SatcherInstitute, the owner's fork otherwise
-PUSH_REMOTE=$(git remote -v | grep '(push)' | grep -iE "github\.com[/:]${HEAD_OWNER}/${HEAD_REPO}(\.git)?[[:space:]]" | head -1 | awk '{print $1}')
+PUSH_REMOTE=$(git remote -v | grep '(push)' | grep -iE "github\.com[/:]${HEAD_OWNER}/${HEAD_REPO}(\.git)?[[:space:]]" | head -1 | cut -f1)
 echo "Head: $HEAD_OWNER/$HEAD_REPO  PUSH_REMOTE=$PUSH_REMOTE"
 ```
 
