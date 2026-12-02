@@ -583,6 +583,17 @@ such as a `GEMINI_MODEL` swap or new `normalizeInsightResponse` rules, since cac
 entries are served as stored and never re-normalized. Bundle a prompt edit with such a
 change to force new keys, the way the response-envelope change did.
 
+**Negative examples are the one such input that changes on its own.** When
+`INSIGHT_NEGATIVE_EXAMPLES_ENABLED` is on, `resolveInsight` prepends the flagged-examples
+block for the topic *after* the key is hashed, so a reviewer flag changes what the model
+receives without minting a new key. Flagging deletes only the flagged key; other cached
+views on that topic keep serving entries generated before the flag, and the same view
+regenerated before and after a flag differs under one key. This is deliberate: the block
+is a nudge, not a correctness mechanism, and hashing it in would invalidate a whole
+topic's cache on every flag. Production measurements in December 2026 (97% hit rate, one
+flag in the bucket in seven weeks) put the gap's reach near zero, so it stays documented
+rather than fixed (#5216). Revisit if flag volume grows.
+
 ## Insight prompt fixtures
 
 `testdata/insight_prompts/` pins the exact text sent to the model for a set of
