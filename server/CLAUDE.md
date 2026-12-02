@@ -590,8 +590,9 @@ receives without minting a new key. Flagging deletes only the flagged key; other
 views on that topic keep serving entries generated before the flag, and the same view
 regenerated before and after a flag differs under one key. This is deliberate: the block
 is a nudge, not a correctness mechanism. Hashing it in would make the key depend on the
-current flags, so every request, cache hits included, would have to read the flagged
-bucket that today only generations read, and each flag would invalidate its whole topic.
+current flags, so every request, cache hits included, would have to list and download the
+topic's flagged records (today only generations do; a hit reads just its own key for the
+suppression check), and each flag would invalidate its whole topic.
 Revisit if flag volume grows (#5216).
 
 ## Insight prompt fixtures
