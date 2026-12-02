@@ -78,39 +78,63 @@ describe('getTimePeriodRange', () => {
 })
 
 describe('getDerivedSourceYears', () => {
-  const response = (ids: string[], periods: string[]) =>
+  const response = (
+    loadedId: string | undefined,
+    periods: string[],
+    consumedIds: string[] = loadedId ? [loadedId] : [],
+  ) =>
     new MetricQueryResponse(
       periods.map((time_period) => ({ fips: '00', time_period, rate: 1 })),
-      ids as DatasetId[],
+      consumedIds as DatasetId[],
+      undefined,
+      false,
+      loadedId as DatasetId | undefined,
     )
 
-  it('labels only the primary dataset with the rendered year range', () => {
+  it('labels only the loaded dataset with the rendered year range', () => {
     expect(
       getDerivedSourceYears([
         response(
-          ['cdc_hiv_data-race_and_ethnicity_national_historical', 'acs_x'],
+          'cdc_hiv_data-race_and_ethnicity_national_historical',
           ['2017', '2022'],
+          ['cdc_hiv_data-race_and_ethnicity_national_historical', 'acs_x'],
         ),
       ]),
     ).toEqual({
       'cdc_hiv_data-race_and_ethnicity_national_historical': '2017-2022',
     })
   })
+  it('does not label the first consumed dataset when the rows came from another', () => {
+    expect(
+      getDerivedSourceYears([
+        response(
+          'geo_context-alls_state_current',
+          ['2022', '2022'],
+          ['acs_population-race_and_ethnicity_state_current'],
+        ),
+      ]),
+    ).toEqual({ 'geo_context-alls_state_current': '2022' })
+  })
+  it('derives nothing when the loaded dataset is unknown', () => {
+    expect(
+      getDerivedSourceYears([response(undefined, ['2022'], ['some_current'])]),
+    ).toEqual({})
+  })
   it('gives a single year for current data', () => {
     expect(
-      getDerivedSourceYears([response(['some_current'], ['2022', '2022'])]),
+      getDerivedSourceYears([response('some_current', ['2022', '2022'])]),
     ).toEqual({ some_current: '2022' })
   })
   it('formats monthly ranges like the hand-written labels', () => {
     expect(
-      getDerivedSourceYears([response(['covid'], ['2020-01', '2024-05'])]),
+      getDerivedSourceYears([response('covid', ['2020-01', '2024-05'])]),
     ).toEqual({ covid: 'January 2020 - May 2024' })
   })
-  it('strips county fips and merges ranges across responses', () => {
+  it('merges ranges across responses for one dataset', () => {
     expect(
       getDerivedSourceYears([
-        response(['ds-county_historical-48'], ['2010', '2015']),
-        response(['ds-county_historical'], ['2012', '2020']),
+        response('ds-county_historical', ['2010', '2015']),
+        response('ds-county_historical', ['2012', '2020']),
       ]),
     ).toEqual({ 'ds-county_historical': '2010-2020' })
   })

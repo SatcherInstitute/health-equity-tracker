@@ -130,19 +130,18 @@ export function getTimePeriodRange(
   return { min: sorted[0], max: sorted[sorted.length - 1] }
 }
 
-// Labels derived from the rows each response renders, keyed by the response's
-// primary dataset (the first consumed id). Secondary datasets joined into the
-// response (e.g. ACS population) are not keyed, so they keep their metadata label.
+// Labels derived from the rows each response renders, keyed by the dataset the
+// provider actually loaded those rows from. Other consumed datasets (e.g. ACS
+// population) are not keyed, so they keep their metadata label.
 export function getDerivedSourceYears(
   queryResponses: MetricQueryResponse[],
 ): Record<string, string> {
   const ranges: Record<string, TimePeriodRange> = {}
   queryResponses.forEach((response) => {
-    const primaryId = response.consumedDatasetIds[0]
-    if (!primaryId) return
+    const datasetId = response.loadedDatasetId
+    if (!datasetId) return
     const range = getTimePeriodRange(response.data)
     if (!range) return
-    const [datasetId] = stripCountyFips([primaryId])
     const existing = ranges[datasetId]
     if (!existing) {
       ranges[datasetId] = range

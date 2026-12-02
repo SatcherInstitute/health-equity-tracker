@@ -64,7 +64,7 @@ URL params (mls, dt1, demo, etc.)
       → DataManager (src/data/loading/DataManager.ts) — LRU cache
         → VariableProvider (per-topic, src/data/providers/)
           → JSON fetch from server (Go server GCS proxy)
-            → MetricQueryResponse {data, consumedDatasetIds, usedAllsFallback}
+            → MetricQueryResponse {data, consumedDatasetIds, usedAllsFallback, loadedDatasetId}
               → Cards render charts, surface fallback alert when needed
 ```
 
@@ -74,7 +74,7 @@ For intersectional topics (e.g. HIV prevalence for Black women), `MetricConfig.m
 
 Global UI state is managed with Jotai atoms, URL-synced via `jotai-location` (`src/utils/sharedSettingsState.ts`).
 
-**Card footer source years come from the rendered rows, not the metadata.** `Sources.tsx` derives each "(data from YYYY)" label from the min/max `time_period` of the rows in `queryResponses` (`getDerivedSourceYears` in `cards/ui/SourcesHelpers.tsx`), so a card cannot disagree with the data it draws. The derived label applies only to a response's primary dataset (the first `consumedDatasetIds` entry); joined sources such as ACS population keep their `original_data_sourced` label, as does any response whose rows carry no `time_period`. Rows with no numeric metric value are ignored, because a wide historical table keeps a row for every year even when a metric starts later (HIV PrEP starts in 2017). `VariableProvider.removeUnrequestedColumns` keeps `time_period` on current queries too for this reason, but most current tables drop the column (`preserve_only_current_time_period_rows` defaults to `keep_time_period_col=False`), so their footers still use the hand-maintained `original_data_sourced` until the backend keeps it.
+**Card footer source years come from the rendered rows, not the metadata.** `Sources.tsx` derives each "(data from YYYY)" label from the min/max `time_period` of the rows in `queryResponses` (`getDerivedSourceYears` in `cards/ui/SourcesHelpers.tsx`), so a card cannot disagree with the data it draws. The derived label applies only to the dataset the rows were loaded from (`MetricQueryResponse.loadedDatasetId`, set by `UniversalProvider`), which is not always the first `consumedDatasetIds` entry (state/national geo context lists only ACS population); other consumed sources such as ACS population keep their `original_data_sourced` label, as does any response whose rows carry no `time_period`. Rows with no numeric metric value are ignored, because a wide historical table keeps a row for every year even when a metric starts later (HIV PrEP starts in 2017). `VariableProvider.removeUnrequestedColumns` keeps `time_period` on current queries too for this reason, but most current tables drop the column (`preserve_only_current_time_period_rows` defaults to `keep_time_period_col=False`), so their footers still use the hand-maintained `original_data_sourced` until the backend keeps it.
 
 **Absence taxonomy for maps:** Three distinct reasons a geography's value can be absent, each requiring a different visual signal and label (see `src/charts/mapGlobals.ts`):
 
