@@ -30,7 +30,7 @@ Derive the personal fork remote:
 
 ```bash
 GH_USER=$(gh api user -q .login)
-FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | awk '{print $1}')
+FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | cut -f1)
 ```
 
 If `FORK_REMOTE` is empty, print a warning and ask the user to identify their fork remote with `git remote -v`. In a cloud session (`CLAUDE_CODE_REMOTE=true`) there is no fork to sync; skip Step 5 and say so in the final summary.

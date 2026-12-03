@@ -17,7 +17,7 @@ import type {
   DataTypeId,
 } from '../data/config/MetricConfigTypes'
 import { GEORGIA_FIPS, USA_FIPS } from '../data/utils/ConstantsGeography'
-import { Fips } from '../data/utils/Fips'
+import { Fips, isFipsString } from '../data/utils/Fips'
 import { FIPS_MAP } from '../data/utils/FipsData'
 import { flag } from '../featureFlags'
 
@@ -327,19 +327,36 @@ function getValidatedSelections(
   return validated
 }
 
-function getFipsListFromMadlib(madlib: MadLib) {
-  const madLibMode = madlib.id
+// isFipsString only checks the format; a well-formed code missing from
+// FIPS_MAP would still throw later in getDisplayName().
+function isKnownFips(code: string): boolean {
+  return isFipsString(code) && Object.hasOwn(FIPS_MAP, code)
+}
 
-  switch (madLibMode) {
+// getValidatedSelections already cleans URL input, so this is a backstop: a
+// madlib built some other way (or by a stale bundle) still renders the mode's
+// default location instead of throwing in `new Fips()`.
+function getFipsFromMadlibSlot(madlib: MadLib, index: number): Fips {
+  const code = getPhraseValue(madlib, index)
+  if (code && isKnownFips(code)) return new Fips(code)
+  const fallback = madlib.defaultSelections[index]
+  console.warn(
+    `MadLib ${madlib.id} slot ${index} has unknown FIPS "${code}"; using default`,
+  )
+  return new Fips(fallback && isKnownFips(fallback) ? fallback : USA_FIPS)
+}
+
+function getFipsListFromMadlib(madlib: MadLib): Fips[] {
+  switch (madlib.id) {
     case 'disparity':
-      return [new Fips(getPhraseValue(madlib, 3))]
+      return [getFipsFromMadlibSlot(madlib, 3)]
     case 'comparegeos':
       return [
-        new Fips(getPhraseValue(madlib, 3)),
-        new Fips(getPhraseValue(madlib, 5)),
+        getFipsFromMadlibSlot(madlib, 3),
+        getFipsFromMadlibSlot(madlib, 5),
       ]
     case 'comparevars':
-      return [new Fips(getPhraseValue(madlib, 5))]
+      return [getFipsFromMadlibSlot(madlib, 5)]
   }
 }
 

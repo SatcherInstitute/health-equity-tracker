@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 from typing import List, cast
 from datasources.data_source import DataSource
@@ -23,6 +24,7 @@ from ingestion.graphql_ahr_utils import (
     PER_1K_TO_PER_100K_TOPICS,
     ZERO_MEANS_SUPPRESSED_TOPIC_YEARS,
     AHR_KNOWN_BAD_VALUES,
+    AHR_IS_SUPPRESSED,
 )  # type: ignore
 from ingestion.het_types import (
     DEMOGRAPHIC_TYPE,
@@ -353,7 +355,7 @@ def _drop_years_after_last_complete(df: pd.DataFrame) -> pd.DataFrame:
     """
     Drops data after LAST_COMPLETE_DATA_YEAR, except for TOPICS_EXEMPT_FROM_LAST_COMPLETE_DATA_YEAR.
     Later rows keep only the exempt topics' columns (every other metric and population column is
-    blanked), and rows left with no exempt data are dropped.
+    blanked), and rows left with no exempt data, value or suppression flag, are dropped.
     """
     exempt_cols = [col for col in TOPICS_EXEMPT_FROM_LAST_COMPLETE_DATA_YEAR if col in df.columns]
     is_later_year = df[std_col.TIME_PERIOD_COL].astype(int) > LAST_COMPLETE_DATA_YEAR
@@ -361,13 +363,16 @@ def _drop_years_after_last_complete(df: pd.DataFrame) -> pd.DataFrame:
         return df[~is_later_year]
 
     df = df.copy()
+    exempt_flag_cols = [f"{col}_{std_col.IS_SUPPRESSED_SUFFIX}" for col in exempt_cols]
     capped_cols = [
         col
         for col in df.columns
-        if std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES) and col not in exempt_cols
+        if std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES + [std_col.IS_SUPPRESSED_SUFFIX])
+        and col not in exempt_cols + exempt_flag_cols
     ]
     df.loc[is_later_year, capped_cols] = float("nan")
-    has_exempt_data = df[exempt_cols].notna().any(axis=1)
+    present_flag_cols = [col for col in exempt_flag_cols if col in df.columns]
+    has_exempt_data = df[exempt_cols].notna().any(axis=1) | df[present_flag_cols].eq(True).any(axis=1)
     return df[~is_later_year | has_exempt_data]
 
 
@@ -453,6 +458,7 @@ def parse_raw_data(df: pd.DataFrame, breakdown_col: DEMOGRAPHIC_TYPE):
                 & breakdown_df[std_col.TIME_PERIOD_COL].isin(ZERO_MEANS_SUPPRESSED_TOPIC_YEARS[ahr_topic])
             )
             breakdown_df.loc[is_suppressed, AHR_VALUE] = float("nan")
+            breakdown_df.loc[is_suppressed, AHR_IS_SUPPRESSED] = True
 
     if breakdown_col == std_col.AGE_COL:
         # Standardize before pivoting. AHR spells the same bucket differently across
@@ -460,12 +466,34 @@ def parse_raw_data(df: pd.DataFrame, breakdown_col: DEMOGRAPHIC_TYPE):
         # spelling would otherwise pivot into its own duplicate row.
         breakdown_df[breakdown_col] = breakdown_df[breakdown_col].replace(AGE_GROUPS_TO_STANDARD)
 
+    index_cols = [std_col.TIME_PERIOD_COL, std_col.STATE_POSTAL_COL, breakdown_col]
     pivot_df = breakdown_df.pivot_table(
-        index=[std_col.TIME_PERIOD_COL, std_col.STATE_POSTAL_COL, breakdown_col],
+        index=index_cols,
         columns=AHR_MEASURE,
-        values=AHR_VALUE,
+        values=[AHR_VALUE, AHR_IS_SUPPRESSED],
         aggfunc="first",
-    ).reset_index()
+    )
+    rate_df = pivot_df[AHR_VALUE]
+    suppressed_df = pivot_df[AHR_IS_SUPPRESSED].astype("boolean").fillna(False).astype(bool)
+    suppressed_df = suppressed_df.reindex(columns=rate_df.columns, fill_value=False)
+
+    # Keep a row if it has any value, or if any value was withheld: a group whose every
+    # value is suppressed must still reach the frontend to be shown as suppressed.
+    has_data = rate_df.notna().any(axis=1) | suppressed_df.any(axis=1)
+    rate_df, suppressed_df = rate_df[has_data], suppressed_df[has_data]
+
+    # Tri-state flag per rate: True when suppressed, False when the value is missing for any
+    # other reason, and null when there is a value.
+    flag_df = pd.DataFrame(index=rate_df.index)
+    for rate_col in rate_df.columns:
+        is_missing = rate_df[rate_col].isna()
+        flag = pd.Series(np.nan, index=rate_df.index, dtype=object)
+        flag[is_missing & suppressed_df[rate_col]] = True
+        flag[is_missing & ~suppressed_df[rate_col]] = False
+        flag_df[f"{rate_col}_{std_col.IS_SUPPRESSED_SUFFIX}"] = flag
+
+    pivot_df = pd.concat([rate_df, flag_df], axis=1).reset_index()
+    pivot_df.columns.name = None
 
     pivot_df = pivot_df.sort_values(by=std_col.TIME_PERIOD_COL, ascending=False)
 
