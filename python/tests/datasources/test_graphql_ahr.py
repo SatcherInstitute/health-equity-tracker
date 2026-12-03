@@ -2,7 +2,14 @@ import json
 import os
 import pandas as pd
 import pytest
-from datasources.graphql_ahr import GraphQlAHRData, ADULT_AGE_GROUPS_18PLUS, parse_raw_data
+from datasources.graphql_ahr import (
+    GraphQlAHRData,
+    ADULT_AGE_GROUPS_18PLUS,
+    TOPICS_EXEMPT_FROM_LAST_COMPLETE_DATA_YEAR,
+    LAST_COMPLETE_DATA_YEAR,
+    _drop_years_after_last_complete,
+    parse_raw_data,
+)
 from ingestion.graphql_ahr_utils import AHR_IS_SUPPRESSED, graphql_response_to_dataframe
 from ingestion import standardized_columns as std_col
 from ingestion.constants import ALL_VALUE
@@ -592,3 +599,22 @@ def test_data_notes_become_tri_state_suppression_flags():
     assert pd.isna(flags["White"])
     # a value missing for any reason other than suppression leaves no row of its own
     assert "Hispanic" not in flags.index
+
+
+def test_later_year_row_kept_when_exempt_topic_is_all_suppressed():
+    """A row past LAST_COMPLETE_DATA_YEAR survives when an exempt topic is suppressed in it, so
+    the suppression reaches the frontend, and is dropped when no exempt topic has a value or flag."""
+    exempt_col = TOPICS_EXEMPT_FROM_LAST_COMPLETE_DATA_YEAR[0]
+    later_year = str(LAST_COMPLETE_DATA_YEAR + 1)
+    df = pd.DataFrame(
+        {
+            std_col.TIME_PERIOD_COL: [later_year, later_year, later_year],
+            std_col.STATE_POSTAL_COL: ["AL", "AK", "AZ"],
+            exempt_col: [float("nan"), float("nan"), 3.0],
+            f"{exempt_col}_{std_col.IS_SUPPRESSED_SUFFIX}": [True, False, None],
+        }
+    )
+
+    out = _drop_years_after_last_complete(df)
+
+    assert list(out[std_col.STATE_POSTAL_COL]) == ["AL", "AZ"]

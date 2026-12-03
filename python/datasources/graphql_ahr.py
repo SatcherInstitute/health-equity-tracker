@@ -355,7 +355,7 @@ def _drop_years_after_last_complete(df: pd.DataFrame) -> pd.DataFrame:
     """
     Drops data after LAST_COMPLETE_DATA_YEAR, except for TOPICS_EXEMPT_FROM_LAST_COMPLETE_DATA_YEAR.
     Later rows keep only the exempt topics' columns (every other metric and population column is
-    blanked), and rows left with no exempt data are dropped.
+    blanked), and rows left with no exempt data, value or suppression flag, are dropped.
     """
     exempt_cols = [col for col in TOPICS_EXEMPT_FROM_LAST_COMPLETE_DATA_YEAR if col in df.columns]
     is_later_year = df[std_col.TIME_PERIOD_COL].astype(int) > LAST_COMPLETE_DATA_YEAR
@@ -371,7 +371,8 @@ def _drop_years_after_last_complete(df: pd.DataFrame) -> pd.DataFrame:
         and col not in exempt_cols + exempt_flag_cols
     ]
     df.loc[is_later_year, capped_cols] = float("nan")
-    has_exempt_data = df[exempt_cols].notna().any(axis=1)
+    present_flag_cols = [col for col in exempt_flag_cols if col in df.columns]
+    has_exempt_data = df[exempt_cols].notna().any(axis=1) | df[present_flag_cols].eq(True).any(axis=1)
     return df[~is_later_year | has_exempt_data]
 
 
