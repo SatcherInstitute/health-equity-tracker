@@ -33,11 +33,15 @@ export type MaternalHealthMetricId =
   // Rate-only: AHR gives no delivery-count denominator by race, so there is no
   // valid pct_share / estimated_total for this measure.
   | 'severe_maternal_morbidity_per_100k'
+  | 'severe_maternal_morbidity_per_100k_is_suppressed'
   // Birth outcomes (AHR-sourced, from CDC natality and linked birth/infant death
   // files). Rate-only for the same reason: no live-birth denominator by race.
   | 'infant_mortality_per_100k'
+  | 'infant_mortality_per_100k_is_suppressed'
   | 'low_birthweight_pct_rate'
+  | 'low_birthweight_pct_rate_is_suppressed'
   | 'low_risk_cesarean_pct_rate'
+  | 'low_risk_cesarean_pct_rate_is_suppressed'
   // Maternal care context (AHR-sourced, state and national "All" rows only).
   // Shown in the map tooltip of maternal health topics, the way SVI is shown
   // for counties, rather than as topics of their own.
@@ -141,6 +145,8 @@ export const SEVERE_MATERNAL_MORBIDITY_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Severe maternal morbidity',
         shortLabel: 'cases per 100k deliveries',
         type: 'per100k',
+        suppressionFlagMetricId:
+          'severe_maternal_morbidity_per_100k_is_suppressed',
       },
     },
   },
@@ -184,6 +190,7 @@ export const INFANT_MORTALITY_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Infant mortality',
         shortLabel: 'infant deaths per 100k live births',
         type: 'per100k',
+        suppressionFlagMetricId: 'infant_mortality_per_100k_is_suppressed',
       },
     },
   },
@@ -222,6 +229,7 @@ export const LOW_BIRTHWEIGHT_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Low birthweight',
         shortLabel: '% of live births',
         type: 'pct_rate',
+        suppressionFlagMetricId: 'low_birthweight_pct_rate_is_suppressed',
       },
     },
   },
@@ -261,6 +269,7 @@ export const LOW_RISK_CESAREAN_METRICS: DataTypeConfig[] = [
         columnTitleHeader: 'Low-risk cesarean delivery',
         shortLabel: '% of low-risk first births',
         type: 'pct_rate',
+        suppressionFlagMetricId: 'low_risk_cesarean_pct_rate_is_suppressed',
       },
     },
   },

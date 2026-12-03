@@ -95,7 +95,12 @@
                 "value": 21.7,
                 "measure": {
                     "name": "Depression"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },
@@ -155,7 +160,12 @@
                 "value": 18.2,
                 "measure": {
                     "name": "Excessive Drinking"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 21
+                    }
+                ]
             },
             {
                 "endDate": "2019-01-01T00:00:00.000Z",
@@ -195,7 +205,12 @@
                 "value": 18.4,
                 "measure": {
                     "name": "Excessive Drinking"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },
@@ -247,7 +262,12 @@
                 "value": 12.4,
                 "measure": {
                     "name": "Frequent Mental Distress"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 21
+                    }
+                ]
             },
             {
                 "endDate": "2011-01-01T00:00:00.000Z",
@@ -295,7 +315,12 @@
                 "value": 15.9,
                 "measure": {
                     "name": "Frequent Mental Distress"
-                }
+                },
+                "dataNotes": [
+                    {
+                        "metricDataMissingReasonTypeId": 34
+                    }
+                ]
             }
         ]
     },

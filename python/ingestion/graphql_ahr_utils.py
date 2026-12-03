@@ -127,6 +127,13 @@ ZERO_MEANS_SUPPRESSED_TOPIC_YEARS = {
 }
 
 
+# AHR attaches dataNotes to a data point to say why its value is absent. Reason 2 is
+# "Suppressed" ("Results are suppressed due to inadequate sample size and/or to protect
+# identity"); the others seen are 1 "No data", 3 "Missing" and 14 "Interpret with caution".
+AHR_SUPPRESSED_REASON_ID = 2
+AHR_IS_SUPPRESSED = "is_suppressed"
+
+
 # Utility functions
 def load_ahr_measures_json(category: TOPIC_CATEGORY_TYPE):
     current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -208,6 +215,9 @@ def fetch_ahr_data_from_graphql(demographic: str, geo_level: str, category: TOPI
               endDate
               state
               value
+              dataNotes {{
+                metricDataMissingReasonTypeId
+              }}
               measure {{
                 name
               }}
@@ -253,6 +263,9 @@ def graphql_response_to_dataframe(response_data):
             measure = row["measure"]["name"]
             state_postal = row["state"]
             value = row["value"]
+            is_suppressed = any(
+                note["metricDataMissingReasonTypeId"] == AHR_SUPPRESSED_REASON_ID for note in row.get("dataNotes") or []
+            )
 
             flattened_data.append(
                 {
@@ -260,6 +273,7 @@ def graphql_response_to_dataframe(response_data):
                     "measure": measure,
                     std_col.STATE_POSTAL_COL: state_postal,
                     "value": value,
+                    AHR_IS_SUPPRESSED: is_suppressed,
                 }
             )
 
