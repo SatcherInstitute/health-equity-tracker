@@ -62,10 +62,14 @@ abstract class VariableProvider {
     rows: readonly HetRow[],
     metricQuery: MetricQuery,
   ): HetRow[] {
-    let requestedColumns = ['fips', 'fips_name', ...metricQuery.metricIds]
-    if (metricQuery.timeView === 'historical') {
-      requestedColumns.push(TIME_PERIOD)
-    }
+    // time_period is kept for current queries too, when the table carries it,
+    // so the card footer can derive its source years from the rendered rows
+    let requestedColumns = [
+      'fips',
+      'fips_name',
+      TIME_PERIOD,
+      ...metricQuery.metricIds,
+    ]
     requestedColumns = requestedColumns.concat(
       Object.values(metricQuery.breakdowns.demographicBreakdowns)
         .filter((breakdown) => breakdown.enabled)
