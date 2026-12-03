@@ -434,13 +434,13 @@ function MapCardWithKey(props: MapCardProps) {
         // A suppressed child still counts: its shape renders grey instead of the
         // map collapsing to one parent outline. A legitimate rate of 0 is falsy, so
         // absence is tested explicitly or an all-zero map would also fall back.
+        const parentHasRate = parentGeoQueryResponse.data.some(
+          (row) => row[metricConfig.metricId] != null,
+        )
         const hasSelfButNotChildGeoData =
           !childGeoQueryResponse.data.some((row) =>
             hasRateOrSuppression(row, metricConfig),
-          ) &&
-          parentGeoQueryResponse.data.some(
-            (row) => row[metricConfig.metricId] != null,
-          )
+          ) && parentHasRate
 
         // No child has a rate even though the parent does: the child map can only show
         // grey (suppressed) shapes, so anything that needs rates, such as the group
@@ -448,10 +448,7 @@ function MapCardWithKey(props: MapCardProps) {
         const noChildRates =
           !childGeoQueryResponse.data.some(
             (row) => row[metricConfig.metricId] != null,
-          ) &&
-          parentGeoQueryResponse.data.some(
-            (row) => row[metricConfig.metricId] != null,
-          )
+          ) && parentHasRate
 
         const parentRateForGroup = parentGeoQueryResponse.data.find(
           (row) => row[demographicType] === activeDemographicGroup,
@@ -504,8 +501,20 @@ function MapCardWithKey(props: MapCardProps) {
           /* relevantMetric: MetricId */ metricConfig.metricId,
         )
 
+        // a group whose every geography is suppressed still draws a grey map, so it
+        // stays selectable alongside the groups that have rates
+        const suppressedOnlyGroups = ratesQueryResponse.data
+          .filter(
+            (row) =>
+              row[metricConfig.metricId] == null &&
+              hasRateOrSuppression(row, metricConfig),
+          )
+          .map((row) => row[demographicType] as DemographicGroup)
+        const selectableGroups = [
+          ...new Set([...fieldValues.withData, ...suppressedOnlyGroups]),
+        ]
         const demographicGroups: DemographicGroup[] =
-          fieldValues.withData.sort.apply(fieldValues.withData, sortArgs)
+          selectableGroups.sort.apply(selectableGroups, sortArgs)
 
         // Rows with no rate are kept: the map still needs to draw those geographies
         // grey and tell the user on hover whether the value is suppressed or simply
@@ -856,7 +865,9 @@ function MapCardWithKey(props: MapCardProps) {
                   />
                 </div>
 
-                {noChildRates &&
+                {/* keyed on the selected group: its counties can lack rates even
+                    when other groups' counties have them */}
+                {ratedRows.length === 0 &&
                   !hasSelfButNotChildGeoData &&
                   parentRateForGroup != null && (
                     <p className='text-small mt-2 mb-0 w-full px-4 text-left'>
