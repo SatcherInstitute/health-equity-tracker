@@ -168,6 +168,10 @@ All of the following run automatically on `git commit`:
 - **pylint** — lints Python
 - **dotenv-linter** — lints `.env` files
 
+## Writing Skills
+
+Never put a literal `$0`, `$1`, `$2`... in a `.claude/skills/*/SKILL.md`. Claude Code substitutes those with the words of the skill's arguments, so `/pr and then ...` turns `awk '{print $1}'` into `awk '{print then}'`. Use `cut -f1` (tab-separated, like `git remote -v`) or `cut -d' ' -f2` instead.
+
 ## Key File Locations
 
 | Purpose | Path |
