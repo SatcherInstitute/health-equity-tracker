@@ -28,7 +28,10 @@ import type {
   MetricConfig,
   MetricId,
 } from '../data/config/MetricConfigTypes'
-import { applyGeoOverrides } from '../data/config/MetricConfigUtils'
+import {
+  applyGeoOverrides,
+  formatFieldValue,
+} from '../data/config/MetricConfigUtils'
 import { exclude } from '../data/query/BreakdownFilter'
 import {
   Breakdowns,
@@ -64,6 +67,7 @@ import HetDivider from '../styles/HetComponents/HetDivider'
 import HetLinkButton from '../styles/HetComponents/HetLinkButton'
 import HetNotice from '../styles/HetComponents/HetNotice'
 import HetTerm from '../styles/HetComponents/HetTerm'
+import HetUnitLabel from '../styles/HetComponents/HetUnitLabel'
 import {
   getPeerValues,
   getRegionAllRate,
@@ -438,6 +442,21 @@ function MapCardWithKey(props: MapCardProps) {
             (row) => row[metricConfig.metricId] != null,
           )
 
+        // No child has a rate even though the parent does: the child map can only show
+        // grey (suppressed) shapes, so anything that needs rates, such as the group
+        // list and small multiples, reads the parent geography instead.
+        const noChildRates =
+          !childGeoQueryResponse.data.some(
+            (row) => row[metricConfig.metricId] != null,
+          ) &&
+          parentGeoQueryResponse.data.some(
+            (row) => row[metricConfig.metricId] != null,
+          )
+
+        const parentRateForGroup = parentGeoQueryResponse.data.find(
+          (row) => row[demographicType] === activeDemographicGroup,
+        )?.[metricConfig.metricId]
+
         const subtitle = generateMapCardSubtitle()
         const mapQueryResponse = hasSelfButNotChildGeoData
           ? parentGeoQueryResponse
@@ -476,7 +495,11 @@ function MapCardWithKey(props: MapCardProps) {
         )
         const sortArgs = getSortArgs(demographicType)
 
-        const fieldValues = mapQueryResponse.getFieldValues(
+        const ratesQueryResponse = noChildRates
+          ? parentGeoQueryResponse
+          : mapQueryResponse
+
+        const fieldValues = ratesQueryResponse.getFieldValues(
           /* fieldName: DemographicType */ demographicType,
           /* relevantMetric: MetricId */ metricConfig.metricId,
         )
@@ -491,7 +514,7 @@ function MapCardWithKey(props: MapCardProps) {
           (row: HetRow) => row[demographicType] === activeDemographicGroup,
         )
 
-        let dataForMultimaps = mapQueryResponse.data
+        let dataForMultimaps = ratesQueryResponse.data
         let atlantaPopulation
 
         const popId = metricConfig.rateDenominatorMetric?.metricId
@@ -656,8 +679,8 @@ function MapCardWithKey(props: MapCardProps) {
           mapQueryResponse.data.some((row) => row[metricConfig.metricId] > 100)
 
         const fieldRange = useMemo(() => {
-          return mapQueryResponse.getFieldRange(metricConfig.metricId)
-        }, [mapQueryResponse.data, metricConfig.metricId])
+          return ratesQueryResponse.getFieldRange(metricConfig.metricId)
+        }, [ratesQueryResponse.data, metricConfig.metricId])
 
         const colorScale = useMemo(() => {
           return createColorScale({
@@ -696,7 +719,7 @@ function MapCardWithKey(props: MapCardProps) {
                 setMultimapOpen(false)
               }}
               handleMapGroupClick={handleMapGroupClick}
-              hasSelfButNotChildGeoData={hasSelfButNotChildGeoData}
+              hasSelfButNotChildGeoData={noChildRates}
               metadata={metadata}
               metricConfig={metricConfig}
               open={Boolean(multimapOpen)} // Use local state for multimapOpen
@@ -832,6 +855,19 @@ function MapCardWithKey(props: MapCardProps) {
                     isCompareMode={isCompareMode}
                   />
                 </div>
+
+                {noChildRates &&
+                  !hasSelfButNotChildGeoData &&
+                  parentRateForGroup != null && (
+                    <p className='text-small mt-2 mb-0 w-full px-4 text-left'>
+                      No {pluralChildFips} in {props.fips.getDisplayName()} have
+                      a reported rate. {props.fips.getDisplayName()} overall:{' '}
+                      {formatFieldValue(metricConfig.type, parentRateForGroup)}
+                      {metricConfig.type === 'per100k' && (
+                        <HetUnitLabel> per 100k</HetUnitLabel>
+                      )}
+                    </p>
+                  )}
 
                 <div>
                   <GeoContext
