@@ -57,6 +57,7 @@ import type { HetRow } from '../data/utils/DatasetTypes'
 import {
   allMissingValuesAreSuppressed,
   getExtremeValues,
+  hasRateOrSuppression,
 } from '../data/utils/datasetutils'
 import { Fips } from '../data/utils/Fips'
 import HetDivider from '../styles/HetComponents/HetDivider'
@@ -425,15 +426,17 @@ function MapCardWithKey(props: MapCardProps) {
         // contains data rows current level (if viewing US, this data will be US level)
         const parentGeoQueryResponse = queryResponses[1]
         const acsPopulationQueryResponse = queryResponses[2]
-        // a legitimate rate of 0 is falsy, so these must test for absence
-        // explicitly or an all-zero map falls back to the parent geography
+        // Fall back to the parent geography only when no child has anything to draw.
+        // A suppressed child still counts: its shape renders grey instead of the
+        // map collapsing to one parent outline. A legitimate rate of 0 is falsy, so
+        // absence is tested explicitly or an all-zero map would also fall back.
         const hasSelfButNotChildGeoData =
-          childGeoQueryResponse.data.filter(
+          !childGeoQueryResponse.data.some((row) =>
+            hasRateOrSuppression(row, metricConfig),
+          ) &&
+          parentGeoQueryResponse.data.some(
             (row) => row[metricConfig.metricId] != null,
-          ).length === 0 &&
-          parentGeoQueryResponse.data.filter(
-            (row) => row[metricConfig.metricId] != null,
-          ).length > 0
+          )
 
         const subtitle = generateMapCardSubtitle()
         const mapQueryResponse = hasSelfButNotChildGeoData
@@ -612,7 +615,11 @@ function MapCardWithKey(props: MapCardProps) {
 
         const mapConfig = props.dataTypeConfig.mapConfig
 
-        const hasMapData = !!ratedRows.length && !!metricConfig
+        // a map whose every geography is suppressed still draws them all grey
+        const hasMapData =
+          dataForActiveDemographicGroup.some((row) =>
+            hasRateOrSuppression(row, metricConfig),
+          ) && !!metricConfig
         overrideCardHasData?.(hasMapData)
 
         if (!hasMapData)
@@ -852,8 +859,9 @@ function MapCardWithKey(props: MapCardProps) {
                     : EXTREMES_1_PARAM_KEY
                 }
               >
+                {/* extremes rank rates, so geographies without one don't count */}
                 {!mapQueryResponse.dataIsMissing() &&
-                  dataForActiveDemographicGroup.length > 1 &&
+                  ratedRows.length > 1 &&
                   !isAtlantaMode && (
                     <ExtremesListBox
                       dataTypeConfig={props.dataTypeConfig}

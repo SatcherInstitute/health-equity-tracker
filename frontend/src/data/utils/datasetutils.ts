@@ -291,6 +291,15 @@ export function groupIsAll(group: DemographicGroup) {
   return group === ALL || group === ALL_W
 }
 
+// Whether a row has something a map can draw for this metric: a rate, or a flag saying the
+// source withheld it. A geography whose rows are all suppressed still has its own shapes to
+// draw (grey), unlike one where the value is simply absent.
+export function hasRateOrSuppression(row: HetRow, metricConfig: MetricConfig) {
+  if (row[metricConfig.metricId] != null) return true
+  const suppressionFlag = metricConfig.suppressionFlagMetricId
+  return suppressionFlag !== undefined && row[suppressionFlag] === true
+}
+
 // Whether every gap on a map is explained by suppression. Only for consumers that
 // must render a single verdict for the whole map, such as MissingDataAlert's
 // "due to small population sizes" copy. Anything drawn per geography should read

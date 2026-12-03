@@ -11,6 +11,7 @@ import {
   appendFipsIfNeeded,
   getExclusionList,
   getExtremeValues,
+  hasRateOrSuppression,
   splitIntoKnownsAndUnknowns,
 } from './datasetutils'
 import { Fips } from './Fips'
@@ -138,6 +139,44 @@ describe('DatasetUtils.allMissingValuesAreSuppressed() Unit Tests', () => {
     expect(
       allMissingValuesAreSuppressed(
         [{ some_condition: null, some_condition_is_suppressed: true }],
+        { metricId: 'some_condition' as MetricId } as MetricConfig,
+      ),
+    ).toBe(false)
+  })
+})
+
+describe('DatasetUtils.hasRateOrSuppression() Unit Tests', () => {
+  const metricConfig = {
+    metricId: 'some_condition' as MetricId,
+    suppressionFlagMetricId: 'some_condition_is_suppressed' as MetricId,
+  } as MetricConfig
+
+  test('true for a rate, including a rate of 0', async () => {
+    expect(hasRateOrSuppression({ some_condition: 0 }, metricConfig)).toBe(true)
+  })
+
+  test('true for a suppressed gap', async () => {
+    expect(
+      hasRateOrSuppression(
+        { some_condition: null, some_condition_is_suppressed: true },
+        metricConfig,
+      ),
+    ).toBe(true)
+  })
+
+  test('false for a gap that is not suppressed', async () => {
+    expect(
+      hasRateOrSuppression(
+        { some_condition: null, some_condition_is_suppressed: false },
+        metricConfig,
+      ),
+    ).toBe(false)
+  })
+
+  test('false for a flagged gap when the metric declares no suppression flag', async () => {
+    expect(
+      hasRateOrSuppression(
+        { some_condition: null, some_condition_is_suppressed: true },
         { metricId: 'some_condition' as MetricId } as MetricConfig,
       ),
     ).toBe(false)
