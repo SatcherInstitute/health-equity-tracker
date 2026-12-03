@@ -98,6 +98,22 @@ describe('GeoContextProvider', () => {
     )
   })
 
+  test('State Pop reports the geo context dataset as the one it loaded', async () => {
+    dataFetcher.setFakeDatasetLoaded('geo_context-alls_state_current', [
+      { state_fips: '06', state_name: 'California', population: 1 },
+    ])
+    const response = await new VariableProviderMap()
+      .getProviderById('geo_context_provider')
+      .getData(
+        new MetricQuery(['population'], Breakdowns.forFips(new Fips('06'))),
+      )
+
+    expect(response.consumedDatasetIds).toEqual([
+      'acs_population-sex_state_current',
+    ])
+    expect(response.loadedDatasetId).toBe('geo_context-alls_state_current')
+  })
+
   test('Territory ACS Pop', async () => {
     await ensureCorrectDatasetsDownloaded(
       new Fips('72'),
