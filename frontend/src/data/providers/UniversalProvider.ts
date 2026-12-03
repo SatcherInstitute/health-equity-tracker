@@ -126,6 +126,7 @@ class UniversalProvider extends VariableProvider {
       consumedDatasetIds,
       undefined,
       !!isFallbackId,
+      datasetId,
     )
   }
 }

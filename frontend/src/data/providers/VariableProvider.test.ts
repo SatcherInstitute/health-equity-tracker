@@ -123,7 +123,7 @@ const WIDE_ROWS = [
 ]
 
 describe('VariableProvider.removeUnrequestedColumns', () => {
-  it('keeps fips, fips_name, requested metric, and enabled demographic; drops the rest', () => {
+  it('keeps fips, fips_name, time_period, requested metric, and enabled demographic; drops the rest', () => {
     const breakdowns = Breakdowns.byState().andRace()
     const query = new MetricQuery(
       ['hiv_prevalence_per_100k'],
@@ -137,11 +137,12 @@ describe('VariableProvider.removeUnrequestedColumns', () => {
         fips_name: 'Alabama',
         race_and_ethnicity: 'White',
         hiv_prevalence_per_100k: 5,
+        time_period: '2020',
       },
     ])
   })
 
-  it('also keeps time_period for historical queries', () => {
+  it('keeps time_period for historical queries', () => {
     const breakdowns = Breakdowns.byState().andRace()
     const query = new MetricQuery(
       ['hiv_prevalence_per_100k'],
