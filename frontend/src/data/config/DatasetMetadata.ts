@@ -8,9 +8,13 @@ import {
   DatasetMetadataMapCawp,
 } from './DatasetMetadataCawp'
 import {
-  type DatasetIdCdcTransportation,
-  DatasetMetadataMapCdcTransportation,
-} from './DatasetMetadataCdcTransportation'
+  type DatasetIdCdcCdi,
+  DatasetMetadataMapCdcCdi,
+} from './DatasetMetadataCdcCdi'
+import {
+  type DatasetIdCdcPlaces,
+  DatasetMetadataMapCdcPlaces,
+} from './DatasetMetadataCdcPlaces'
 import {
   type DatasetIdCdcWonder,
   DatasetMetadataMapCdcWonder,
@@ -58,7 +62,8 @@ export type DatasetId =
   | DatasetIdCawp
   | DatasetIdCdcWonder
   | DatasetIdNciCancer
-  | DatasetIdCdcTransportation
+  | DatasetIdCdcPlaces
+  | DatasetIdCdcCdi
   | 'census_pop_estimates-race_and_ethnicity'
   | 'covid_tracking_project-cases_by_race_state'
   | 'covid_tracking_project-deaths_by_race_state'
@@ -127,7 +132,8 @@ export const DatasetMetadataMap: Record<DatasetId, DatasetMetadata> = {
   ...DatasetMetadataMapCawp,
   ...DatasetMetadataMapCdcWonder,
   ...DatasetMetadataMapNciCancer,
-  ...DatasetMetadataMapCdcTransportation,
+  ...DatasetMetadataMapCdcPlaces,
+  ...DatasetMetadataMapCdcCdi,
 
   'decia_2010_territory_population-race_and_ethnicity_state_current': {
     name: 'Population by race/ethnicity and Census Island Area territory',

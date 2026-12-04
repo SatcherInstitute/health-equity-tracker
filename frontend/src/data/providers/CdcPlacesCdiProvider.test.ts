@@ -29,7 +29,7 @@ async function ensureCorrectDatasetsDownloaded(
   isFallback?: boolean,
 ) {
   const provider = new VariableProviderMap().getProviderById(
-    'cdc_transportation_provider',
+    'cdc_places_cdi_provider',
   )
   dataFetcher.setFakeDatasetLoaded(
     appendFipsIfNeeded(datasetId, baseBreakdown),
@@ -55,7 +55,7 @@ async function ensureCorrectDatasetsDownloaded(
 autoInitGlobals()
 const dataFetcher = getDataFetcher() as FakeDataFetcher
 
-describe('CdcTransportationProvider', () => {
+describe('CdcPlacesCdiProvider', () => {
   beforeEach(() => {
     resetCacheDebug()
     dataFetcher.resetState()

@@ -9,7 +9,7 @@ import {
   CAWP_CONFIG,
   CDC_CANCER_CONFIG,
   CDC_COVID_CONFIG,
-  CDC_TRANSPORTATION_CONFIG,
+  CDC_PLACES_CDI_CONFIG,
   GEO_CONTEXT_CONFIG,
   GUN_DEATHS_BLACK_MEN_CONFIG,
   GUN_VIOLENCE_CONFIG,
@@ -82,9 +82,9 @@ const PROVIDER_REGISTRATIONS = [
     CDC_COVID_CONFIG,
   ],
   [
-    'cdc_transportation_provider',
+    'cdc_places_cdi_provider',
     ['lack_reliable_transportation'],
-    CDC_TRANSPORTATION_CONFIG,
+    CDC_PLACES_CDI_CONFIG,
   ],
   // Population and SVI are geography context rather than a health topic, so
   // this provider serves queries that carry no dataTypeId at all.

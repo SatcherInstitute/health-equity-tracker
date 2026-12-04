@@ -1,6 +1,5 @@
 import { datasourceMetadataAcs } from '../../../data/config/DatasetMetadataAcs'
 import { datasourceMetadataAhr } from '../../../data/config/DatasetMetadataAhr'
-import { datasourceMetadataCdcCdi } from '../../../data/config/DatasetMetadataCdcTransportation'
 import { datasourceMetadataChr } from '../../../data/config/DatasetMetadataChr'
 import { dataSourceMetadataMap } from '../../../data/config/MetadataMap'
 import { METRIC_CONFIG } from '../../../data/config/MetricConfig'
@@ -179,7 +178,6 @@ function SdohLink() {
             ...datasourceMetadataChr,
             ...datasourceMetadataAhr,
             ...datasourceMetadataAcs,
-            ...(SHOW_TRANSPORTATION ? datasourceMetadataCdcCdi : {}),
           }}
         />
 
@@ -271,11 +269,15 @@ function TransportationMethodology() {
         CDI suppresses an estimate when fewer than 50 people in a group answered
         the question or when the estimate's relative standard error is above
         30%. The tracker shows these as "Suppressed," which is distinct from "No
-        data." Smaller groups, including Asian, American Indian and Alaska
-        Native, Native Hawaiian and Pacific Islander, and multiracial adults,
-        are suppressed in many states. When CDI reports an estimate of exactly
-        0.0% because no respondents in a group answered yes, the tracker shows
-        0%.
+        data." The tracker uses CDI's rule in place of a respondent-count
+        threshold of its own: CDI publishes each estimate with its suppression
+        flag but not the number of respondents behind it, and its rule also
+        removes estimates too imprecise to show, however many people answered.
+        Smaller groups, including Asian, American Indian and Alaska Native, and
+        Native Hawaiian and Pacific Islander adults, and adults of Two or more
+        races, are suppressed in many states. When CDI reports an estimate of
+        exactly 0.0% because no respondents in a group answered yes, the tracker
+        shows 0%.
       </p>
       <h4 className='mt-8 font-medium'>Age-adjusted ratios</h4>
       <p>

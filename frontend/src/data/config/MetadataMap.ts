@@ -3,10 +3,8 @@ import { datasourceMetadataAcs } from './DatasetMetadataAcs'
 import { datasourceMetadataAhr } from './DatasetMetadataAhr'
 import { datasourceMetadataBjs } from './DatasetMetadataBjs'
 import { datasourceMetadataCawp } from './DatasetMetadataCawp'
-import {
-  datasourceMetadataCdcCdi,
-  datasourceMetadataCdcPlaces,
-} from './DatasetMetadataCdcTransportation'
+import { datasourceMetadataCdcCdi } from './DatasetMetadataCdcCdi'
+import { datasourceMetadataCdcPlaces } from './DatasetMetadataCdcPlaces'
 import { datasourceMetadataCdcWonder } from './DatasetMetadataCdcWonder'
 import { datasourceMetadataChr } from './DatasetMetadataChr'
 import { datasourceMetadataCommunitySafetyCategory } from './DatasetMetadataCommunitySafetyCategory'
