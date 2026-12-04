@@ -1,15 +1,15 @@
-county_fips,state_fips,state_name,county_name,lack_reliable_transportation_pct_rate
-01063,01,Alabama,Greene County,19.8
-12011,12,Florida,Broward County,9.9
-12086,12,Florida,Miami-Dade County,13.1
-13057,13,Georgia,Cherokee County,6.2
-13063,13,Georgia,Clayton County,15.5
-13067,13,Georgia,Cobb County,7.3
-13089,13,Georgia,DeKalb County,9.5
-13097,13,Georgia,Douglas County,10.7
-13113,13,Georgia,Fayette County,6.1
-13117,13,Georgia,Forsyth County,5.0
-13121,13,Georgia,Fulton County,8.4
-13135,13,Georgia,Gwinnett County,9.1
-13151,13,Georgia,Henry County,9.9
-13247,13,Georgia,Rockdale County,11.9
+time_period,county_fips,state_fips,state_name,county_name,lack_reliable_transportation_pct_rate
+2023,01063,01,Alabama,Greene County,19.8
+2022,12011,12,Florida,Broward County,9.9
+2022,12086,12,Florida,Miami-Dade County,13.1
+2023,13057,13,Georgia,Cherokee County,6.2
+2023,13063,13,Georgia,Clayton County,15.5
+2023,13067,13,Georgia,Cobb County,7.3
+2023,13089,13,Georgia,DeKalb County,9.5
+2023,13097,13,Georgia,Douglas County,10.7
+2023,13113,13,Georgia,Fayette County,6.1
+2023,13117,13,Georgia,Forsyth County,5.0
+2023,13121,13,Georgia,Fulton County,8.4
+2023,13135,13,Georgia,Gwinnett County,9.1
+2023,13151,13,Georgia,Henry County,9.9
+2023,13247,13,Georgia,Rockdale County,11.9

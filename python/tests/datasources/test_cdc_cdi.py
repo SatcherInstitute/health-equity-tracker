@@ -126,5 +126,7 @@ def test_current_uses_each_states_most_recent_year():
     # Pennsylvania has no data in either year: still listed, as missing rather than suppressed
     assert pd.isna(all_rows.loc["42", RATE])
     assert all_rows.loc["42", SUPPRESSED] is False
-    # one row per place and group
+    # one row per place and group, each saying which year it is from
     assert not df.duplicated(subset=["state_fips", "sex"]).any()
+    years = df[df["sex"] == "All"].set_index("state_fips")["time_period"]
+    assert years.to_dict() == {"12": "2022", "13": "2023", "42": "2023", "44": "2023"}

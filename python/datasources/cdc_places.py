@@ -22,8 +22,8 @@ Notes:
   values. Filling is by state, never county by county, so a state never mixes releases (Connecticut's
   county equivalents changed between releases, for example). CO, OR, PA and SD fielded the module in
   neither year and have no rows.
-- The table keeps no `time_period` column, like other current tables; the methodology names the
-  states whose values are from 2022.
+- The table keeps `time_period` (the data year, not the release year), so each row says which year
+  it is from; the frontend's card footer derives its "data from" years from that column.
 - HET uses crude prevalence. Age-adjusted prevalence is also published but not ingested.
 - The file's national row (location 59) is dropped; national values come from CDC CDI (`cdc_cdi.py`).
 """
@@ -70,9 +70,8 @@ class CDCPlacesData(DataSource):
             raise ValueError(f"PLACES only provides alls at county level, not {demo_type} at {geo_level}")
 
         df = self.generate_county_df()
-        # rows already hold each state's most recent release, which may differ by state, so the
-        # time period is dropped here rather than by keeping only the single latest year
-        df = df.drop(columns=[std_col.TIME_PERIOD_COL])
+        # rows already hold each state's most recent release, which differs by state, so this skips
+        # the shared current view helper (it keeps only the single latest year) and keeps time_period
         df = id_cols_first(df)
         df = df.sort_values(std_col.COUNTY_FIPS_COL).reset_index(drop=True)
         col_types = dataset_utils.build_bq_col_types(df)

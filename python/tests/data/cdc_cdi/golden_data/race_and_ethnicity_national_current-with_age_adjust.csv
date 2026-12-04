@@ -1,9 +1,9 @@
-state_fips,state_name,race_and_ethnicity,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,lack_reliable_transportation_ratio_age_adjusted
-00,United States,Indigenous (NH),15.9,,2.64
-00,United States,All,7.8,,
-00,United States,Asian (NH),4.0,,0.64
-00,United States,Black or African American (NH),12.9,,2.23
-00,United States,Hispanic or Latino,11.7,,1.89
-00,United States,Two or more races (NH),13.1,,2.13
-00,United States,Native Hawaiian and Pacific Islander (NH),13.8,,2.21
-00,United States,White (NH),5.4,,1.0
+time_period,state_fips,state_name,race_and_ethnicity,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,lack_reliable_transportation_ratio_age_adjusted
+2023,00,United States,Indigenous (NH),15.9,,2.64
+2023,00,United States,All,7.8,,
+2023,00,United States,Asian (NH),4.0,,0.64
+2023,00,United States,Black or African American (NH),12.9,,2.23
+2023,00,United States,Hispanic or Latino,11.7,,1.89
+2023,00,United States,Two or more races (NH),13.1,,2.13
+2023,00,United States,Native Hawaiian and Pacific Islander (NH),13.8,,2.21
+2023,00,United States,White (NH),5.4,,1.0

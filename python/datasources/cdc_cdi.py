@@ -27,8 +27,9 @@ Notes:
 - States rotate the optional module, so a state can have 2022 data and no 2023 data (FL, KY, TN, TX,
   VT, WA and WY) or the reverse. The current tables hold each place's most recent year with data, so
   those seven states show 2022 values; CO, OR, PA and SD fielded the module in neither year and keep
-  their latest, empty rows. The historical tables keep every year. Current tables carry no
-  `time_period` column, like other current tables; the methodology names the 2022 states.
+  their latest, empty rows. The historical tables keep every year. Current tables keep
+  `time_period`, so each row says which year it is from; the frontend's card footer derives its
+  "data from" years from that column.
 """
 
 import numpy as np
@@ -257,7 +258,8 @@ def get_most_recent_by_place_df_and_cols(df: pd.DataFrame, prefixes: list) -> tu
     historical_only_cols = [
         col for col in df.columns if std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES_HISTORICAL_TIME_VIEWS)
     ]
-    df = df.drop(columns=historical_only_cols + [std_col.TIME_PERIOD_COL])
+    # time_period stays: unlike most current tables, rows here can come from different years
+    df = df.drop(columns=historical_only_cols)
     df = id_cols_first(df)
 
     return df, dataset_utils.build_bq_col_types(df)
