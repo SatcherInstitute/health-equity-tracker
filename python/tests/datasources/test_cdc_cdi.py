@@ -51,6 +51,8 @@ def test_write_to_bq_matches_golden(demographic: str, geographic: str):
     assert set(tables) == expected_names
 
     for table_name, (df, col_types) in tables.items():
+        # add_df_to_bq rejects a schema that does not match the frame's columns
+        assert set(col_types) == set(df.columns)
         assert col_types[RATE] == "FLOAT64"
         assert col_types[SUPPRESSED] == "BOOL"
         assert (RATIO in df.columns) == table_name.endswith("-with_age_adjust")

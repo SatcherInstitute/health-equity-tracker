@@ -124,6 +124,7 @@ class CDCCdiData(DataSource):
             df_for_bq = self.sort_df(df_for_bq, demo_type)
             if is_race:
                 df_for_bq = df_for_bq.drop(columns=[std_col.RACE_CATEGORY_ID_COL])
+                col_types.pop(std_col.RACE_CATEGORY_ID_COL)
 
             table_id = gcs_to_bq_util.make_bq_table_id(
                 demo_type, geo_level, time_view, has_age_adjust_suffix=(is_race and time_view == CURRENT)
