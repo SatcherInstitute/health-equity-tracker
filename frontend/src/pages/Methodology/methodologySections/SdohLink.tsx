@@ -1,13 +1,20 @@
+// cspell:words CDI
 import { datasourceMetadataAcs } from '../../../data/config/DatasetMetadataAcs'
 import { datasourceMetadataAhr } from '../../../data/config/DatasetMetadataAhr'
+import { datasourceMetadataCdcCdi } from '../../../data/config/DatasetMetadataCdcTransportation'
 import { datasourceMetadataChr } from '../../../data/config/DatasetMetadataChr'
 import { dataSourceMetadataMap } from '../../../data/config/MetadataMap'
 import { METRIC_CONFIG } from '../../../data/config/MetricConfig'
-import { SDOH_CATEGORY_DROPDOWNIDS } from '../../../data/config/MetricConfigSDOH'
+import { SDOH_CATEGORY_DROPDOWNIDS as ALL_SDOH_DROPDOWNIDS } from '../../../data/config/MetricConfigSDOH'
+import { flag } from '../../../featureFlags'
+import HetNotice from '../../../styles/HetComponents/HetNotice'
 import HetTerm from '../../../styles/HetComponents/HetTerm'
 import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemographics'
 import { urlMap } from '../../../utils/externalUrls'
-import { DATA_CATALOG_PAGE_LINK } from '../../../utils/internalRoutes'
+import {
+  AGE_ADJUSTMENT_LINK,
+  DATA_CATALOG_PAGE_LINK,
+} from '../../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS } from '../../../utils/urlutils'
 import AhrMetrics from '../methodologyComponents/AhrMetrics'
 import KeyTermsTopicsAccordion from '../methodologyComponents/KeyTermsTopicsAccordion'
@@ -24,10 +31,20 @@ const ACS_CONDITION_EARLIEST_YEAR = '2012'
 const ACS_CONDITION_CURRENT_YEAR = '2022'
 const ACS_CONDITION_CURRENT_YEAR_RANGE_START = '2018'
 
+// Transportation is previewable before launch; delete the flag checks to launch
+const SHOW_TRANSPORTATION = flag('VITE_SHOW_TRANSPORTATION')
+
+const SDOH_CATEGORY_DROPDOWNIDS = ALL_SDOH_DROPDOWNIDS.filter(
+  (id) => id !== 'transportation' || SHOW_TRANSPORTATION,
+)
+
 const sdohDataSources = [
   dataSourceMetadataMap.acs,
   dataSourceMetadataMap.ahr,
   dataSourceMetadataMap.chr,
+  ...(SHOW_TRANSPORTATION
+    ? [dataSourceMetadataMap.cdc_places, dataSourceMetadataMap.cdc_cdi]
+    : []),
   dataSourceMetadataMap.geo_context,
 ]
 
@@ -149,6 +166,8 @@ function SdohLink() {
           race/ethnicity, age, and sex.
         </p>
 
+        {SHOW_TRANSPORTATION && <TransportationMethodology />}
+
         <h3
           className='text-title mt-12 font-medium'
           id='demographic-stratification'
@@ -161,6 +180,7 @@ function SdohLink() {
             ...datasourceMetadataChr,
             ...datasourceMetadataAhr,
             ...datasourceMetadataAcs,
+            ...(SHOW_TRANSPORTATION ? datasourceMetadataCdcCdi : {}),
           }}
         />
 
@@ -194,6 +214,100 @@ function SdohLink() {
         <Resources id='sdoh-resources' resourceGroups={[PDOH_RESOURCES]} />
       </article>
     </section>
+  )
+}
+
+function TransportationMethodology() {
+  return (
+    <>
+      <h3
+        className='text-title mt-12 font-medium'
+        id='sdoh-transportation-data-sourcing'
+      >
+        Transportation: CDC PLACES and CDC Chronic Disease Indicators
+      </h3>
+      <p>
+        <strong>Lack of reliable transportation</strong> is the percentage of
+        adults who answered yes to this question in the{' '}
+        <a href={urlMap.cdcBrfss}>
+          Behavioral Risk Factor Surveillance System (BRFSS)
+        </a>
+        : "In the past 12 months, has lack of reliable transportation kept you
+        from medical appointments, meetings, work, or from getting things needed
+        for daily living?" The question measures whether people can get where
+        they need to go. It does not ask whether they own a car, so a person who
+        gets around reliably by transit, walking, or rides from others is not
+        counted as lacking transportation.
+      </p>
+      <p>
+        The question is part of the BRFSS Social Determinants and Health Equity
+        module, which states began fielding in 2022. There is no earlier data.
+        The module is optional, so each year some states do not ask it. Those
+        states show as "No data" for that year.
+      </p>
+      <h4 className='mt-8 font-medium'>State and national data</h4>
+      <p>
+        State and national rates, by race and ethnicity, sex, and age, come from
+        the{' '}
+        <a href={urlMap.cdcCdi}>CDC U.S. Chronic Disease Indicators (CDI)</a>,
+        which publishes BRFSS estimates for each state and the nation. The
+        tracker shows crude prevalence, the share of adults in each group who
+        answered yes, without adjusting for age. The current view shows 2023 for
+        every state; a state that skipped the module in 2023 shows "No data" in
+        the current view even if it has 2022 data, which remains available in
+        the over-time view.
+      </p>
+      <p>
+        CDI suppresses an estimate when fewer than 50 people in a group answered
+        the question or when the estimate's relative standard error is above
+        30%. The tracker shows these as "Suppressed," which is distinct from "No
+        data." Smaller groups, including Asian, American Indian and Alaska
+        Native, Native Hawaiian and Pacific Islander, and multiracial adults,
+        are suppressed in many states. When CDI reports an estimate of exactly
+        0.0% because no respondents in a group answered yes, the tracker shows
+        0%.
+      </p>
+      <h4 className='mt-8 font-medium'>Age-adjusted ratios</h4>
+      <p>
+        Older and younger adults report lacking reliable transportation at
+        different rates, and racial and ethnic groups have different age
+        distributions. To compare groups without that difference in age mix, the
+        tracker divides each group's age-adjusted prevalence, as published by
+        CDI, by the age-adjusted prevalence for White (non-Hispanic) adults in
+        the same place. A ratio of 2.0 means the group's age-adjusted rate is
+        twice the White (non-Hispanic) rate. CDI age-adjusts to the 2000 U.S.
+        standard population, which differs from the method the tracker uses for
+        topics where it calculates age adjustment itself (see our{' '}
+        <a href={AGE_ADJUSTMENT_LINK}>age-adjustment methodology</a>). No ratio
+        is shown for a group whose crude rate is suppressed.
+      </p>
+      <h4 className='mt-8 font-medium'>County data</h4>
+      <p>
+        County rates come from <a href={urlMap.cdcPlaces}>CDC PLACES</a>, which
+        produces model-based estimates. PLACES does not survey each county
+        directly. It combines state BRFSS responses with each county's Census
+        population by age, sex, race and ethnicity, and poverty level to predict
+        the county's rate. County values therefore mostly reflect a county's
+        demographic and income mix. They do not measure local transit service,
+        road access, or other features of the county itself.
+      </p>
+      <p>
+        PLACES only models counties in states that fielded the module. The
+        current release (2023 data) covers 39 states and the District of
+        Columbia. Counties in Colorado, Florida, Kentucky, Oregon, Pennsylvania,
+        South Dakota, Tennessee, Texas, Vermont, Washington, and Wyoming have no
+        data. PLACES publishes county estimates for all adults only, with no
+        breakdowns by race and ethnicity, sex, or age. PLACES releases use
+        different survey years and model inputs, so values from different
+        releases should not be compared as a trend.
+      </p>
+      <HetNotice>
+        Viewing transportation alongside another topic, such as gun violence,
+        places the two side by side. A pattern shared by the two does not show
+        that one causes the other. Both can reflect the same underlying
+        conditions, such as poverty, in the same communities.
+      </HetNotice>
+    </>
   )
 }
 

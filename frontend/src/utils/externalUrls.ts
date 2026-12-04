@@ -31,6 +31,8 @@ export const urlMap: Record<string, string> = {
   cawpLtGovOfficesFile:
     'https://github.com/SatcherInstitute/health-equity-tracker/blob/main/data/cawp/cawp_lt_gov_offices.csv',
   cdcBrfss: 'https://www.cdc.gov/brfss/index.html',
+  cdcCdi: 'https://www.cdc.gov/cdi/index.html',
+  cdcPlaces: 'https://www.cdc.gov/places/index.html',
   cdcCovidRestricted:
     'https://data.cdc.gov/Case-Surveillance/COVID-19-Case-Surveillance-Restricted-Access-Detai/mbd7-r32t',
   cdcSvi:
