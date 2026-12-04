@@ -4,9 +4,11 @@ from datasources.age_adjust_cdc_restricted import AgeAdjustCDCRestricted
 from datasources.age_adjust_cdc_hiv import AgeAdjustCDCHiv
 from datasources.bjs_incarceration import BJSIncarcerationData
 from datasources.cawp import CAWPData
+from datasources.cdc_cdi import CDCCdiData
 from datasources.cdc_hiv import CDCHIVData
 from datasources.cdc_hiv_black_women import CDCHIVBlackWomenData
 from datasources.cdc_miovd import CDCMIOVDData
+from datasources.cdc_places import CDCPlacesData
 from datasources.cdc_restricted import CDCRestrictedData
 from datasources.cdc_vaccination_county import CDCVaccinationCounty
 from datasources.cdc_vaccination_national import CDCVaccinationNational
@@ -36,9 +38,11 @@ DATA_SOURCES_DICT = {
     AgeAdjustCDCHiv.get_id(): AgeAdjustCDCHiv(),
     BJSIncarcerationData.get_id(): BJSIncarcerationData(),
     CAWPData.get_id(): CAWPData(),
+    CDCCdiData.get_id(): CDCCdiData(),
     CDCHIVData.get_id(): CDCHIVData(),
     CDCHIVBlackWomenData.get_id(): CDCHIVBlackWomenData(),
     CDCMIOVDData.get_id(): CDCMIOVDData(),
+    CDCPlacesData.get_id(): CDCPlacesData(),
     CDCRestrictedData.get_id(): CDCRestrictedData(),
     CDCVaccinationCounty.get_id(): CDCVaccinationCounty(),
     CDCVaccinationNational.get_id(): CDCVaccinationNational(),

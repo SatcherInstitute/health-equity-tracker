@@ -1,0 +1,25 @@
+time_period,state_fips,sex,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,state_name
+2022,12,All,7.9,,Florida
+2022,12,Female,8.1,,Florida
+2022,12,Male,7.8,,Florida
+2022,13,All,9.2,,Georgia
+2022,13,Female,10.1,,Georgia
+2022,13,Male,8.2,,Georgia
+2022,42,All,,False,Pennsylvania
+2022,42,Female,,False,Pennsylvania
+2022,42,Male,,False,Pennsylvania
+2022,44,All,7.6,,Rhode Island
+2022,44,Female,7.4,,Rhode Island
+2022,44,Male,7.9,,Rhode Island
+2023,12,All,,False,Florida
+2023,12,Female,,False,Florida
+2023,12,Male,,False,Florida
+2023,13,All,9.2,,Georgia
+2023,13,Female,9.4,,Georgia
+2023,13,Male,8.9,,Georgia
+2023,42,All,,False,Pennsylvania
+2023,42,Female,,False,Pennsylvania
+2023,42,Male,,False,Pennsylvania
+2023,44,All,8.1,,Rhode Island
+2023,44,Female,7.6,,Rhode Island
+2023,44,Male,8.5,,Rhode Island

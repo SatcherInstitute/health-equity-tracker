@@ -1,0 +1,33 @@
+time_period,state_fips,age,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,state_name
+2022,12,18-44,12.1,,Florida
+2022,12,45-64,6.6,,Florida
+2022,12,65+,4.7,,Florida
+2022,12,All,7.9,,Florida
+2022,13,18-44,12.0,,Georgia
+2022,13,45-64,8.8,,Georgia
+2022,13,65+,4.4,,Georgia
+2022,13,All,9.2,,Georgia
+2022,42,18-44,,False,Pennsylvania
+2022,42,45-64,,False,Pennsylvania
+2022,42,65+,,False,Pennsylvania
+2022,42,All,,False,Pennsylvania
+2022,44,18-44,9.7,,Rhode Island
+2022,44,45-64,7.0,,Rhode Island
+2022,44,65+,4.8,,Rhode Island
+2022,44,All,7.6,,Rhode Island
+2023,12,18-44,,False,Florida
+2023,12,45-64,,False,Florida
+2023,12,65+,,False,Florida
+2023,12,All,,False,Florida
+2023,13,18-44,13.4,,Georgia
+2023,13,45-64,7.5,,Georgia
+2023,13,65+,3.7,,Georgia
+2023,13,All,9.2,,Georgia
+2023,42,18-44,,False,Pennsylvania
+2023,42,45-64,,False,Pennsylvania
+2023,42,65+,,False,Pennsylvania
+2023,42,All,,False,Pennsylvania
+2023,44,18-44,11.3,,Rhode Island
+2023,44,45-64,6.6,,Rhode Island
+2023,44,65+,4.4,,Rhode Island
+2023,44,All,8.1,,Rhode Island
