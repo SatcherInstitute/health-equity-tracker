@@ -28,7 +28,10 @@ import type {
   MetricConfig,
   MetricId,
 } from '../data/config/MetricConfigTypes'
-import { applyGeoOverrides } from '../data/config/MetricConfigUtils'
+import {
+  applyGeoOverrides,
+  formatFieldValue,
+} from '../data/config/MetricConfigUtils'
 import { exclude } from '../data/query/BreakdownFilter'
 import {
   Breakdowns,
@@ -57,12 +60,14 @@ import type { HetRow } from '../data/utils/DatasetTypes'
 import {
   allMissingValuesAreSuppressed,
   getExtremeValues,
+  hasRateOrSuppression,
 } from '../data/utils/datasetutils'
 import { Fips } from '../data/utils/Fips'
 import HetDivider from '../styles/HetComponents/HetDivider'
 import HetLinkButton from '../styles/HetComponents/HetLinkButton'
 import HetNotice from '../styles/HetComponents/HetNotice'
 import HetTerm from '../styles/HetComponents/HetTerm'
+import HetUnitLabel from '../styles/HetComponents/HetUnitLabel'
 import {
   getPeerValues,
   getRegionAllRate,
@@ -425,15 +430,29 @@ function MapCardWithKey(props: MapCardProps) {
         // contains data rows current level (if viewing US, this data will be US level)
         const parentGeoQueryResponse = queryResponses[1]
         const acsPopulationQueryResponse = queryResponses[2]
-        // a legitimate rate of 0 is falsy, so these must test for absence
-        // explicitly or an all-zero map falls back to the parent geography
+        // Fall back to the parent geography only when no child has anything to draw.
+        // A suppressed child still counts: its shape renders grey instead of the
+        // map collapsing to one parent outline. A legitimate rate of 0 is falsy, so
+        // absence is tested explicitly or an all-zero map would also fall back.
+        const parentHasRate = parentGeoQueryResponse.data.some(
+          (row) => row[metricConfig.metricId] != null,
+        )
         const hasSelfButNotChildGeoData =
-          childGeoQueryResponse.data.filter(
+          !childGeoQueryResponse.data.some((row) =>
+            hasRateOrSuppression(row, metricConfig),
+          ) && parentHasRate
+
+        // No child has a rate even though the parent does: the child map can only show
+        // grey (suppressed) shapes, so anything that needs rates, such as the group
+        // list and small multiples, reads the parent geography instead.
+        const noChildRates =
+          !childGeoQueryResponse.data.some(
             (row) => row[metricConfig.metricId] != null,
-          ).length === 0 &&
-          parentGeoQueryResponse.data.filter(
-            (row) => row[metricConfig.metricId] != null,
-          ).length > 0
+          ) && parentHasRate
+
+        const parentRateForGroup = parentGeoQueryResponse.data.find(
+          (row) => row[demographicType] === activeDemographicGroup,
+        )?.[metricConfig.metricId]
 
         const subtitle = generateMapCardSubtitle()
         const mapQueryResponse = hasSelfButNotChildGeoData
@@ -473,13 +492,29 @@ function MapCardWithKey(props: MapCardProps) {
         )
         const sortArgs = getSortArgs(demographicType)
 
-        const fieldValues = mapQueryResponse.getFieldValues(
+        const ratesQueryResponse = noChildRates
+          ? parentGeoQueryResponse
+          : mapQueryResponse
+
+        const fieldValues = ratesQueryResponse.getFieldValues(
           /* fieldName: DemographicType */ demographicType,
           /* relevantMetric: MetricId */ metricConfig.metricId,
         )
 
+        // a group whose every geography is suppressed still draws a grey map, so it
+        // stays selectable alongside the groups that have rates
+        const suppressedOnlyGroups = ratesQueryResponse.data
+          .filter(
+            (row) =>
+              row[metricConfig.metricId] == null &&
+              hasRateOrSuppression(row, metricConfig),
+          )
+          .map((row) => row[demographicType] as DemographicGroup)
+        const selectableGroups = [
+          ...new Set([...fieldValues.withData, ...suppressedOnlyGroups]),
+        ]
         const demographicGroups: DemographicGroup[] =
-          fieldValues.withData.sort.apply(fieldValues.withData, sortArgs)
+          selectableGroups.sort.apply(selectableGroups, sortArgs)
 
         // Rows with no rate are kept: the map still needs to draw those geographies
         // grey and tell the user on hover whether the value is suppressed or simply
@@ -488,7 +523,7 @@ function MapCardWithKey(props: MapCardProps) {
           (row: HetRow) => row[demographicType] === activeDemographicGroup,
         )
 
-        let dataForMultimaps = mapQueryResponse.data
+        let dataForMultimaps = ratesQueryResponse.data
         let atlantaPopulation
 
         const popId = metricConfig.rateDenominatorMetric?.metricId
@@ -612,7 +647,11 @@ function MapCardWithKey(props: MapCardProps) {
 
         const mapConfig = props.dataTypeConfig.mapConfig
 
-        const hasMapData = !!ratedRows.length && !!metricConfig
+        // a map whose every geography is suppressed still draws them all grey
+        const hasMapData =
+          dataForActiveDemographicGroup.some((row) =>
+            hasRateOrSuppression(row, metricConfig),
+          ) && !!metricConfig
         overrideCardHasData?.(hasMapData)
 
         if (!hasMapData)
@@ -649,8 +688,8 @@ function MapCardWithKey(props: MapCardProps) {
           mapQueryResponse.data.some((row) => row[metricConfig.metricId] > 100)
 
         const fieldRange = useMemo(() => {
-          return mapQueryResponse.getFieldRange(metricConfig.metricId)
-        }, [mapQueryResponse.data, metricConfig.metricId])
+          return ratesQueryResponse.getFieldRange(metricConfig.metricId)
+        }, [ratesQueryResponse.data, metricConfig.metricId])
 
         const colorScale = useMemo(() => {
           return createColorScale({
@@ -689,7 +728,7 @@ function MapCardWithKey(props: MapCardProps) {
                 setMultimapOpen(false)
               }}
               handleMapGroupClick={handleMapGroupClick}
-              hasSelfButNotChildGeoData={hasSelfButNotChildGeoData}
+              hasSelfButNotChildGeoData={noChildRates}
               metadata={metadata}
               metricConfig={metricConfig}
               open={Boolean(multimapOpen)} // Use local state for multimapOpen
@@ -826,6 +865,21 @@ function MapCardWithKey(props: MapCardProps) {
                   />
                 </div>
 
+                {/* keyed on the selected group: its counties can lack rates even
+                    when other groups' counties have them */}
+                {ratedRows.length === 0 &&
+                  !hasSelfButNotChildGeoData &&
+                  parentRateForGroup != null && (
+                    <p className='text-small mt-2 mb-0 w-full px-4 text-left'>
+                      No {pluralChildFips} in {props.fips.getDisplayName()} have
+                      a reported rate. {props.fips.getDisplayName()} overall:{' '}
+                      {formatFieldValue(metricConfig.type, parentRateForGroup)}
+                      {metricConfig.type === 'per100k' && (
+                        <HetUnitLabel> per 100k</HetUnitLabel>
+                      )}
+                    </p>
+                  )}
+
                 <div>
                   <GeoContext
                     fips={props.fips}
@@ -852,8 +906,9 @@ function MapCardWithKey(props: MapCardProps) {
                     : EXTREMES_1_PARAM_KEY
                 }
               >
+                {/* extremes rank rates, so geographies without one don't count */}
                 {!mapQueryResponse.dataIsMissing() &&
-                  dataForActiveDemographicGroup.length > 1 &&
+                  ratedRows.length > 1 &&
                   !isAtlantaMode && (
                     <ExtremesListBox
                       dataTypeConfig={props.dataTypeConfig}

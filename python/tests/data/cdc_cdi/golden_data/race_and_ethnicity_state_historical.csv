@@ -1,0 +1,65 @@
+time_period,state_fips,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,state_name,race_and_ethnicity
+2022,12,38.3,,Florida,Indigenous (NH)
+2022,12,7.9,,Florida,All
+2022,12,,True,Florida,Asian (NH)
+2022,12,9.1,,Florida,Black or African American (NH)
+2022,12,10.9,,Florida,Hispanic or Latino
+2022,12,,True,Florida,Two or more races (NH)
+2022,12,,True,Florida,Native Hawaiian and Pacific Islander (NH)
+2022,12,5.5,,Florida,White (NH)
+2022,13,,True,Georgia,Indigenous (NH)
+2022,13,9.2,,Georgia,All
+2022,13,,True,Georgia,Asian (NH)
+2022,13,13.1,,Georgia,Black or African American (NH)
+2022,13,13.5,,Georgia,Hispanic or Latino
+2022,13,,True,Georgia,Two or more races (NH)
+2022,13,,True,Georgia,Native Hawaiian and Pacific Islander (NH)
+2022,13,5.7,,Georgia,White (NH)
+2022,42,,False,Pennsylvania,Indigenous (NH)
+2022,42,,False,Pennsylvania,All
+2022,42,,False,Pennsylvania,Asian (NH)
+2022,42,,False,Pennsylvania,Black or African American (NH)
+2022,42,,False,Pennsylvania,Hispanic or Latino
+2022,42,,False,Pennsylvania,Two or more races (NH)
+2022,42,,False,Pennsylvania,Native Hawaiian and Pacific Islander (NH)
+2022,42,,False,Pennsylvania,White (NH)
+2022,44,,True,Rhode Island,Indigenous (NH)
+2022,44,7.6,,Rhode Island,All
+2022,44,0.0,,Rhode Island,Asian (NH)
+2022,44,10.0,,Rhode Island,Black or African American (NH)
+2022,44,18.9,,Rhode Island,Hispanic or Latino
+2022,44,,True,Rhode Island,Two or more races (NH)
+2022,44,,True,Rhode Island,Native Hawaiian and Pacific Islander (NH)
+2022,44,4.8,,Rhode Island,White (NH)
+2023,12,,False,Florida,Indigenous (NH)
+2023,12,,False,Florida,All
+2023,12,,False,Florida,Asian (NH)
+2023,12,,False,Florida,Black or African American (NH)
+2023,12,,False,Florida,Hispanic or Latino
+2023,12,,False,Florida,Two or more races (NH)
+2023,12,,False,Florida,Native Hawaiian and Pacific Islander (NH)
+2023,12,,False,Florida,White (NH)
+2023,13,,True,Georgia,Indigenous (NH)
+2023,13,9.2,,Georgia,All
+2023,13,,True,Georgia,Asian (NH)
+2023,13,14.4,,Georgia,Black or African American (NH)
+2023,13,16.0,,Georgia,Hispanic or Latino
+2023,13,,True,Georgia,Two or more races (NH)
+2023,13,,True,Georgia,Native Hawaiian and Pacific Islander (NH)
+2023,13,5.5,,Georgia,White (NH)
+2023,42,,False,Pennsylvania,Indigenous (NH)
+2023,42,,False,Pennsylvania,All
+2023,42,,False,Pennsylvania,Asian (NH)
+2023,42,,False,Pennsylvania,Black or African American (NH)
+2023,42,,False,Pennsylvania,Hispanic or Latino
+2023,42,,False,Pennsylvania,Two or more races (NH)
+2023,42,,False,Pennsylvania,Native Hawaiian and Pacific Islander (NH)
+2023,42,,False,Pennsylvania,White (NH)
+2023,44,,True,Rhode Island,Indigenous (NH)
+2023,44,8.1,,Rhode Island,All
+2023,44,,True,Rhode Island,Asian (NH)
+2023,44,9.6,,Rhode Island,Black or African American (NH)
+2023,44,16.9,,Rhode Island,Hispanic or Latino
+2023,44,,True,Rhode Island,Two or more races (NH)
+2023,44,,True,Rhode Island,Native Hawaiian and Pacific Islander (NH)
+2023,44,5.8,,Rhode Island,White (NH)
