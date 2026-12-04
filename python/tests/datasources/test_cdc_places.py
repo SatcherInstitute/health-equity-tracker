@@ -13,8 +13,9 @@ EXP_DTYPE = {"county_fips": str, "state_fips": str}
 
 
 def _load_test_csv(directory, filename, dtype=None, usecols=None, **_kwargs):
-    # fixture is a slice of the real file: the 11 metro Atlanta counties, one Alabama county
-    # and the national row PLACES includes (which the datasource must drop)
+    # fixtures are slices of the real files. 2025 release: the 11 metro Atlanta counties, one Alabama
+    # county and the national row PLACES includes (which the datasource must drop). 2024 release:
+    # Miami-Dade and Broward (Florida skipped the module in 2023), Clayton and the national row.
     return pd.read_csv(os.path.join(TEST_DIR, directory, filename), dtype=dtype, usecols=usecols)
 
 
@@ -38,8 +39,15 @@ def test_write_to_bq_alls_county(mock_csv: mock.MagicMock, mock_bq: mock.MagicMo
 
     # national row dropped; crude values only (Clayton 15.5 crude vs 15.4 age-adjusted)
     assert "59" not in actual_df["county_fips"].values
-    clayton = actual_df.loc[actual_df["county_fips"] == "13063", "lack_reliable_transportation_pct_rate"]
-    assert clayton.tolist() == [15.5]
+    rates = actual_df.set_index("county_fips")["lack_reliable_transportation_pct_rate"]
+
+    # Georgia is in the 2025 release, so its 2024-release value (19.0) is not used
+    assert actual_df["county_fips"].value_counts()["13063"] == 1
+    assert rates["13063"] == 15.5
+
+    # Florida is only in the 2024 release, so its counties come from there
+    assert rates["12086"] == 13.1
+    assert rates["12011"] == 9.9
 
     # actual_df.to_csv(os.path.join(GOLDEN_DIR, table_name + ".csv"), index=False)
     assert_frame_equal(actual_df, load_golden_df(GOLDEN_DIR, table_name, EXP_DTYPE), check_like=True)

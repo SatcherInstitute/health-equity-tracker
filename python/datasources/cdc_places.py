@@ -4,22 +4,32 @@ CDC PLACES: Local Data for Better Health, county-level model-based estimates.
 Measures ingested:
 - Lack of reliable transportation in the past 12 months among adults (`LACKTRPT`)
 
-Source file:
-`data/cdc_places/lack_reliable_transportation-county.csv`, downloaded from the 2025 release
-county dataset (https://data.cdc.gov/d/swc5-untb). To refresh, save the output of:
-https://data.cdc.gov/resource/swc5-untb.csv?measureid=LACKTRPT&$limit=50000
+Source files (newest release first), each saved from a PLACES county dataset with
+`?measureid=LACKTRPT&$limit=50000`:
+- `data/cdc_places/lack_reliable_transportation-county-2025_release.csv`: 2025 release, 2023 data
+  (https://data.cdc.gov/resource/swc5-untb.csv)
+- `data/cdc_places/lack_reliable_transportation-county-2024_release.csv`: 2024 release, 2022 data
+  (https://data.cdc.gov/resource/fu4u-a9bh.csv)
+When CDC publishes a new release, add its file to the front of `RELEASE_FILES`.
 
 Notes:
 - Estimates are model-based (BRFSS plus Census/ACS inputs), one value per county; PLACES publishes
   no demographic breakdowns.
-- PLACES only models counties in states that fielded the BRFSS Social Determinants and Health Equity
-  module that year, so the 2025 release (2023 data) covers 39 states and DC. Counties in other states
-  have no row and render as "No data".
+- PLACES only models counties in states that fielded the optional BRFSS Social Determinants and
+  Health Equity module that year, and states rotate the module: the 2025 release (2023 data) and the
+  2024 release (2022 data) each cover 39 states and DC, but not the same ones. Each state takes all of
+  its counties from the newest release that covers it, so FL, KY, TN, TX, VT, WA and WY show 2022
+  values. Filling is by state, never county by county, so a state never mixes releases (Connecticut's
+  county equivalents changed between releases, for example). CO, OR, PA and SD fielded the module in
+  neither year and have no rows.
+- The table keeps no `time_period` column, like other current tables; the methodology names the
+  states whose values are from 2022.
 - HET uses crude prevalence. Age-adjusted prevalence is also published but not ingested.
 - The file's national row (location 59) is dropped; national values come from CDC CDI (`cdc_cdi.py`).
 """
 
 import pandas as pd
+from datasources.cdc_cdi import id_cols_first
 from datasources.data_source import DataSource
 from ingestion import dataset_utils, gcs_to_bq_util, merge_utils
 from ingestion import standardized_columns as std_col
@@ -35,7 +45,11 @@ MEASURE_TO_PREFIX = {
 
 class CDCPlacesData(DataSource):
     DIRECTORY = "cdc_places"
-    FILE_NAME = "lack_reliable_transportation-county.csv"
+    # newest release first
+    RELEASE_FILES = [
+        "lack_reliable_transportation-county-2025_release.csv",
+        "lack_reliable_transportation-county-2024_release.csv",
+    ]
 
     @staticmethod
     def get_id():
@@ -56,25 +70,40 @@ class CDCPlacesData(DataSource):
             raise ValueError(f"PLACES only provides alls at county level, not {demo_type} at {geo_level}")
 
         df = self.generate_county_df()
-        prefixes = list(MEASURE_TO_PREFIX.values())
-        df, col_types = dataset_utils.get_timeview_df_and_cols(df, CURRENT, prefixes)
+        # rows already hold each state's most recent release, which may differ by state, so the
+        # time period is dropped here rather than by keeping only the single latest year
+        df = df.drop(columns=[std_col.TIME_PERIOD_COL])
+        df = id_cols_first(df)
         df = df.sort_values(std_col.COUNTY_FIPS_COL).reset_index(drop=True)
+        col_types = dataset_utils.build_bq_col_types(df)
 
         table_id = gcs_to_bq_util.make_bq_table_id(demo_type, geo_level, CURRENT)
         gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types)
 
-    def generate_county_df(self) -> pd.DataFrame:
-        source_df = gcs_to_bq_util.load_csv_as_df_from_data_dir(
+    def load_release_df(self, file_name: str) -> pd.DataFrame:
+        """Returns one release's county crude-prevalence rows."""
+        df = gcs_to_bq_util.load_csv_as_df_from_data_dir(
             self.DIRECTORY,
-            self.FILE_NAME,
+            file_name,
             dtype={"locationid": str, "year": str},
             usecols=["year", "locationid", "measureid", "datavaluetypeid", "data_value"],
         )
-
         # county rows only (5-digit FIPS), crude prevalence only
-        source_df = source_df[
-            (source_df["locationid"].str.len() == 5) & (source_df["datavaluetypeid"] == CRUDE_PREVALENCE)
-        ]
+        return df[(df["locationid"].str.len() == 5) & (df["datavaluetypeid"] == CRUDE_PREVALENCE)]
+
+    def load_most_recent_by_state(self) -> pd.DataFrame:
+        """Returns each state's counties from the newest release that covers that state."""
+        release_dfs = []
+        covered_states: set = set()
+        for file_name in self.RELEASE_FILES:
+            release_df = self.load_release_df(file_name)
+            release_states = release_df["locationid"].str[:2]
+            release_dfs.append(release_df[~release_states.isin(covered_states)])
+            covered_states |= set(release_states)
+        return pd.concat(release_dfs, ignore_index=True)
+
+    def generate_county_df(self) -> pd.DataFrame:
+        source_df = self.load_most_recent_by_state()
 
         measure_dfs = []
         for measure_id, prefix in MEASURE_TO_PREFIX.items():

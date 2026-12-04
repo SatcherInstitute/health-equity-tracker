@@ -24,9 +24,11 @@ Notes:
 - Suppression is read from the crude rows that supply the rate; a group can be suppressed for crude
   and not age-adjusted prevalence (or the reverse). When the crude rate is suppressed the age-adjusted
   ratio is nulled too, so a ratio never appears beside a suppressed rate.
-- The current tables hold the most recent year (2023) for every state. States that did not field the
-  module that year have no current value even when an earlier year exists; the historical tables keep
-  every year.
+- States rotate the optional module, so a state can have 2022 data and no 2023 data (FL, KY, TN, TX,
+  VT, WA and WY) or the reverse. The current tables hold each place's most recent year with data, so
+  those seven states show 2022 values; CO, OR, PA and SD fielded the module in neither year and keep
+  their latest, empty rows. The historical tables keep every year. Current tables carry no
+  `time_period` column, like other current tables; the methodology names the 2022 states.
 """
 
 import numpy as np
@@ -120,7 +122,10 @@ class CDCCdiData(DataSource):
         is_race = demo_type == std_col.RACE_OR_HISPANIC_COL
 
         for time_view in (CURRENT, HISTORICAL):
-            df_for_bq, col_types = dataset_utils.get_timeview_df_and_cols(df, time_view, prefixes)
+            if time_view == CURRENT:
+                df_for_bq, col_types = get_most_recent_by_place_df_and_cols(df, prefixes)
+            else:
+                df_for_bq, col_types = dataset_utils.get_timeview_df_and_cols(df, time_view, prefixes)
             df_for_bq = self.sort_df(df_for_bq, demo_type)
             if is_race:
                 df_for_bq = df_for_bq.drop(columns=[std_col.RACE_CATEGORY_ID_COL])
@@ -230,3 +235,40 @@ def add_age_adjusted_ratio(df: pd.DataFrame, prefix: str) -> pd.DataFrame:
     df.loc[df[std_col.RACE_CATEGORY_ID_COL] == std_col.Race.ALL.value, ratio_col] = np.nan
 
     return df.drop(columns=[_TMP_AGE_ADJ_RATE, "tmp_white_rate"])
+
+
+def get_most_recent_by_place_df_and_cols(df: pd.DataFrame, prefixes: list) -> tuple:
+    """Returns the current-view frame and its BigQuery column types. Unlike
+    `dataset_utils.get_timeview_df_and_cols`, which keeps only the single latest year, each place
+    keeps its own most recent year that has data: the latest year in which any of its rows has a rate
+    or a suppression flag of True. A place with no such year keeps its latest year, so its missing
+    rows still say "No data" rather than vanishing."""
+
+    rate_cols = [f"{prefix}_{std_col.PCT_RATE_SUFFIX}" for prefix in prefixes]
+    suppressed_cols = [f"{col}_{std_col.IS_SUPPRESSED_SUFFIX}" for col in rate_cols]
+
+    has_data = df[rate_cols].notna().any(axis=1) | df[suppressed_cols].eq(True).any(axis=1)
+    years_with_data = df[has_data].groupby(std_col.STATE_FIPS_COL)[std_col.TIME_PERIOD_COL].max()
+    latest_years = df.groupby(std_col.STATE_FIPS_COL)[std_col.TIME_PERIOD_COL].max()
+    chosen_year = years_with_data.reindex(latest_years.index).fillna(latest_years)
+
+    df = df[df[std_col.TIME_PERIOD_COL] == df[std_col.STATE_FIPS_COL].map(chosen_year)].copy()
+
+    historical_only_cols = [
+        col for col in df.columns if std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES_HISTORICAL_TIME_VIEWS)
+    ]
+    df = df.drop(columns=historical_only_cols + [std_col.TIME_PERIOD_COL])
+    df = id_cols_first(df)
+
+    return df, dataset_utils.build_bq_col_types(df)
+
+
+def id_cols_first(df: pd.DataFrame) -> pd.DataFrame:
+    """Orders columns as the shared time view helpers do: place and group ids, then metrics."""
+    metric_suffixes = std_col.SUFFIXES + [std_col.IS_SUPPRESSED_SUFFIX]
+    is_metric = [std_col.ends_with_suffix_from_list(col, metric_suffixes) for col in df.columns]
+    id_cols = [col for col, metric in zip(df.columns, is_metric) if not metric]
+    if std_col.STATE_NAME_COL in id_cols:
+        id_cols.remove(std_col.STATE_NAME_COL)
+        id_cols.insert(id_cols.index(std_col.STATE_FIPS_COL) + 1, std_col.STATE_NAME_COL)
+    return df[id_cols + [col for col, metric in zip(df.columns, is_metric) if metric]]

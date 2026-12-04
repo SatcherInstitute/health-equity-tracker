@@ -1,12 +1,12 @@
 state_fips,state_name,race_and_ethnicity,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,lack_reliable_transportation_ratio_age_adjusted
-12,Florida,Indigenous (NH),,False,
-12,Florida,All,,False,
-12,Florida,Asian (NH),,False,
-12,Florida,Black or African American (NH),,False,
-12,Florida,Hispanic or Latino,,False,
-12,Florida,Two or more races (NH),,False,
-12,Florida,Native Hawaiian and Pacific Islander (NH),,False,
-12,Florida,White (NH),,False,
+12,Florida,Indigenous (NH),38.3,,6.5
+12,Florida,All,7.9,,
+12,Florida,Asian (NH),,True,
+12,Florida,Black or African American (NH),9.1,,1.56
+12,Florida,Hispanic or Latino,10.9,,1.61
+12,Florida,Two or more races (NH),,True,
+12,Florida,Native Hawaiian and Pacific Islander (NH),,True,
+12,Florida,White (NH),5.5,,1.0
 13,Georgia,Indigenous (NH),,True,
 13,Georgia,All,9.2,,
 13,Georgia,Asian (NH),,True,

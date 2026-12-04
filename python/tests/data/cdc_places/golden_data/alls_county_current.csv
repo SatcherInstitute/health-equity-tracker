@@ -1,5 +1,7 @@
 county_fips,state_fips,state_name,county_name,lack_reliable_transportation_pct_rate
 01063,01,Alabama,Greene County,19.8
+12011,12,Florida,Broward County,9.9
+12086,12,Florida,Miami-Dade County,13.1
 13057,13,Georgia,Cherokee County,6.2
 13063,13,Georgia,Clayton County,15.5
 13067,13,Georgia,Cobb County,7.3

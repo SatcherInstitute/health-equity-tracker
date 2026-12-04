@@ -108,3 +108,23 @@ def test_no_ratio_beside_suppressed_rate():
     ri_multi = df[(df["state_fips"] == "44") & (df["race_and_ethnicity"] == "Two or more races (NH)")]
     assert ri_multi[SUPPRESSED].tolist() == [True]
     assert pd.isna(ri_multi[RATIO].iloc[0])
+
+
+def test_current_uses_each_states_most_recent_year():
+    df, _ = _run("sex", "state")["sex_state_current"]
+    all_rows = df[df["sex"] == "All"].set_index("state_fips")
+
+    # Georgia fielded the module in 2023: 2023 value
+    assert all_rows.loc["13", RATE] == 9.2
+    # Florida skipped 2023, so its 2022 value is current
+    historical, _ = _run("sex", "state")["sex_state_historical"]
+    fl_2022 = historical[
+        (historical["state_fips"] == "12") & (historical["time_period"] == "2022") & (historical["sex"] == "All")
+    ]
+    assert all_rows.loc["12", RATE] == fl_2022[RATE].iloc[0]
+    assert pd.isna(all_rows.loc["12", SUPPRESSED])
+    # Pennsylvania has no data in either year: still listed, as missing rather than suppressed
+    assert pd.isna(all_rows.loc["42", RATE])
+    assert all_rows.loc["42", SUPPRESSED] is False
+    # one row per place and group
+    assert not df.duplicated(subset=["state_fips", "sex"]).any()

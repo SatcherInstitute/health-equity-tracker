@@ -1,5 +1,5 @@
-state_fips,age,state_name,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed
-00,18-44,United States,10.4,
-00,45-64,United States,6.9,
-00,65+,United States,4.3,
-00,All,United States,7.8,
+state_fips,state_name,age,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed
+00,United States,18-44,10.4,
+00,United States,45-64,6.9,
+00,United States,65+,4.3,
+00,United States,All,7.8,
