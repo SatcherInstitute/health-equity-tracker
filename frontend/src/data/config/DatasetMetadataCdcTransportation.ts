@@ -22,8 +22,11 @@ export type DatasetIdCdcCdi =
 
 export type DatasetIdCdcTransportation = DatasetIdCdcPlaces | DatasetIdCdcCdi
 
-const CDI_CURRENT_YEAR = '2023'
+// States rotate the BRFSS module, so current values are 2023, or 2022 for states that
+// skipped 2023. Card footers derive the exact year from each row's time_period.
+const CDI_CURRENT_YEAR = '2022-2023'
 const CDI_YEAR_RANGE = '2022-2023'
+const PLACES_YEARS = '2022-2023'
 
 export const DatasetMetadataMapCdcPlaces: Record<
   DatasetIdCdcPlaces,
@@ -31,7 +34,7 @@ export const DatasetMetadataMapCdcPlaces: Record<
 > = {
   'cdc_places_data-alls_county_current': {
     name: 'Lack of reliable transportation, by county (model-based estimates)',
-    original_data_sourced: '2023',
+    original_data_sourced: PLACES_YEARS,
     source_id: 'cdc_places',
   },
 }
@@ -128,7 +131,7 @@ export const datasourceMetadataCdcPlaces: DataSourceMetadata = {
     'CDC PLACES provides model-based estimates of health measures and social needs for counties, places, census tracts, and ZIP Code Tabulation Areas. Estimates combine Behavioral Risk Factor Surveillance System (BRFSS) responses with Census population data. The tracker uses PLACES county estimates of adults lacking reliable transportation.',
   dataset_ids: Object.keys(DatasetMetadataMapCdcPlaces) as DatasetIdCdcPlaces[],
   downloadable: true,
-  data_source_release_years: '2023',
+  data_source_release_years: PLACES_YEARS,
   topic_categories: ['sdoh'],
 }
 

@@ -241,8 +241,21 @@ function TransportationMethodology() {
       <p>
         The question is part of the BRFSS Social Determinants and Health Equity
         module, which states began fielding in 2022. There is no earlier data.
-        The module is optional, so each year some states do not ask it. Those
-        states show as "No data" for that year.
+        The module is optional, and states rotate it: some asked it in 2022 but
+        not 2023, and others the reverse. To show as many states as possible,
+        the current view uses each state's most recent year. Florida, Kentucky,
+        Tennessee, Texas, Vermont, Washington, and Wyoming skipped the module in
+        2023, so their current values, for both the state and its counties, are
+        from 2022; every other state's are from 2023. The sources listed under
+        each chart give the year of the data shown. Colorado, Oregon,
+        Pennsylvania, and South Dakota did not field the module in either year
+        and show as "No data."
+      </p>
+      <p>
+        Because of this, a map can show 2022 values for some states next to 2023
+        values for others. The two years were measured the same way, but a
+        difference between a 2022 state and a 2023 state can partly reflect the
+        year.
       </p>
       <h4 className='mt-8 font-medium'>State and national data</h4>
       <p>
@@ -251,10 +264,8 @@ function TransportationMethodology() {
         <a href={urlMap.cdcCdi}>CDC U.S. Chronic Disease Indicators (CDI)</a>,
         which publishes BRFSS estimates for each state and the nation. The
         tracker shows crude prevalence, the share of adults in each group who
-        answered yes, without adjusting for age. The current view shows 2023 for
-        every state; a state that skipped the module in 2023 shows "No data" in
-        the current view even if it has 2022 data, which remains available in
-        the over-time view.
+        answered yes, without adjusting for age. The over-time view shows every
+        year a state has.
       </p>
       <p>
         CDI suppresses an estimate when fewer than 50 people in a group answered
@@ -291,14 +302,16 @@ function TransportationMethodology() {
         road access, or other features of the county itself.
       </p>
       <p>
-        PLACES only models counties in states that fielded the module. The
-        current release (2023 data) covers 39 states and the District of
-        Columbia. Counties in Colorado, Florida, Kentucky, Oregon, Pennsylvania,
-        South Dakota, Tennessee, Texas, Vermont, Washington, and Wyoming have no
-        data. PLACES publishes county estimates for all adults only, with no
-        breakdowns by race and ethnicity, sex, or age. PLACES releases use
-        different survey years and model inputs, so values from different
-        releases should not be compared as a trend.
+        PLACES only models counties in states that fielded the module. Its 2025
+        release (2023 data) and 2024 release (2022 data) each cover 39 states
+        and the District of Columbia, but not the same states. Each state's
+        counties all come from the newest release that covers that state, so
+        counties in the seven states listed above show 2022 estimates. A state's
+        counties never mix the two releases. PLACES publishes county estimates
+        for all adults only, with no breakdowns by race and ethnicity, sex, or
+        age. PLACES releases use different survey years and model inputs, so
+        values from different releases should not be compared as a trend, and
+        the tracker shows no county history.
       </p>
       <HetNotice>
         Viewing transportation alongside another topic, such as gun violence,
