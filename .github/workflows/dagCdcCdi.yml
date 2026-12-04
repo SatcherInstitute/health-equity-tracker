@@ -7,6 +7,7 @@ env:
   DATASET_NAME: "cdc_cdi_data"
   GCS_TO_BQ_SERVICE_URL: ${{ secrets.GCS_TO_BQ_SERVICE_URL }}
   EXPORTER_SERVICE_URL: ${{ secrets.EXPORTER_SERVICE_URL }}
+  ALLS: "alls"
   RACE_AND_ETHNICITY: "race_and_ethnicity"
   SEX: "sex"
   AGE: "age"
@@ -16,6 +17,24 @@ jobs:
   trigger-data-pipeline:
     runs-on: ubuntu-latest
     steps:
+      - name: Process and write alls national tables to BigQuery
+        uses: SatcherInstitute/health-equity-tracker/.github/actions/runSourceToBqPipeline@main
+        with:
+          workflow_id: ${{ env.WORKFLOW_ID }}
+          dataset_name: ${{ env.DATASET_NAME }}
+          service_url: ${{ env.GCS_TO_BQ_SERVICE_URL }}
+          gcp_sa_key: ${{ secrets.DEPLOYER_SA_KEY }}
+          demographic: ${{ env.ALLS }}
+          geographic: ${{ env.NATIONAL }}
+      - name: Process and write alls state tables to BigQuery
+        uses: SatcherInstitute/health-equity-tracker/.github/actions/runSourceToBqPipeline@main
+        with:
+          workflow_id: ${{ env.WORKFLOW_ID }}
+          dataset_name: ${{ env.DATASET_NAME }}
+          service_url: ${{ env.GCS_TO_BQ_SERVICE_URL }}
+          gcp_sa_key: ${{ secrets.DEPLOYER_SA_KEY }}
+          demographic: ${{ env.ALLS }}
+          geographic: ${{ env.STATE }}
       - name: Process and write race and ethnicity national tables to BigQuery
         uses: SatcherInstitute/health-equity-tracker/.github/actions/runSourceToBqPipeline@main
         with:

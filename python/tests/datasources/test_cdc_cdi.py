@@ -32,6 +32,8 @@ def _run(demographic: str, geographic: str):
 @pytest.mark.parametrize(
     "demographic,geographic",
     [
+        ("alls", "state"),
+        ("alls", "national"),
         ("race_and_ethnicity", "state"),
         ("race_and_ethnicity", "national"),
         ("sex", "state"),
@@ -130,3 +132,10 @@ def test_current_uses_each_states_most_recent_year():
     assert not df.duplicated(subset=["state_fips", "sex"]).any()
     years = df[df["sex"] == "All"].set_index("state_fips")["time_period"]
     assert years.to_dict() == {"12": "2022", "13": "2023", "42": "2023", "44": "2023"}
+
+
+def test_alls_have_only_overall_rows():
+    df, _ = _run("alls", "state")["alls_state_current"]
+    assert not {"race_and_ethnicity", "race_category_id", "sex", "age"} & set(df.columns)
+    assert not df.duplicated(subset=["state_fips"]).any()
+    assert df.set_index("state_fips").loc["13", RATE] == 9.2

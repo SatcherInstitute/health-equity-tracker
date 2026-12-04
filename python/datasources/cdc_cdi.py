@@ -1,6 +1,9 @@
 """
 CDC U.S. Chronic Disease Indicators (CDI), state and national estimates from BRFSS.
 
+Tables: `{alls,race_and_ethnicity,sex,age}_{state,national}_{current,historical}`. The alls tables
+hold only CDI's Overall rows, with no demographic group column.
+
 Indicators ingested:
 - Lack of reliable transportation in the past 12 months among adults (`NMED06`, topic
   "Non-Medical Factors"), from the optional BRFSS Social Determinants and Health Equity module.
@@ -92,6 +95,9 @@ SOURCE_COLS = [
 
 _TMP_AGE_ADJ_RATE = "tmp_age_adjusted_rate"
 
+# overall rows only, one per place and year, with no demographic group column
+ALLS = "alls"
+
 
 class CDCCdiData(DataSource):
     DIRECTORY = "cdc_cdi"
@@ -112,7 +118,7 @@ class CDCCdiData(DataSource):
         demo_type = self.get_attr(attrs, "demographic")
         geo_level = self.get_attr(attrs, "geographic")
 
-        if demo_type not in (std_col.RACE_OR_HISPANIC_COL, std_col.SEX_COL, std_col.AGE_COL):
+        if demo_type not in (ALLS, std_col.RACE_OR_HISPANIC_COL, std_col.SEX_COL, std_col.AGE_COL):
             raise ValueError(f"Unsupported demographic for CDI: {demo_type}")
         if geo_level not in (STATE_LEVEL, NATIONAL_LEVEL):
             raise ValueError(f"Unsupported geographic level for CDI: {geo_level}")
@@ -163,16 +169,17 @@ class CDCCdiData(DataSource):
         ]
         df = df[df["stratificationcategoryid1"].isin(demo_categories)].copy()
 
-        demo_col = std_col.RACE_CATEGORY_ID_COL if demo_type == std_col.RACE_OR_HISPANIC_COL else demo_type
-        group_map = {
-            std_col.RACE_OR_HISPANIC_COL: CDI_RACE_TO_STANDARD,
-            std_col.SEX_COL: CDI_SEX_TO_STANDARD,
-            std_col.AGE_COL: CDI_AGE_TO_STANDARD,
-        }[demo_type]
-        all_value = std_col.Race.ALL.value if demo_type == std_col.RACE_OR_HISPANIC_COL else std_col.ALL_VALUE
-        df[demo_col] = df["stratificationid1"].map({**group_map, "OVR": all_value})
-
-        id_cols = [std_col.TIME_PERIOD_COL, std_col.STATE_FIPS_COL, demo_col]
+        id_cols = [std_col.TIME_PERIOD_COL, std_col.STATE_FIPS_COL]
+        if demo_type != ALLS:
+            demo_col = std_col.RACE_CATEGORY_ID_COL if demo_type == std_col.RACE_OR_HISPANIC_COL else demo_type
+            group_map = {
+                std_col.RACE_OR_HISPANIC_COL: CDI_RACE_TO_STANDARD,
+                std_col.SEX_COL: CDI_SEX_TO_STANDARD,
+                std_col.AGE_COL: CDI_AGE_TO_STANDARD,
+            }[demo_type]
+            all_value = std_col.Race.ALL.value if demo_type == std_col.RACE_OR_HISPANIC_COL else std_col.ALL_VALUE
+            df[demo_col] = df["stratificationid1"].map({**group_map, "OVR": all_value})
+            id_cols.append(demo_col)
 
         topic_dfs = []
         for question_id, prefix in QUESTION_TO_PREFIX.items():
