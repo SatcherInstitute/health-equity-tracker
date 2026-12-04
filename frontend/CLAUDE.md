@@ -208,7 +208,7 @@ VITE_SHOW_MY_FEATURE=1            # in .env.localhost / .env.dev / .env.deploy_p
 ?VITE_SHOW_MY_FEATURE=1           # or as a URL param, on any environment
 ```
 
-Turn a new flag on in all three of `.env.localhost`, `.env.dev` and `.env.deploy_preview`, not commented out in localhost, so local work matches the preview. Use `?VITE_SHOW_MY_FEATURE=0` to see the unflagged experience.
+Turn a new flag on in all three of `.env.localhost`, `.env.dev` and `.env.deploy_preview`, not commented out in localhost, so local work matches the preview. Also add it to the forced-off list in `playwright-tests/featureFlags.ci.spec.ts`, which fails CI otherwise. Use `?VITE_SHOW_MY_FEATURE=0` to see the unflagged experience.
 
 Read it with `flag('VITE_SHOW_MY_FEATURE')`. The identical string appears in the `.env` file, the URL param, and the call site. It is verbose, which is appropriate: a flag reference should look temporary at the point of use. The tradeoff of having no registry is no typo safety — a misspelled key reads `false` forever rather than failing to compile.
 
