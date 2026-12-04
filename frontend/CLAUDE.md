@@ -216,6 +216,8 @@ One rule covers env values and params alike: present, non-empty, and not `0` mea
 
 To gate one data type of a topic rather than a whole topic, filter it out where the topic's configs are registered (the `METRIC_CONFIG` map in `src/data/config/MetricConfig.ts`) and gate any topic label, methodology section, or missing-data text that describes it on the same flag, so the page reads consistently either way.
 
+To gate a whole new topic, keep its entry in `METRIC_CONFIG` (dataset routing and the age-adjust table lookup read it) and instead filter its `DropdownVarId` out of its category's `options` in `CATEGORIES_LIST` (`src/utils/MadLibs.ts`), which drives the topic menu and topic definitions. Gate its methodology section and sublink, and set `hideFromUser` on any new `DataSourceMetadata` so the data catalog stays hidden too. A direct `mls=` URL still loads the topic with the flag off.
+
 ### Prod is param-only, always
 
 **A feature is launched by deleting its flag gate from the code, never by turning the flag on in `.env.prod`.** The flag exists to let a feature ship dark and be previewed; once it is meant for everyone, the `flag()` call and the `.env` lines come out and the feature is simply the product. A flag left in place on prod is not a launch, it is an unreviewed conditional serving the public.

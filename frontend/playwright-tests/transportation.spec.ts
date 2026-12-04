@@ -10,9 +10,11 @@ test('Transportation: Georgia county map renders PLACES estimates', async ({
 }) => {
   await page.goto(`/exploredata?mls=1.transportation-3.13&group1=All&${FLAG}`)
   await expect(
-    page.getByRole('heading', {
-      name: /Adults lacking reliable transportation in Georgia/,
-    }),
+    page
+      .getByRole('heading', {
+        name: /Adults lacking reliable transportation in Georgia/,
+      })
+      .first(),
   ).toBeVisible()
   await expect
     .poll(() => page.locator('path[aria-label*="Clayton County"]').count(), {
