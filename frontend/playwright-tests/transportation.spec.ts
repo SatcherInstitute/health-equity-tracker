@@ -1,4 +1,3 @@
-// cspell:words CDI
 import { expect, test } from './utils/fixtures'
 
 // The topic is behind VITE_SHOW_TRANSPORTATION until launch; the param arms it

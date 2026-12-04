@@ -1,4 +1,3 @@
-// cspell:words CDI
 import { flag } from '../../featureFlags'
 import type { DataSourceMetadata, DatasetMetadata } from '../utils/DatasetTypes'
 

@@ -1,4 +1,3 @@
-// cspell:words CDI
 import { datasourceMetadataAcs } from '../../../data/config/DatasetMetadataAcs'
 import { datasourceMetadataAhr } from '../../../data/config/DatasetMetadataAhr'
 import { datasourceMetadataCdcCdi } from '../../../data/config/DatasetMetadataCdcTransportation'

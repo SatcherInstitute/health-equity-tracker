@@ -1,4 +1,3 @@
-// cspell:words CDI
 import type FakeDataFetcher from '../../testing/FakeDataFetcher'
 import {
   autoInitGlobals,
