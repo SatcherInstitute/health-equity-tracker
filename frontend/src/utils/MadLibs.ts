@@ -157,7 +157,7 @@ export const DROPDOWN_TOPIC_MAP: Record<
   preventable_hospitalizations: 'Preventable Hospitalization',
   substance: 'Opioid and Other Substance Misuse',
   suicide: 'Suicide',
-  transportation: 'Transportation',
+  transportation: 'Unreliable Transportation',
   unemployment: 'Unemployment',
   voter_participation: 'Voter Participation',
   women_in_gov: flag('VITE_SHOW_WOMEN_EXECUTIVES')
@@ -179,7 +179,6 @@ export const SELECTED_DROPDOWN_OVERRIDES: Partial<
   cancer_screening: 'Screening adherence for',
   gun_deaths_black_men: 'Black Male Gun Homicide Victims',
   cancer_incidence: 'Incidence for',
-  transportation: 'Lack of Reliable Transportation',
 }
 
 // Wins over SELECTED_DROPDOWN_OVERRIDES when the topic's data types need different connectors
