@@ -57,6 +57,7 @@ import {
   CARE_AVOIDANCE_METRICS,
   POVERTY_METRICS,
   PREVENTABLE_HOSP_METRICS,
+  TRANSPORTATION_METRICS,
   UNEMPLOYMENT_METRICS,
   UNINSURANCE_METRICS,
 } from './MetricConfigSDOH'
@@ -88,6 +89,7 @@ export const METRIC_CONFIG: Record<DropdownVarId, DataTypeConfig[]> = {
   health_insurance: UNINSURANCE_METRICS,
   poverty: POVERTY_METRICS,
   unemployment: UNEMPLOYMENT_METRICS,
+  transportation: TRANSPORTATION_METRICS,
   preventable_hospitalizations: PREVENTABLE_HOSP_METRICS,
   avoided_care: CARE_AVOIDANCE_METRICS,
   asthma: ASTHMA_METRICS,

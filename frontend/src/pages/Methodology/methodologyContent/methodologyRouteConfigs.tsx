@@ -375,6 +375,14 @@ export const methodologyRouteConfigs: RouteConfig[] = [
         label: 'Poverty, Uninsurance, and Unemployment (ACS)',
         path: 'sdoh-acs-data-sourcing',
       },
+      ...(flag('VITE_SHOW_TRANSPORTATION')
+        ? [
+            {
+              label: 'Transportation (CDC PLACES and CDI)',
+              path: 'sdoh-transportation-data-sourcing',
+            },
+          ]
+        : []),
       { label: 'Demographics', path: 'demographic-stratification' },
       { label: 'Data Sources', path: 'sdoh-data-sources' },
       { label: 'Key Terms', path: 'sdoh-key-terms' },

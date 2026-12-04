@@ -3,6 +3,8 @@ import { datasourceMetadataAcs } from './DatasetMetadataAcs'
 import { datasourceMetadataAhr } from './DatasetMetadataAhr'
 import { datasourceMetadataBjs } from './DatasetMetadataBjs'
 import { datasourceMetadataCawp } from './DatasetMetadataCawp'
+import { datasourceMetadataCdcCdi } from './DatasetMetadataCdcCdi'
+import { datasourceMetadataCdcPlaces } from './DatasetMetadataCdcPlaces'
 import { datasourceMetadataCdcWonder } from './DatasetMetadataCdcWonder'
 import { datasourceMetadataChr } from './DatasetMetadataChr'
 import { datasourceMetadataCommunitySafetyCategory } from './DatasetMetadataCommunitySafetyCategory'
@@ -26,7 +28,9 @@ export type DataSourceId =
   | 'bjs'
   | 'cawp'
   | 'cdc_atlas'
+  | 'cdc_cdi'
   | 'cdc_miovd'
+  | 'cdc_places'
   | 'cdc_restricted'
   | 'cdc_vaccination_county'
   | 'cdc_vaccination_national'
@@ -64,6 +68,8 @@ export const dataSourceMetadataMap: Record<DataSourceId, DataSourceMetadata> = {
   cawp: datasourceMetadataCawp,
 
   cdc_wonder: datasourceMetadataCdcWonder,
+  cdc_places: datasourceMetadataCdcPlaces,
+  cdc_cdi: datasourceMetadataCdcCdi,
 
   decia_2010_territory_population: {
     id: 'decia_2010_territory_population',

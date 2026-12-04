@@ -157,6 +157,7 @@ export const DROPDOWN_TOPIC_MAP: Record<
   preventable_hospitalizations: 'Preventable Hospitalization',
   substance: 'Opioid and Other Substance Misuse',
   suicide: 'Suicide',
+  transportation: 'Unreliable Transportation',
   unemployment: 'Unemployment',
   voter_participation: 'Voter Participation',
   women_in_gov: flag('VITE_SHOW_WOMEN_EXECUTIVES')
@@ -218,7 +219,10 @@ const CATEGORIES_LIST: Category[] = [
   {
     title: 'Social Determinants of Health',
     definition: '',
-    options: SDOH_CATEGORY_DROPDOWNIDS as unknown as DropdownVarId[],
+    // Transportation is previewable before launch; delete the filter to launch
+    options: SDOH_CATEGORY_DROPDOWNIDS.filter(
+      (id) => id !== 'transportation' || flag('VITE_SHOW_TRANSPORTATION'),
+    ) as unknown as DropdownVarId[],
   },
   {
     title: 'COVID-19',

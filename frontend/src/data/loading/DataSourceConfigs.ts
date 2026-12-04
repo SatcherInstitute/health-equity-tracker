@@ -206,6 +206,17 @@ export const CDC_COVID_CONFIG: DataSourceConfig = {
   islandAreaPopulation: { demographic: 'by_query', geography: 'by_query' },
 }
 
+// ── CDC PLACES (county) and CDI (state/national) ────────────────────────────
+
+export const CDC_PLACES_CDI_CONFIG: DataSourceConfig = {
+  getDatasetDetails: resolveDataset({
+    default: 'cdc_cdi_data',
+    county: 'cdc_places_data',
+  }),
+  // County requests by race/sex/age fall back to the PLACES Alls table
+  allowsBreakdowns: oneOfGeoWithSingleDemo(['county', 'state', 'national']),
+}
+
 // ── Geo Context ───────────────────────────────────────────────────────────────
 
 const acsDatasetMap: Partial<Record<GeographicBreakdown, DatasetId>> = {

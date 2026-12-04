@@ -34,6 +34,7 @@ export const SDOH_CATEGORY_DROPDOWNIDS = [
   'health_insurance',
   'poverty',
   'preventable_hospitalizations',
+  'transportation',
   'unemployment',
 ] as const
 
@@ -43,6 +44,7 @@ export type SDOHDataTypeId =
   | 'preventable_hospitalizations'
   | 'avoided_care'
   | 'unemployment'
+  | 'lack_reliable_transportation'
 
 export type SDOHMetricId =
   | 'ahr_population_pct'
@@ -51,6 +53,9 @@ export type SDOHMetricId =
   | 'avoided_care_pct_rate_is_suppressed'
   | 'avoided_care_pct_share'
   | 'avoided_care_estimated_total'
+  | 'lack_reliable_transportation_pct_rate'
+  | 'lack_reliable_transportation_pct_rate_is_suppressed'
+  | 'lack_reliable_transportation_ratio_age_adjusted'
   | 'poverty_count'
   | 'poverty_estimated_total'
   | 'poverty_pct_rate'
@@ -391,6 +396,57 @@ export const PREVENTABLE_HOSP_METRICS: DataTypeConfig[] = [
               generalPopulationLabel: 'everyone',
             },
           },
+        },
+      },
+    },
+  },
+]
+
+// County values come from CDC PLACES (Alls only); state and national values come
+// from CDC Chronic Disease Indicators (race/ethnicity, sex and age). Both draw on
+// the BRFSS Social Determinants and Health Equity module, which began in 2022.
+export const TRANSPORTATION_METRICS: DataTypeConfig[] = [
+  {
+    categoryId: 'sdoh',
+    dataTypeId: 'lack_reliable_transportation',
+    mapConfig: defaultHigherIsWorseMapConfig,
+    dataTypeShortLabel: 'Lack of reliable transportation',
+    fullDisplayName: 'Adults lacking reliable transportation',
+    fullDisplayNameInline: 'adults lacking reliable transportation',
+    definition: {
+      text: `Adults who answered yes to the survey question "In the past 12 months, has lack of reliable transportation kept you from medical appointments, meetings, work, or from getting things needed for daily living?"`,
+    },
+    description: {
+      text: 'Getting to a clinic, a pharmacy, a job, or a grocery store depends on having a way to get there. People without reliable transportation miss medical appointments, delay care, and have a harder time keeping work and buying healthy food. This measure asks about access, not car ownership, so a person who gets around well by transit is not counted. Studying who lacks reliable transportation shows which communities face this barrier to health.',
+    },
+    surveyCollectedData: true,
+    dataTableTitle: 'Summary for lack of reliable transportation',
+    ageSubPopulationLabel: 'Ages 18+',
+    metrics: {
+      pct_rate: {
+        timeSeriesCadence: 'yearly',
+        metricId: 'lack_reliable_transportation_pct_rate',
+        chartTitle: 'Adults lacking reliable transportation',
+        trendsCardTitleName: 'Lack of reliable transportation over time',
+        columnTitleHeader: 'Adults lacking reliable transportation',
+        shortLabel: '% lacking transportation',
+        type: 'pct_rate',
+        suppressionFlagMetricId:
+          'lack_reliable_transportation_pct_rate_is_suppressed',
+      },
+      age_adjusted_ratio: {
+        metricId: 'lack_reliable_transportation_ratio_age_adjusted',
+        chartTitle:
+          'Age-adjusted rate of lacking reliable transportation compared to White (NH)',
+        shortLabel: 'Ratio compared to White (NH)',
+        type: 'age_adjusted_ratio',
+      },
+    },
+    geoOverrides: {
+      // PLACES publishes one modeled estimate per county, with no history
+      county: {
+        metrics: {
+          pct_rate: { timeSeriesCadence: null },
         },
       },
     },
