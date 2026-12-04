@@ -686,13 +686,15 @@ def get_topic_primary_col(topic_prefix: str, df: pd.DataFrame) -> str:
 
 # TODO: Remove this in favor of preserve_most_recent_year_rows_per_topic above
 def preserve_only_current_time_period_rows(
-    df: pd.DataFrame, time_period_col: str = std_col.TIME_PERIOD_COL, keep_time_period_col: bool = False
+    df: pd.DataFrame, time_period_col: str = std_col.TIME_PERIOD_COL, keep_time_period_col: bool = True
 ):
     """Takes a dataframe with a time col (default `time_period`) that contains datatime strings
     in formats like `YYYY` or `YYYY-MM`,
     calculates the most recent time_period value,
     removes all rows that contain older time_periods,
-    and removes (or optionally keeps) the original string time_period col"""
+    and keeps (or optionally removes) the original string time_period col.
+    The col is kept by default so the frontend can derive each card's data year
+    from the rows it renders instead of a hand-maintained label."""
 
     if time_period_col not in df.columns:
         raise ValueError(f"df does not contain column: {time_period_col}.")
