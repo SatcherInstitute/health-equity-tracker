@@ -1,0 +1,33 @@
+time_period,state_fips,state_name,race_and_ethnicity,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,lack_reliable_transportation_ratio_age_adjusted
+2022,12,Florida,Indigenous (NH),38.3,,6.5
+2022,12,Florida,All,7.9,,
+2022,12,Florida,Asian (NH),,True,
+2022,12,Florida,Black or African American (NH),9.1,,1.56
+2022,12,Florida,Hispanic or Latino,10.9,,1.61
+2022,12,Florida,Two or more races (NH),,True,
+2022,12,Florida,Native Hawaiian and Pacific Islander (NH),,True,
+2022,12,Florida,White (NH),5.5,,1.0
+2023,13,Georgia,Indigenous (NH),,True,
+2023,13,Georgia,All,9.2,,
+2023,13,Georgia,Asian (NH),,True,
+2023,13,Georgia,Black or African American (NH),14.4,,2.55
+2023,13,Georgia,Hispanic or Latino,16.0,,2.32
+2023,13,Georgia,Two or more races (NH),,True,
+2023,13,Georgia,Native Hawaiian and Pacific Islander (NH),,True,
+2023,13,Georgia,White (NH),5.5,,1.0
+2023,42,Pennsylvania,Indigenous (NH),,False,
+2023,42,Pennsylvania,All,,False,
+2023,42,Pennsylvania,Asian (NH),,False,
+2023,42,Pennsylvania,Black or African American (NH),,False,
+2023,42,Pennsylvania,Hispanic or Latino,,False,
+2023,42,Pennsylvania,Two or more races (NH),,False,
+2023,42,Pennsylvania,Native Hawaiian and Pacific Islander (NH),,False,
+2023,42,Pennsylvania,White (NH),,False,
+2023,44,Rhode Island,Indigenous (NH),,True,
+2023,44,Rhode Island,All,8.1,,
+2023,44,Rhode Island,Asian (NH),,True,
+2023,44,Rhode Island,Black or African American (NH),9.6,,1.6
+2023,44,Rhode Island,Hispanic or Latino,16.9,,2.62
+2023,44,Rhode Island,Two or more races (NH),,True,
+2023,44,Rhode Island,Native Hawaiian and Pacific Islander (NH),,True,
+2023,44,Rhode Island,White (NH),5.8,,1.0

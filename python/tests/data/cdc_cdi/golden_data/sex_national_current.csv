@@ -1,0 +1,4 @@
+time_period,state_fips,state_name,sex,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed
+2023,00,United States,All,7.8,
+2023,00,United States,Female,8.2,
+2023,00,United States,Male,7.3,
