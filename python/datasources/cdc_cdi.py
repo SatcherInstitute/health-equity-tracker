@@ -37,7 +37,7 @@ import pandas as pd
 from datasources.data_source import DataSource
 from ingestion import dataset_utils, gcs_to_bq_util, merge_utils
 from ingestion import standardized_columns as std_col
-from ingestion.constants import CURRENT, HISTORICAL, NATIONAL_LEVEL, STATE_LEVEL, US_FIPS
+from ingestion.constants import CURRENT, HISTORICAL, NATIONAL_LEVEL, STATE_LEVEL, US_FIPS, Sex
 
 CRUDE_PREVALENCE = "CRDPREV"
 AGE_ADJUSTED_PREVALENCE = "AGEADJPREV"
@@ -69,8 +69,8 @@ CDI_RACE_TO_STANDARD = {
 }
 
 CDI_SEX_TO_STANDARD = {
-    "SEXM": "Male",
-    "SEXF": "Female",
+    "SEXM": Sex.MALE,
+    "SEXF": Sex.FEMALE,
 }
 
 CDI_AGE_TO_STANDARD = {

@@ -19,8 +19,9 @@ Notes:
   Health Equity module that year, and states rotate the module: the 2025 release (2023 data) and the
   2024 release (2022 data) each cover 39 states and DC, but not the same ones. Each state takes all of
   its counties from the newest release that covers it, so FL, KY, TN, TX, VT, WA and WY show 2022
-  values. Filling is by state, never county by county, so a state never mixes releases (Connecticut's
-  county equivalents changed between releases, for example). CO, OR, PA and SD fielded the module in
+  values. Filling is by state, never county by county, so a state never mixes releases. Both releases report
+  Connecticut by its 9 planning regions, which have no county shape in the frontend, so those rows
+  draw as No data. CO, OR, PA and SD fielded the module in
   neither year and have no rows.
 - The table keeps `time_period` (the data year, not the release year), so each row says which year
   it is from; the frontend's card footer derives its "data from" years from that column.
