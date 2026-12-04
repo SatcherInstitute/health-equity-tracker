@@ -1,0 +1,13 @@
+state_fips,sex,state_name,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed
+12,All,Florida,,False
+12,Female,Florida,,False
+12,Male,Florida,,False
+13,All,Georgia,9.2,
+13,Female,Georgia,9.4,
+13,Male,Georgia,8.9,
+42,All,Pennsylvania,,False
+42,Female,Pennsylvania,,False
+42,Male,Pennsylvania,,False
+44,All,Rhode Island,8.1,
+44,Female,Rhode Island,7.6,
+44,Male,Rhode Island,8.5,

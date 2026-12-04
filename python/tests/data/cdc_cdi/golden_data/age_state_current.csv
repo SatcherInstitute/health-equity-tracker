@@ -1,0 +1,17 @@
+state_fips,age,state_name,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed
+12,18-44,Florida,,False
+12,45-64,Florida,,False
+12,65+,Florida,,False
+12,All,Florida,,False
+13,18-44,Georgia,13.4,
+13,45-64,Georgia,7.5,
+13,65+,Georgia,3.7,
+13,All,Georgia,9.2,
+42,18-44,Pennsylvania,,False
+42,45-64,Pennsylvania,,False
+42,65+,Pennsylvania,,False
+42,All,Pennsylvania,,False
+44,18-44,Rhode Island,11.3,
+44,45-64,Rhode Island,6.6,
+44,65+,Rhode Island,4.4,
+44,All,Rhode Island,8.1,
