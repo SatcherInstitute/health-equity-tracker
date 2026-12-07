@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { datasourceMetadataAcs } from '../../../data/config/DatasetMetadataAcs'
 import { datasourceMetadataAhr } from '../../../data/config/DatasetMetadataAhr'
 import { datasourceMetadataChr } from '../../../data/config/DatasetMetadataChr'
@@ -244,10 +245,11 @@ function TransportationMethodology() {
         the current view uses each state's most recent year. Florida, Kentucky,
         Tennessee, Texas, Vermont, Washington, and Wyoming skipped the module in
         2023, so their current values, for both the state and its counties, are
-        from 2022; every other state's are from 2023. The sources listed under
-        each chart give the year of the data shown. Colorado, Oregon,
-        Pennsylvania, and South Dakota did not field the module in either year
-        and show as "No data."
+        from 2022, as are the U.S. Virgin Islands' (which has no county data);
+        every other place's are from 2023. The sources listed under each chart
+        give the year of the data shown. Colorado, Oregon, Pennsylvania, South
+        Dakota, and Guam did not field the module in either year and show as "No
+        data."
       </p>
       <p>
         Because of this, a map can show 2022 values for some states next to 2023
@@ -264,6 +266,14 @@ function TransportationMethodology() {
         tracker shows crude prevalence, the share of adults in each group who
         answered yes, without adjusting for age. The over-time view shows every
         year a state has.
+      </p>
+      <p>
+        The national rate is CDI's estimate for the United States. Because the
+        module is optional, it reflects only the states that asked the question
+        that year, so it does not cover every adult in the country. The
+        participating states differ between 2022 and 2023, so part of a change
+        in the national over-time view can come from which states took part
+        rather than from a change in access to transportation.
       </p>
       <p>
         CDI suppresses an estimate when fewer than 50 people in a group answered
@@ -290,8 +300,8 @@ function TransportationMethodology() {
         twice the White (non-Hispanic) rate. CDI age-adjusts to the 2000 U.S.
         standard population, which differs from the method the tracker uses for
         topics where it calculates age adjustment itself (see our{' '}
-        <a href={AGE_ADJUSTMENT_LINK}>age-adjustment methodology</a>). No ratio
-        is shown for a group whose crude rate is suppressed.
+        <Link to={AGE_ADJUSTMENT_LINK}>age-adjustment methodology</Link>). No
+        ratio is shown for a group whose crude rate is suppressed.
       </p>
       <h4 className='mt-8 font-medium'>County data</h4>
       <p>
@@ -316,9 +326,9 @@ function TransportationMethodology() {
         the tracker shows no county history.
       </p>
       <HetNotice>
-        Viewing transportation alongside another topic, such as gun violence,
-        places the two side by side. A pattern shared by the two does not show
-        that one causes the other. Both can reflect the same underlying
+        Viewing transportation alongside another topic, such as a health
+        outcome, places the two side by side. A pattern shared by the two does
+        not show that one causes the other. Both can reflect the same underlying
         conditions, such as poverty, in the same communities.
       </HetNotice>
     </>
