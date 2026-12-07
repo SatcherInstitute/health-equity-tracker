@@ -148,7 +148,7 @@ Both frontend and backend changes are required.
 
 1. Create `MetricConfig<Topic>.ts` — define `MetricId`s, `DataTypeId`s, and chart configs
 2. Register the new `DropdownVarId` in `DropDownIds.ts`
-3. Create `DatasetMetadata<Topic>.ts` — list dataset IDs consumed
+3. Create `DatasetMetadata<Topic>.ts` — list dataset IDs consumed, including each `alls_` id the backend exports (the nightly `alls_fallback_contract.spec.ts` probes every registered `alls_` id)
 4. Register the provider in `VariableProviderMap.ts`: add a `DataSourceConfig` to `DataSourceConfigs.ts` (with `getDatasetDetails`, `allowsBreakdowns`, and optionally `getConsumedDatasetIds`/`islandAreaPopulation`), import its `DataTypeId` and config symbols into `VariableProviderMap.ts`, then add one entry to `PROVIDER_REGISTRATIONS`. No subclass needed.
 
 **Backend:**
@@ -156,6 +156,7 @@ Both frontend and backend changes are required.
 1. Create `python/datasources/<source>.py` — extends `DataSource`, implements `write_to_bq()`
 2. Register in `python/datasources/data_sources.py`
 3. Add a DAG GitHub Actions workflow `.github/workflows/dag<Source>.yml`
+4. Export an `alls_<geo>_<time_view>` table (overall rows only) at every geography the source covers; the frontend falls back to it when a demographic table is missing. See `python/CLAUDE.md` → Adding a new data source.
 
 ## Pre-Commit Hooks
 
