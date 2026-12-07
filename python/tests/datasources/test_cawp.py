@@ -20,8 +20,12 @@ from datasources.cawp import (
     DISTRICT,
     CONGRESSIONAL_DISTRICTS_COL,
     FIPS_TO_STATE_TABLE_MAP,
-    CENSUS_TERRITORY_ATLARGE_CODE,
     LEGISLATORS_ATLARGE_CODE,
+    CD_GEOID_COL,
+    CROSSWALK_YEAR_COL,
+    normalize_county_crosswalk,
+    get_crosswalk_years,
+    merge_reps_to_counties,
     get_state_leg_totals_df,
 )
 from ingestion.constants import TERRITORY_FIPS_LIST
@@ -236,13 +240,57 @@ def _load_county_crosswalk():
         encoding="utf-8-sig",
         usecols=["GEOID_CD118_20", "GEOID_COUNTY_20"],
     )
-    df = df.rename(columns={"GEOID_COUNTY_20": "county_fips"})
-    df["state_fips"] = df["GEOID_CD118_20"].str[:2]
-    df["district_num"] = df["GEOID_CD118_20"].str[2:]
-    territory_mask = df["state_fips"].isin(TERRITORY_FIPS_LIST) & (df["district_num"] == CENSUS_TERRITORY_ATLARGE_CODE)
-    df.loc[territory_mask, "district_num"] = LEGISLATORS_ATLARGE_CODE
-    df.loc[territory_mask, "GEOID_CD118_20"] = df.loc[territory_mask, "state_fips"] + LEGISLATORS_ATLARGE_CODE
-    return df
+    return normalize_county_crosswalk(df, 2023)
+
+
+def _two_congress_crosswalk():
+    """AL-02 covers Escambia County under 118th boundaries and Montgomery County under 119th."""
+    cw_118 = pd.DataFrame({"GEOID_CD118_20": ["0102", "6098", "5000"], "GEOID_COUNTY_20": ["01053", "60010", "50001"]})
+    cw_119 = pd.DataFrame({"GEOID_CD119_20": ["0102", "6098", "5000"], "GEOID_COUNTY_20": ["01101", "60010", "50001"]})
+    return pd.concat(
+        [normalize_county_crosswalk(cw_118, 2023), normalize_county_crosswalk(cw_119, 2025)], ignore_index=True
+    )
+
+
+def test_normalize_county_crosswalk():
+    df = _two_congress_crosswalk()
+    assert list(df[CD_GEOID_COL]) == ["0102", "6000", "5000"] * 2
+    assert list(df["district_num"]) == ["02", LEGISLATORS_ATLARGE_CODE, LEGISLATORS_ATLARGE_CODE] * 2
+    assert list(df[CROSSWALK_YEAR_COL]) == [2023] * 3 + [2025] * 3
+
+
+def test_get_crosswalk_years():
+    years = pd.Series(["2009", "2022", "2023", "2024", "2025", "2026"])
+    # before the earliest crosswalk falls back to it; otherwise the newest one in effect
+    assert list(get_crosswalk_years(years, _two_congress_crosswalk())) == [2023, 2023, 2023, 2023, 2025, 2025]
+
+
+def test_merge_reps_to_counties_uses_boundaries_in_effect():
+    reps = pd.DataFrame(
+        {
+            "time_period": ["2024", "2025", "2025"],
+            "state_fips": ["01", "01", "01"],
+            DISTRICT: ["2", "2", None],
+            "name": ["Rep A", "Rep B", "Rep without district"],
+        }
+    )
+    result = merge_reps_to_counties(reps, _two_congress_crosswalk())
+    # the same district number lands in different counties once the 119th boundaries apply
+    assert list(zip(result["name"], result[std_col.COUNTY_FIPS_COL])) == [("Rep A", "01053"), ("Rep B", "01101")]
+
+
+def test_merge_reps_to_counties_at_large_states():
+    # CAWP numbers Vermont's at-large seat "01"; unitedstates.io and Census use "00"
+    reps = pd.DataFrame(
+        {
+            "time_period": ["2024", "2024"],
+            "state_fips": ["50", "50"],
+            DISTRICT: ["01", "0"],
+            "name": ["CAWP numbering", "unitedstates.io numbering"],
+        }
+    )
+    result = merge_reps_to_counties(reps, _two_congress_crosswalk())
+    assert list(result[std_col.COUNTY_FIPS_COL]) == ["50001", "50001"]
 
 
 def test_get_governor_totals():
