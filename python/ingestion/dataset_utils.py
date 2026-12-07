@@ -684,7 +684,7 @@ def get_topic_primary_col(topic_prefix: str, df: pd.DataFrame) -> str:
     raise ValueError(f"Could not find primary column (e.g. rate or pop. share) for topic prefix: {topic_prefix}")
 
 
-# TODO: Remove this in favor of preserve_most_recent_year_rows_per_topic above
+# TODO(#3471): Remove this in favor of preserve_most_recent_year_rows_per_topic above
 def preserve_only_current_time_period_rows(
     df: pd.DataFrame, time_period_col: str = std_col.TIME_PERIOD_COL, keep_time_period_col: bool = True
 ):

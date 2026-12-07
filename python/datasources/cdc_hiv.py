@@ -187,7 +187,7 @@ class CDCHIVData(DataSource):
             thousands=",",
             dtype=DTYPE,
         )
-        alls_df = preserve_only_current_time_period_rows(alls_df, keep_time_period_col=True, time_period_col=CDC_YEAR)
+        alls_df = preserve_only_current_time_period_rows(alls_df, time_period_col=CDC_YEAR)
         alls_df[std_col.RACE_CATEGORY_ID_COL] = std_col.Race.ALL.value
         alls_df[std_col.AGE_COL] = ALL_VALUE
         alls_df = alls_df[use_cols]
@@ -202,7 +202,7 @@ class CDCHIVData(DataSource):
             thousands=",",
             dtype=DTYPE,
         )
-        race_df = preserve_only_current_time_period_rows(race_df, keep_time_period_col=True, time_period_col=CDC_YEAR)
+        race_df = preserve_only_current_time_period_rows(race_df, time_period_col=CDC_YEAR)
         race_df[std_col.AGE_COL] = ALL_VALUE
         race_df = race_df[use_cols]
 
@@ -216,7 +216,7 @@ class CDCHIVData(DataSource):
             thousands=",",
             dtype=DTYPE,
         )
-        age_df = preserve_only_current_time_period_rows(age_df, keep_time_period_col=True, time_period_col=CDC_YEAR)
+        age_df = preserve_only_current_time_period_rows(age_df, time_period_col=CDC_YEAR)
         age_df[std_col.RACE_CATEGORY_ID_COL] = std_col.Race.ALL.value
         age_df = age_df[use_cols]
 
@@ -231,9 +231,7 @@ class CDCHIVData(DataSource):
             dtype=DTYPE,
         )
 
-        race_age_df = preserve_only_current_time_period_rows(
-            race_age_df, keep_time_period_col=True, time_period_col=CDC_YEAR
-        )
+        race_age_df = preserve_only_current_time_period_rows(race_age_df, time_period_col=CDC_YEAR)
         # fix poorly formatted state names
         race_age_df[CDC_STATE_NAME] = race_age_df[CDC_STATE_NAME].str.replace("^", "", regex=False)
 
