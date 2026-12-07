@@ -30,6 +30,10 @@ tests/         Integration tests — many load real fixture CSVs from repo-root 
 
 **Changing an existing data source's output?** Editing `write_to_bq()` or a shared `ingestion/` helper does not regenerate any data by itself — the matching `dag<Source>.yml` workflow must be run (`gh workflow run dag<Source>.yml --ref infra-test` for testing, or against `main` post-merge) before the change reaches BigQuery/GCS. See root `CLAUDE.md` → Backend Data Pipeline.
 
+## Current tables keep `time_period`
+
+`dataset_utils.preserve_only_current_time_period_rows` keeps the `time_period` column by default, so a `_current` table says which year it holds. The frontend derives each card's "(data from YYYY)" footer from that column and only falls back to the hand-maintained `original_data_sourced` label when it is missing. Pass `keep_time_period_col=False` only when a table genuinely has no single data year. A datasource that filters columns through an explicit type map (e.g. `cdc_hiv_utils.get_bq_col_types`) must list `time_period` for current tables too, or the column is dropped before it reaches BigQuery.
+
 ## Regenerating golden test data
 
 When a change legitimately alters `write_to_bq()` output, regenerate the golden instead of hand-editing it. Uncomment the write line above the assertion, run the test, re-comment before committing:
