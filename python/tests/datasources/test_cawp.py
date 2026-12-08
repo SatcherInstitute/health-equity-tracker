@@ -283,17 +283,17 @@ def test_merge_reps_to_counties_uses_boundaries_in_effect():
 
 
 def test_merge_reps_to_counties_at_large_states():
-    # CAWP numbers Vermont's at-large seat "01"; unitedstates.io and Census use "00"
+    # CAWP codes Vermont's at-large seat "01" or "AL"; unitedstates.io and Census use "00"
     reps = pd.DataFrame(
         {
-            "time_period": ["2024", "2024"],
-            "state_fips": ["50", "50"],
-            DISTRICT: ["01", "0"],
-            "name": ["CAWP numbering", "unitedstates.io numbering"],
+            "time_period": ["2024", "2024", "2024"],
+            "state_fips": ["50", "50", "50"],
+            DISTRICT: ["01", "AL", "0"],
+            "name": ["CAWP 01", "CAWP AL", "unitedstates.io 0"],
         }
     )
     result = merge_reps_to_counties(reps, _two_congress_crosswalk())
-    assert list(result[std_col.COUNTY_FIPS_COL]) == ["50001", "50001"]
+    assert list(result[std_col.COUNTY_FIPS_COL]) == ["50001", "50001", "50001"]
 
 
 def test_add_aian_api_rows_keeps_years_after_acs():

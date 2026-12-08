@@ -862,19 +862,29 @@ def get_crosswalk_years(time_periods: pd.Series, crosswalk_df: pd.DataFrame) -> 
 def merge_reps_to_counties(reps: pd.DataFrame, crosswalk_df: pd.DataFrame) -> pd.DataFrame:
     """Attributes each House rep to every county their district overlaps, using the
     crosswalk in effect for the rep's year. `reps` needs `state_fips`, `time_period`
-    and a district column; reps with a non-numeric district are dropped."""
-    reps = reps[pd.to_numeric(reps[DISTRICT], errors="coerce").notna()].copy()
-    reps[CD_GEOID_COL] = reps["state_fips"] + reps[DISTRICT].apply(lambda d: str(int(float(d))).zfill(2))
+    and a district column. Reps in multi-district states with a non-numeric or blank
+    district can't be placed and are dropped."""
+    reps = reps.copy()
     reps[CROSSWALK_YEAR_COL] = get_crosswalk_years(reps[std_col.TIME_PERIOD_COL], crosswalk_df)
 
     # At-large states have a single district, coded "00" by Census and unitedstates.io
-    # but "01" by CAWP; point every rep in such a state at its one district.
+    # but "01" or "AL" by CAWP; point every rep in such a state at its one district.
     at_large = crosswalk_df.groupby([CROSSWALK_YEAR_COL, "state_fips"])["district_num"].agg(
         lambda districts: set(districts) == {LEGISLATORS_ATLARGE_CODE}
     )
     at_large_keys = set(at_large[at_large].index)
-    is_at_large = [key in at_large_keys for key in zip(reps[CROSSWALK_YEAR_COL], reps["state_fips"])]
-    reps.loc[is_at_large, CD_GEOID_COL] = reps.loc[is_at_large, "state_fips"] + LEGISLATORS_ATLARGE_CODE
+    is_at_large = pd.Series(
+        [key in at_large_keys for key in zip(reps[CROSSWALK_YEAR_COL], reps["state_fips"])], index=reps.index
+    )
+    is_numeric = pd.to_numeric(reps[DISTRICT], errors="coerce").notna()
+    reps = reps[is_at_large | is_numeric].copy()
+    is_at_large = is_at_large[reps.index]
+
+    reps[CD_GEOID_COL] = reps["state_fips"] + LEGISLATORS_ATLARGE_CODE
+    numbered = ~is_at_large
+    reps.loc[numbered, CD_GEOID_COL] = reps.loc[numbered, "state_fips"] + reps.loc[numbered, DISTRICT].apply(
+        lambda d: str(int(float(d))).zfill(2)
+    )
 
     return reps.merge(
         crosswalk_df[[CD_GEOID_COL, CROSSWALK_YEAR_COL, std_col.COUNTY_FIPS_COL]],
