@@ -861,36 +861,41 @@ def get_crosswalk_years(time_periods: pd.Series, crosswalk_df: pd.DataFrame) -> 
 
 def merge_reps_to_counties(reps: pd.DataFrame, crosswalk_df: pd.DataFrame) -> pd.DataFrame:
     """Attributes each House rep to every county their district overlaps, using the
-    crosswalk in effect for the rep's year. `reps` needs `state_fips`, `time_period`
-    and a district column. Reps in multi-district states with a non-numeric or blank
-    district can't be placed and are dropped."""
+    crosswalk in effect for the rep's year. At-large reps are attributed to every county
+    in their state. `reps` needs `state_fips`, `time_period` and a district column.
+    Reps in multi-district states with a non-numeric or blank district can't be placed
+    and are dropped."""
     reps = reps.copy()
     reps[CROSSWALK_YEAR_COL] = get_crosswalk_years(reps[std_col.TIME_PERIOD_COL], crosswalk_df)
 
-    # At-large states have a single district, coded "00" by Census and unitedstates.io
-    # but "01" or "AL" by CAWP; point every rep in such a state at its one district.
+    # A rep is at-large when their state has a single district in the crosswalk (CAWP codes
+    # those seats "01" or "AL"), or when their own district is coded at-large. The second
+    # case covers states that lost or gained seats: Montana was at-large through 2022 but
+    # has two districts in the 2023 crosswalk used for earlier years.
     at_large = crosswalk_df.groupby([CROSSWALK_YEAR_COL, "state_fips"])["district_num"].agg(
         lambda districts: set(districts) == {LEGISLATORS_ATLARGE_CODE}
     )
     at_large_keys = set(at_large[at_large].index)
+    district_num = pd.to_numeric(reps[DISTRICT], errors="coerce")
     is_at_large = pd.Series(
         [key in at_large_keys for key in zip(reps[CROSSWALK_YEAR_COL], reps["state_fips"])], index=reps.index
     )
-    is_numeric = pd.to_numeric(reps[DISTRICT], errors="coerce").notna()
-    reps = reps[is_at_large | is_numeric].copy()
-    is_at_large = is_at_large[reps.index]
+    is_at_large |= (district_num == 0) | (reps[DISTRICT].astype(str).str.upper() == "AL")
+    is_numbered = ~is_at_large & district_num.notna()
 
-    reps[CD_GEOID_COL] = reps["state_fips"] + LEGISLATORS_ATLARGE_CODE
-    numbered = ~is_at_large
-    reps.loc[numbered, CD_GEOID_COL] = reps.loc[numbered, "state_fips"] + reps.loc[numbered, DISTRICT].apply(
-        lambda d: str(int(float(d))).zfill(2)
-    )
+    keys = [CROSSWALK_YEAR_COL, "state_fips", std_col.COUNTY_FIPS_COL]
+    state_counties = crosswalk_df[keys].drop_duplicates()
+    at_large_county = reps[is_at_large].merge(state_counties, on=[CROSSWALK_YEAR_COL, "state_fips"], how="left")
 
-    return reps.merge(
+    numbered = reps[is_numbered].copy()
+    numbered[CD_GEOID_COL] = numbered["state_fips"] + district_num[is_numbered].astype(int).astype(str).str.zfill(2)
+    numbered_county = numbered.merge(
         crosswalk_df[[CD_GEOID_COL, CROSSWALK_YEAR_COL, std_col.COUNTY_FIPS_COL]],
         on=[CD_GEOID_COL, CROSSWALK_YEAR_COL],
         how="left",
     )
+
+    return pd.concat([at_large_county, numbered_county], ignore_index=True)
 
 
 def expand_members_to_counties(members_df: pd.DataFrame, crosswalk_df: pd.DataFrame) -> pd.DataFrame:
