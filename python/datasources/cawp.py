@@ -61,7 +61,7 @@ Last Updated: November 2026
 import datetime
 import os
 import pandas as pd
-from ingestion.merge_utils import ACS_EARLIEST_YEAR, ACS_CURRENT_YEAR
+from ingestion.merge_utils import ACS_EARLIEST_YEAR
 from ingestion.standardized_columns import Race
 from ingestion.dataset_utils import (
     generate_pct_rel_inequity_col,
