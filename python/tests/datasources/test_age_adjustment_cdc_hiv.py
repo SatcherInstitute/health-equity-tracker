@@ -19,7 +19,8 @@ GOLDEN_INTEGRATION_DATA_STATE = os.path.join(
 def _load_df_from_bigquery(*args, **kwargs):
     dataset, table_name = args
     print("mocking read of HET tables (pre age-adjusted):", f"{dataset}-{table_name}")
-    dtype = kwargs["dtype"]
+    # BigQuery returns the STRING time_period column as str
+    dtype = {**kwargs["dtype"], "time_period": str}
     race_age_df = pd.read_csv(os.path.join(TEST_DIR, f"{table_name}.csv"), dtype=dtype)
 
     return race_age_df
@@ -56,6 +57,7 @@ def testWriteToBq(
 
     dtype = {
         "state_fips": str,
+        "time_period": str,
         "death_ratio_age_adjusted": float,
     }
 
@@ -70,3 +72,7 @@ def testWriteToBq(
     assert state_table_name == "race_and_ethnicity_state_current-with_age_adjust"
     expected_state_df = pd.read_csv(GOLDEN_INTEGRATION_DATA_STATE, dtype=dtype, index_col=False)
     assert_frame_equal(state_df, expected_state_df, check_like=True)
+
+    # the current race tables carry time_period, so it must survive the merge and stay STRING
+    for call in mock_bq.call_args_list:
+        assert call[1]["column_types"]["time_period"] == "STRING"

@@ -173,7 +173,8 @@ def generate_atlas_cols_to_exclude(breakdown: str):
 
 
 def get_bq_col_types(demo, geo, time_view):
-    types = {std_col.TIME_PERIOD_COL: BQ_STRING} if time_view == HISTORICAL else {}
+    # current tables keep time_period too, so the frontend can label the data year
+    types = {std_col.TIME_PERIOD_COL: BQ_STRING}
     if demo == std_col.BLACK_WOMEN:
         types.update(
             {

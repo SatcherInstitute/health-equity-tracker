@@ -466,8 +466,8 @@ def test_preserve_only_current_time_period_rows():
     ]
     time_df = gcs_to_bq_util.values_json_to_df(StringIO(json.dumps(_time_data))).reset_index(drop=True)
 
-    # normal mode: drop time_period
-    current_df = dataset_utils.preserve_only_current_time_period_rows(time_df)
+    # opt-out mode: drop time_period
+    current_df = dataset_utils.preserve_only_current_time_period_rows(time_df, keep_time_period_col=False)
     _expected_current_data = [
         ["state_fips", "state_name", "race", "A_100k", "B_100k"],
         ["88", "North Somestate", "black", 100, 999],
@@ -481,8 +481,8 @@ def test_preserve_only_current_time_period_rows():
 
     assert_frame_equal(current_df, expected_current_df, check_like=True)
 
-    # optional mode: keep time_period
-    current_df_with_time = dataset_utils.preserve_only_current_time_period_rows(time_df, keep_time_period_col=True)
+    # default mode: keep time_period, so the frontend can label the data year
+    current_df_with_time = dataset_utils.preserve_only_current_time_period_rows(time_df)
     _expected_current_data = [
         ["time_period", "state_fips", "state_name", "race", "A_100k", "B_100k"],
         ["2000", "88", "North Somestate", "black", 100, 999],
@@ -518,7 +518,7 @@ def test_preserve_only_current_time_period_rows():
     time_alt_col_df = gcs_to_bq_util.values_json_to_df(StringIO(json.dumps(_time_alt_col_data))).reset_index(drop=True)
 
     current_df_with_alt_col = dataset_utils.preserve_only_current_time_period_rows(
-        time_alt_col_df, time_period_col="some_other_datetime_col"
+        time_alt_col_df, time_period_col="some_other_datetime_col", keep_time_period_col=False
     )
     _expected_alt_col_current_data = [
         ["state_fips", "state_name", "race", "A_100k", "B_100k"],
@@ -666,6 +666,7 @@ def test_generate_time_df_with_cols_and_types():
 
     expected_current_df = pd.DataFrame(
         {
+            "time_period": ["2021"],
             "state_name": ["California"],
             "state_fips": ["02"],
             "age": ["31-36"],
@@ -690,6 +691,7 @@ def test_generate_time_df_with_cols_and_types():
     )
 
     expected_current_col_types = {
+        "time_period": "STRING",
         "state_name": "STRING",
         "state_fips": "STRING",
         "age": "STRING",
