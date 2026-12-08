@@ -239,8 +239,8 @@ for i in $(seq 1 18); do
     --json name,status,conclusion,url,databaseId \
     --jq '[.[] | select(.name | test("release"; "i"))] | first | select(. != null) | "\(.databaseId) \(.status) \(.conclusion // "pending") \(.url)"' 2>/dev/null)
   echo "[$i/18] $RUN"
-  echo "$RUN" | awk '{print $2}' | grep -qE "^completed" && break
-  echo "$RUN" | awk '{print $2}' | grep -qE "^in_progress|^queued|^waiting" && sleep 10 && continue
+  echo "$RUN" | cut -d' ' -f2 | grep -qE "^completed" && break
+  echo "$RUN" | cut -d' ' -f2 | grep -qE "^in_progress|^queued|^waiting" && sleep 10 && continue
   # Not found yet
   sleep 10
 done
@@ -249,7 +249,7 @@ done
 Once found, poll until it completes (Cloud Run deploys can take 5-15 minutes if Terraform resources changed):
 
 ```bash
-RUN_ID=$(echo "$RUN" | awk '{print $1}')
+RUN_ID=$(echo "$RUN" | cut -d' ' -f1)
 gh run watch "$RUN_ID" --repo "$PROD_REPO" --exit-status
 ```
 

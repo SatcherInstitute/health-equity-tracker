@@ -91,6 +91,10 @@ class AgeAdjustCDCHiv(DataSource):
                 "hiv_stigma_index_is_suppressed": BQ_BOOLEAN,
             }
 
+            # the current race table carries time_period once its DAG has rerun
+            if std_col.TIME_PERIOD_COL in df.columns:
+                col_types[std_col.TIME_PERIOD_COL] = BQ_STRING
+
             gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=col_types)
 
     def generate_age_adjustment(self, geo):

@@ -1,0 +1,5 @@
+time_period,state_fips,state_name,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed
+2022,12,Florida,7.9,
+2023,13,Georgia,9.2,
+2023,42,Pennsylvania,,False
+2023,44,Rhode Island,8.1,

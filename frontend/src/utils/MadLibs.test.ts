@@ -103,3 +103,40 @@ describe('getValidatedSelections', () => {
     ).toBe('13121')
   })
 })
+
+describe('getFipsListFromMadlib', () => {
+  const [disparity, comparegeos, comparevars] = MADLIB_LIST
+
+  test('returns the selected locations when they are valid', () => {
+    expect(
+      getFipsListFromMadlib({
+        ...comparegeos,
+        activeSelections: { 1: 'hiv', 3: '13', 5: '13121' },
+      }).map((fips) => fips.code),
+    ).toEqual(['13', '13121'])
+  })
+
+  test('falls back to the default location for a missing or invalid slot', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const code of [undefined, '135', '', '99', '13999']) {
+      const activeSelections = { 1: 'hiv', 3: code } as Record<number, string>
+      expect(
+        getFipsListFromMadlib({ ...disparity, activeSelections })[0].code,
+      ).toBe(disparity.defaultSelections[3])
+    }
+    expect(
+      getFipsListFromMadlib({
+        ...comparegeos,
+        activeSelections: { 1: 'hiv', 3: '13' },
+      }).map((fips) => fips.code),
+    ).toEqual(['13', comparegeos.defaultSelections[5]])
+    expect(
+      getFipsListFromMadlib({
+        ...comparevars,
+        activeSelections: { 1: 'hiv', 3: 'covid', 5: '135' },
+      })[0].code,
+    ).toBe(comparevars.defaultSelections[5])
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})

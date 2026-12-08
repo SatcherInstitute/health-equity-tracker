@@ -2,7 +2,15 @@ import json
 import os
 import pandas as pd
 import pytest
-from datasources.graphql_ahr import GraphQlAHRData, ADULT_AGE_GROUPS_18PLUS, parse_raw_data
+from datasources.graphql_ahr import (
+    GraphQlAHRData,
+    ADULT_AGE_GROUPS_18PLUS,
+    TOPICS_EXEMPT_FROM_LAST_COMPLETE_DATA_YEAR,
+    LAST_COMPLETE_DATA_YEAR,
+    _drop_years_after_last_complete,
+    parse_raw_data,
+)
+from ingestion.graphql_ahr_utils import AHR_IS_SUPPRESSED, graphql_response_to_dataframe
 from ingestion import standardized_columns as std_col
 from ingestion.constants import ALL_VALUE
 from ingestion.standardized_columns import STATE_FIPS_COL
@@ -185,6 +193,7 @@ def _smm_row(measure: str, value: float):
         "measure": measure,
         std_col.STATE_POSTAL_COL: "US",
         "value": value,
+        AHR_IS_SUPPRESSED: False,
     }
 
 
@@ -460,6 +469,7 @@ def test_infant_mortality_zero_is_treated_as_suppressed():
     out = out[out[std_col.TIME_PERIOD_COL] == "2014"].set_index(std_col.AGE_COL)
 
     assert pd.isna(out.loc["40-44", "infant_mortality_per_100k"])
+    assert out.loc["40-44", "infant_mortality_per_100k_is_suppressed"] is True
     assert out.loc["40-44", "low_birthweight_pct_rate"] == 11.0
     assert out.loc["25-29", "infant_mortality_per_100k"] == pytest.approx(520.0)
 
@@ -552,3 +562,59 @@ def test_alls_only_maternal_topics_kept_past_last_complete_year(mock_fetch: mock
             col.startswith(prefix) and col.endswith(("_estimated_total", "_pct_share", "_pct_relative_inequity"))
             for col in historical_df.columns
         )
+
+
+def test_data_notes_become_tri_state_suppression_flags():
+    """AHR's "Suppressed" data note (reason 2) marks a withheld value. The flag is True for a
+    suppressed value, False for one missing for another reason ("No data" is reason 1), and
+    null when there is a value. A group whose every value is suppressed is still emitted."""
+    response = [
+        {
+            "data": [
+                {"endDate": "2021-01-01T00:00:00.000Z", "state": "AL", "value": 9.0, "measure": {"name": name}}
+                for name in ["Asthma", "Asthma - White"]
+            ]
+            + [
+                {
+                    "endDate": "2021-01-01T00:00:00.000Z",
+                    "state": "AL",
+                    "value": None,
+                    "measure": {"name": "Asthma - Black"},
+                    "dataNotes": [{"metricDataMissingReasonTypeId": 2}],
+                },
+                {
+                    "endDate": "2021-01-01T00:00:00.000Z",
+                    "state": "AL",
+                    "value": None,
+                    "measure": {"name": "Asthma - Hispanic"},
+                    "dataNotes": [{"metricDataMissingReasonTypeId": 1}],
+                },
+            ]
+        }
+    ]
+    out = parse_raw_data(graphql_response_to_dataframe(response), std_col.RACE_OR_HISPANIC_COL)
+    flags = out.set_index(std_col.RACE_OR_HISPANIC_COL)["asthma_per_100k_is_suppressed"]
+
+    assert flags["Black"] is True
+    assert pd.isna(flags["White"])
+    # a value missing for any reason other than suppression leaves no row of its own
+    assert "Hispanic" not in flags.index
+
+
+def test_later_year_row_kept_when_exempt_topic_is_all_suppressed():
+    """A row past LAST_COMPLETE_DATA_YEAR survives when an exempt topic is suppressed in it, so
+    the suppression reaches the frontend, and is dropped when no exempt topic has a value or flag."""
+    exempt_col = TOPICS_EXEMPT_FROM_LAST_COMPLETE_DATA_YEAR[0]
+    later_year = str(LAST_COMPLETE_DATA_YEAR + 1)
+    df = pd.DataFrame(
+        {
+            std_col.TIME_PERIOD_COL: [later_year, later_year, later_year],
+            std_col.STATE_POSTAL_COL: ["AL", "AK", "AZ"],
+            exempt_col: [float("nan"), float("nan"), 3.0],
+            f"{exempt_col}_{std_col.IS_SUPPRESSED_SUFFIX}": [True, False, None],
+        }
+    )
+
+    out = _drop_years_after_last_complete(df)
+
+    assert list(out[std_col.STATE_POSTAL_COL]) == ["AL", "AZ"]

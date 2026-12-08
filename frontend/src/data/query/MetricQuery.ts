@@ -80,15 +80,20 @@ export class MetricQueryResponse {
   readonly invalidValues: Record<string, number>
   readonly consumedDatasetIds: Array<DatasetId | DatasetIdWithStateFIPSCode>
   readonly usedAllsFallback: boolean
+  // The dataset `data` was read from. Not always consumedDatasetIds[0]: geo
+  // context at state/national lists only the ACS population dataset.
+  readonly loadedDatasetId: DatasetId | undefined
 
   constructor(
     data: readonly HetRow[],
     consumedDatasetIds: Array<DatasetId | DatasetIdWithStateFIPSCode> = [],
     missingDataMessage: string | undefined = undefined,
     usedAllsFallback = false,
+    loadedDatasetId: DatasetId | undefined = undefined,
   ) {
     this.data = Array.from(data)
     this.consumedDatasetIds = consumedDatasetIds
+    this.loadedDatasetId = loadedDatasetId
     this.invalidValues = getInvalidValues(this.data)
     this.usedAllsFallback = usedAllsFallback
     this.missingDataMessage = missingDataMessage // possibly undefined
