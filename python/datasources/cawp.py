@@ -526,7 +526,7 @@ class CAWPData(DataSource):
         )
 
         # append ROWS for combo race AIAN_API
-        df_by_races_rows = add_aian_api_rows(df_by_races_rows)
+        df_by_races_rows = add_aian_api_rows(df_by_races_rows, recent_year)
 
         # combine ROWS together from ALLS ROWS and BY RACES rows
         df = pd.concat([df_alls_rows, df_by_races_rows])
@@ -1414,13 +1414,15 @@ def get_state_level_fips():
     return STATE_LEVEL_FIPS_LIST
 
 
-def add_aian_api_rows(df):
-    """Adds new rows for the combined AIAN_API race group"""
+def add_aian_api_rows(df, last_year: int):
+    """Adds new rows for the combined AIAN_API race group
+
+    df: rows by CAWP race group, with each level of government's names and denominator cols
+    last_year: most recent year of CAWP data. Years after ACS_CURRENT_YEAR are kept: they merge
+      with the most recent ACS population, like every other race group."""
 
     # only keep rows with years that will get population
-    target_time_periods = get_consecutive_time_periods(
-        first_year=int(ACS_EARLIEST_YEAR), last_year=int(ACS_CURRENT_YEAR)
-    )
+    target_time_periods = get_consecutive_time_periods(first_year=int(ACS_EARLIEST_YEAR), last_year=last_year)
     df_aian_api_rows = df[df[std_col.TIME_PERIOD_COL].isin(target_time_periods)]
 
     # only keep rows with races to be combined

@@ -27,6 +27,9 @@ from datasources.cawp import (
     get_crosswalk_years,
     merge_reps_to_counties,
     get_state_leg_totals_df,
+    add_aian_api_rows,
+    LEVEL_WOMEN_COLS,
+    RACE_ETH,
 )
 from ingestion.constants import TERRITORY_FIPS_LIST
 from test_utils import load_golden_df
@@ -291,6 +294,48 @@ def test_merge_reps_to_counties_at_large_states():
     )
     result = merge_reps_to_counties(reps, _two_congress_crosswalk())
     assert list(result[std_col.COUNTY_FIPS_COL]) == ["50001", "50001"]
+
+
+def test_add_aian_api_rows_keeps_years_after_acs():
+    """Years after the latest ACS year get the combined group too (they merge with the
+    most recent ACS population), so it doesn't stop a year or more before the other groups."""
+    rows = []
+    for year in ["2024", "2026"]:
+        for race, names in [
+            ("Asian American/Pacific Islander", ["Rep. A"]),
+            ("Native American/Alaska Native/Native Hawaiian", ["Rep. B"]),
+            ("White", ["Rep. C"]),
+        ]:
+            row = {
+                std_col.TIME_PERIOD_COL: year,
+                std_col.STATE_FIPS_COL: "02",
+                std_col.STATE_POSTAL_COL: "AK",
+                std_col.STATE_NAME_COL: "Alaska",
+                RACE_ETH: race,
+                std_col.CONGRESS_COUNT: 3.0,
+                std_col.CONGRESS_NAMES: ["Rep. A", "Rep. B", "Rep. C"],
+                std_col.STLEG_COUNT: 60.0,
+                std_col.GOV_COUNT: 1.0,
+                std_col.LT_GOV_COUNT: 1.0,
+            }
+            for count_col, names_col, all_count_col, all_names_col in LEVEL_WOMEN_COLS.values():
+                row.update(
+                    {
+                        count_col: float(len(names)),
+                        names_col: names,
+                        all_count_col: 3.0,
+                        all_names_col: ["Rep. A", "Rep. B", "Rep. C"],
+                    }
+                )
+            rows.append(row)
+
+    df = add_aian_api_rows(pd.DataFrame(rows), last_year=2026)
+    combined = df[df[RACE_ETH] == "AIAN_API"].sort_values(std_col.TIME_PERIOD_COL)
+
+    assert list(combined[std_col.TIME_PERIOD_COL]) == ["2024", "2026"]
+    assert list(combined[std_col.W_THIS_RACE_CONGRESS_COUNT]) == [2.0, 2.0]
+    assert sorted(combined[std_col.W_THIS_RACE_CONGRESS_NAMES].iloc[-1]) == ["Rep. A", "Rep. B"]
+    assert list(combined[std_col.CONGRESS_COUNT]) == [3.0, 3.0]
 
 
 def test_get_governor_totals():
