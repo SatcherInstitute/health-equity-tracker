@@ -3,6 +3,7 @@ import os
 import pandas as pd
 from pandas._testing import assert_frame_equal
 import json
+import pytest
 
 import ingestion.standardized_columns as std_col
 from datasources.cawp import (
@@ -27,6 +28,8 @@ from datasources.cawp import (
     get_crosswalk_years,
     merge_reps_to_counties,
     generate_county_breakdown,
+    load_county_crosswalk,
+    COUNTY_CD_CROSSWALK_FILES,
     NAME,
     TYPE,
     get_state_leg_totals_df,
@@ -34,6 +37,7 @@ from datasources.cawp import (
     LEVEL_WOMEN_COLS,
     RACE_ETH,
 )
+from ingestion import gcs_to_bq_util
 from ingestion.constants import TERRITORY_FIPS_LIST
 from test_utils import load_golden_df
 
@@ -345,6 +349,26 @@ def test_generate_county_breakdown_reaches_years_after_acs(mock_women: mock.Magi
     assert all_rows.loc[("01053", "2026"), std_col.CONGRESS_COUNT] == 1.0
     assert all_rows.loc[("01101", "2026"), std_col.CONGRESS_COUNT] == 2.0
     assert all_rows.loc[("01101", "2026"), std_col.PCT_OF_CONGRESS] == 50.0
+
+
+@mock.patch("datasources.cawp.load_county_crosswalk", side_effect=_two_congress_crosswalk)
+def test_generate_county_breakdown_requires_crosswalk_for_latest_year(_mock_crosswalk):
+    """A year past the newest crosswalk's Congress fails loudly instead of reusing its boundaries."""
+    members = pd.DataFrame(columns=["id", NAME, TYPE, std_col.STATE_POSTAL_COL, std_col.TIME_PERIOD_COL, DISTRICT])
+    with pytest.raises(ValueError, match="add the new Congress's crosswalk"):
+        generate_county_breakdown(members, last_year=2027)
+
+
+def test_load_county_crosswalk_committed_files():
+    """The committed Census files parse: both crosswalks load, at-large states use code 00."""
+    with mock.patch.object(gcs_to_bq_util, "DATA_DIR", os.path.join(THIS_DIR, os.pardir, os.pardir, os.pardir, "data")):
+        df = load_county_crosswalk()
+
+    assert set(df[CROSSWALK_YEAR_COL]) == set(COUNTY_CD_CROSSWALK_FILES)
+    assert df[CD_GEOID_COL].notna().all()
+    for crosswalk_year in COUNTY_CD_CROSSWALK_FILES:
+        delaware = df[(df[CROSSWALK_YEAR_COL] == crosswalk_year) & (df["state_fips"] == "10")]
+        assert set(delaware["district_num"]) == {LEGISLATORS_ATLARGE_CODE}
 
 
 def test_add_aian_api_rows_keeps_years_after_acs():

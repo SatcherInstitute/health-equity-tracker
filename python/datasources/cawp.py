@@ -1001,6 +1001,13 @@ def generate_county_breakdown(members_df: pd.DataFrame, last_year: int) -> pd.Da
     Returns df with one row per county x year (ACS_EARLIEST_YEAR through last_year) x race
     with Congress metrics and a congressional_districts column (comma-separated district numbers)."""
     crosswalk_df = load_county_crosswalk()
+    # each crosswalk covers its Congress's two years; later years would silently reuse its boundaries
+    newest_crosswalk_end_year = int(crosswalk_df[CROSSWALK_YEAR_COL].max()) + 1
+    if last_year > newest_crosswalk_end_year:
+        raise ValueError(
+            f"CAWP data runs through {last_year} but the newest county crosswalk in "
+            f"COUNTY_CD_CROSSWALK_FILES covers through {newest_crosswalk_end_year}; add the new Congress's crosswalk"
+        )
     county_years = get_consecutive_time_periods(first_year=int(ACS_EARLIEST_YEAR), last_year=last_year)
 
     # --- total congress members per county per year ---
