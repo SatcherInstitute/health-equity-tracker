@@ -1,7 +1,7 @@
 astroid
 blinker==1.9.0
 cachetools==5.5.0
-certifi==2026.10.19
+certifi==2026.11.20
 cffi==1.17.1
 chardet==5.2.0
 charset-normalizer==3.5.1
@@ -13,7 +13,7 @@ flask
 flask-cors==6.0.0
 freezegun==1.5.1
 google-api-core[grpc]
-google-auth==2.62.0
+google-auth==2.63.1
 google-cloud
 google-cloud-bigquery
 google-cloud-core
@@ -33,10 +33,10 @@ isort==5.13.2
 itsdangerous==2.2.0
 jinja2==3.1.6
 libcst==1.9.0
-lxml==6.1.0
+lxml==6.2.0
 markupsafe==3.0.2
 mccabe==0.7.0
-mypy-extensions==1.1.0
+mypy-extensions==1.2.0
 numpy==2.5.0
 openpyxl==3.1.5
 packaging==24.2
