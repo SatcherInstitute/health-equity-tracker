@@ -60,6 +60,31 @@ gh run watch "$RUN_ID" --repo "$REPO" --exit-status
 echo "Logs: https://github.com/$REPO/actions/runs/$RUN_ID"
 ```
 
+### Step 3b — Make sure a main deploy didn't overwrite the branch
+
+Every merge to `main` runs `deployInfraTest.yml`, which deploys `main` to the same infra-test services. If one starts while this deploy is running, whichever finishes last wins, and a DAG run afterward silently processes `main`'s code. The DAG still succeeds, so nothing flags it; the data just lacks the PR's changes.
+
+After the deploy succeeds, look for `deployInfraTest.yml` runs created since this deploy started:
+
+```bash
+DEPLOY_START=$(gh run view "$RUN_ID" --repo "$REPO" --json createdAt -q .createdAt)
+gh run list --repo "$REPO" --workflow=deployInfraTest.yml --limit 5 \
+  --json databaseId,status,createdAt \
+  --jq ".[] | select(.createdAt > \"$DEPLOY_START\") | [.databaseId, .status, .createdAt] | @tsv"
+```
+
+If that prints nothing, continue to Step 4. If it prints any run:
+
+1. Wait for each one to finish (`gh run watch <id> --repo "$REPO"` with `run_in_background`).
+2. Redeploy the branch by rerunning the same deploy, with no new commit, and wait on it as in Step 3:
+   ```bash
+   DEPLOY_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)   # a rerun keeps the original createdAt
+   gh run rerun "$RUN_ID" --repo "$REPO"
+   ```
+3. Repeat this check against the new `DEPLOY_START`.
+
+Run the same check once more right before triggering each DAG in Step 5, since a merge can land at any point during a long DAG sequence.
+
 ---
 
 ## Step 4 — Identify associated DAG workflows
