@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { DropdownVarId } from '../data/config/DropDownIds'
 import { METRIC_CONFIG } from '../data/config/MetricConfig'
 import type { DataTypeConfig } from '../data/config/MetricConfigTypes'
-import { Fips } from '../data/utils/Fips'
+import type { Fips } from '../data/utils/Fips'
 import HetTextArrowLink from '../styles/HetComponents/HetTextArrowLink'
 import type { ScrollableHashId } from '../utils/hooks/useStepObserver'
 import {
@@ -10,6 +10,7 @@ import {
   RACES_AND_ETHNICITIES_LINK,
 } from '../utils/internalRoutes'
 import {
+  getFipsListFromMadlib,
   getMadLibPhraseText,
   getMadLibWithUpdatedValue,
   getPhraseValue,
@@ -58,17 +59,7 @@ function ReportProvider(props: ReportProviderProps) {
       ),
   ) as Array<[DropdownVarId, DataTypeConfig[]]>
 
-  let fips1: Fips = new Fips('00')
-  let fips2: Fips | null = null
-
-  if (props.madLib.id === 'disparity')
-    fips1 = new Fips(getPhraseValue(props.madLib, 3))
-  else if (props.madLib.id === 'comparevars')
-    fips1 = new Fips(getPhraseValue(props.madLib, 5))
-  else if (props.madLib.id === 'comparegeos') {
-    fips1 = new Fips(getPhraseValue(props.madLib, 3))
-    fips2 = new Fips(getPhraseValue(props.madLib, 5))
-  }
+  const [fips1, fips2 = null] = getFipsListFromMadlib(props.madLib)
 
   function getReport() {
     const reportTitle = getMadLibPhraseText(props.madLib)

@@ -207,6 +207,7 @@ class MetricQueryCache extends ResourceCache<MetricQuery, MetricQueryResponse> {
       Array.from(new Set(queryResponse.consumedDatasetIds)),
       undefined,
       queryResponse.usedAllsFallback,
+      queryResponse.loadedDatasetId,
     )
 
     new DatasetOrganizer(resp.data, query.breakdowns).organize()

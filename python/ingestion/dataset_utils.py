@@ -617,11 +617,14 @@ def preserve_most_recent_year_rows_per_topic(df: pd.DataFrame, topic_prefixes: L
 
     """
 
-    # collect base_cols (non-metric id columns like state_name, race_and_ethnicity, etc.)
+    # collect base_cols (non-metric id columns like state_name, race_and_ethnicity, etc.).
+    # Suppression flags belong to their topic, not the id, or rows from different years would
+    # fail to merge whenever topics differ in their most recent year.
     base_cols = [
         col
         for col in df.columns
-        if not std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES) and col != std_col.TIME_PERIOD_COL
+        if not std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES + [std_col.IS_SUPPRESSED_SUFFIX])
+        and col != std_col.TIME_PERIOD_COL
     ]
 
     # split df based on data recency
@@ -681,15 +684,17 @@ def get_topic_primary_col(topic_prefix: str, df: pd.DataFrame) -> str:
     raise ValueError(f"Could not find primary column (e.g. rate or pop. share) for topic prefix: {topic_prefix}")
 
 
-# TODO: Remove this in favor of preserve_most_recent_year_rows_per_topic above
+# TODO(#3471): Remove this in favor of preserve_most_recent_year_rows_per_topic above
 def preserve_only_current_time_period_rows(
-    df: pd.DataFrame, time_period_col: str = std_col.TIME_PERIOD_COL, keep_time_period_col: bool = False
+    df: pd.DataFrame, time_period_col: str = std_col.TIME_PERIOD_COL, keep_time_period_col: bool = True
 ):
     """Takes a dataframe with a time col (default `time_period`) that contains datatime strings
     in formats like `YYYY` or `YYYY-MM`,
     calculates the most recent time_period value,
     removes all rows that contain older time_periods,
-    and removes (or optionally keeps) the original string time_period col"""
+    and keeps (or optionally removes) the original string time_period col.
+    The col is kept by default so the frontend can derive each card's data year
+    from the rows it renders instead of a hand-maintained label."""
 
     if time_period_col not in df.columns:
         raise ValueError(f"df does not contain column: {time_period_col}.")

@@ -106,6 +106,7 @@ UNINSURED_POPULATION_PCT = "uninsured_population_pct"
 UNINSURED_PREFIX = "uninsured"
 POVERTY_PREFIX = "poverty"
 UNEMPLOYMENT_PREFIX = "unemployment"
+LACK_RELIABLE_TRANSPORTATION_PREFIX = "lack_reliable_transportation"
 
 ABOVE_POVERTY_COL = "above_poverty_line"
 BELOW_POVERTY_COL = "below_poverty_line"
