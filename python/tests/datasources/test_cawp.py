@@ -28,6 +28,14 @@ from datasources.cawp import (
     normalize_legacy_county_crosswalk,
     get_crosswalk_years,
     merge_reps_to_counties,
+    assign_legislator_districts,
+    GENDER,
+    LEGISLATOR_FIRST,
+    LEGISLATOR_LAST,
+    LEGISLATOR_NICKNAME,
+    FIRST_NAME,
+    LAST_NAME,
+    ID,
     generate_county_breakdown,
     load_county_crosswalk,
     COUNTY_CD_CROSSWALK_FILES,
@@ -274,6 +282,81 @@ def test_get_crosswalk_years():
     years = pd.Series(["2009", "2022", "2023", "2024", "2025", "2026"])
     # before the earliest crosswalk falls back to it; otherwise the newest one in effect
     assert list(get_crosswalk_years(years, _two_congress_crosswalk())) == [2023, 2023, 2023, 2023, 2025, 2025]
+
+
+def _house_member(state, year, first, last, district, gender="F", nickname=None):
+    return {
+        TYPE: "rep",
+        GENDER: gender,
+        std_col.STATE_POSTAL_COL: state,
+        std_col.TIME_PERIOD_COL: year,
+        DISTRICT: district,
+        LEGISLATOR_FIRST: first,
+        LEGISLATOR_LAST: last,
+        LEGISLATOR_NICKNAME: nickname,
+    }
+
+
+def _cawp_rep(cawp_id, state, year, first, last):
+    return {
+        ID: cawp_id,
+        std_col.STATE_POSTAL_COL: state,
+        std_col.TIME_PERIOD_COL: year,
+        FIRST_NAME: first,
+        LAST_NAME: last,
+    }
+
+
+def test_assign_legislator_districts():
+    members = pd.DataFrame(
+        [
+            _house_member("CA", "2009", "Nancy", "Pelosi", 8),
+            _house_member("CA", "2013", "Nancy", "Pelosi", 12),
+            _house_member("CA", "2009", "Linda", "Sánchez", 39),
+            _house_member("CA", "2009", "Loretta", "Sanchez", 47),
+            _house_member("CA", "2009", "Brad", "Sherman", 27, gender="M"),
+            _house_member("FL", "2009", "Virginia", "Brown-Waite", 5, nickname="Ginny"),
+            _house_member("NY", "2008", "Kirsten", "Gillibrand", 20),
+        ]
+    )
+    women = pd.DataFrame(
+        [
+            # CAWP gives her most recent district for every year
+            {**_cawp_rep("p", "CA", "2009", "Nancy", "Pelosi"), DISTRICT: "11"},
+            {**_cawp_rep("p", "CA", "2013", "Nancy", "Pelosi"), DISTRICT: "11"},
+            # sisters in the same state and year: first name breaks the tie, accents ignored
+            {**_cawp_rep("li", "CA", "2009", "Linda", "Sanchez"), DISTRICT: "38"},
+            {**_cawp_rep("lo", "CA", "2009", "Loretta", "Sanchez"), DISTRICT: "46"},
+            {**_cawp_rep("bw", "FL", "2009", "Ginny", "Brown Waite"), DISTRICT: "5"},
+            # left in the first week of January 2009, so 2009 isn't a House year for her
+            {**_cawp_rep("g", "NY", "2008", "Kirsten", "Gillibrand"), DISTRICT: "20"},
+            {**_cawp_rep("g", "NY", "2009", "Kirsten", "Gillibrand"), DISTRICT: "20"},
+            # before the members data starts
+            {**_cawp_rep("old", "NY", "1990", "Old", "Member"), DISTRICT: "1"},
+        ]
+    )
+    result = assign_legislator_districts(women, members)
+    assert sorted(zip(result[ID], result[std_col.TIME_PERIOD_COL], result[DISTRICT])) == [
+        ("bw", "2009", 5),
+        ("g", "2008", 20),
+        ("li", "2009", 39),
+        ("lo", "2009", 47),
+        ("p", "2009", 8),
+        ("p", "2013", 12),
+    ]
+
+
+def test_assign_legislator_districts_fails_loudly():
+    members = pd.DataFrame(
+        [
+            _house_member("CA", "2009", "Linda", "Sanchez", 39),
+            _house_member("CA", "2009", "Loretta", "Sanchez", 47),
+        ]
+    )
+    with pytest.raises(ValueError, match="match no legislator"):
+        assign_legislator_districts(pd.DataFrame([_cawp_rep("x", "CA", "2009", "Nancy", "Pelosy")]), members)
+    with pytest.raises(ValueError, match="more than one legislator"):
+        assign_legislator_districts(pd.DataFrame([_cawp_rep("x", "CA", "2009", "L.", "Sanchez")]), members)
 
 
 def test_merge_reps_to_counties_uses_boundaries_in_effect():

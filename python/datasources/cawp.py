@@ -60,6 +60,8 @@ Last Updated: November 2026
 
 import datetime
 import os
+import re
+import unicodedata
 import pandas as pd
 from ingestion.merge_utils import ACS_EARLIEST_YEAR
 from ingestion.standardized_columns import Race
@@ -185,17 +187,6 @@ CD_GEOID_COL = "cd_geoid"
 CROSSWALK_YEAR_COL = "crosswalk_year"
 CENSUS_TERRITORY_ATLARGE_CODE = "98"  # Census crosswalk code for non-voting at-large territory districts
 LEGISLATORS_ATLARGE_CODE = "00"  # unitedstates.io code for at-large territory delegates (district=0 → "00")
-# CAWP lists each House member's most recent district for every year she served, so years
-# before a district change carry the wrong number (or none). Corrections for county years,
-# keyed by (CAWP ID, year), from each member's Biographical Directory of Congress entry.
-CAWP_DISTRICT_CORRECTIONS = {
-    # Ileana Ros-Lehtinen (bioguide R000435): FL-18 until the 2012 redistricting, then FL-27
-    **{("158801k", year): "18" for year in range(2009, 2013)},
-    # Carol Shea-Porter (bioguide S001170): NH-01 in every term; CAWP leaves 2007-2014 blank
-    **{("248311k", year): "1" for year in [2009, 2010, 2013, 2014]},
-}
-
-
 CAWP_POP_PCT_COL = "cawp_population_pct"
 CAWP_POP_COL = "cawp_population"
 CONGRESSIONAL_DISTRICTS_COL = "congressional_districts"
@@ -248,6 +239,11 @@ END = "end"
 DISTRICT = "District"
 FIRST_NAME = "First Name"
 LAST_NAME = "Last Name"
+NICKNAME = "nickname"
+GENDER = "gender"
+LEGISLATOR_FIRST = "legislator_first"
+LEGISLATOR_LAST = "legislator_last"
+LEGISLATOR_NICKNAME = "legislator_nickname"
 POSITION = "Position"
 LEVEL = "Level"
 YEAR = "Years Served"
@@ -1034,14 +1030,79 @@ def load_women_line_items(extra_cols: List[str] | None = None, include_statewide
     return df
 
 
-def get_women_congress_by_county_df(crosswalk_df: pd.DataFrame) -> pd.DataFrame:
-    """Loads CAWP women Congress data with district info and expands to county level.
+def _name_tokens(name) -> set:
+    """Lowercase ASCII tokens of a name, plus the whole name joined, so "Brown-Waite",
+    "Brown Waite" and "Waite" all share a token."""
+    if not isinstance(name, str) or not name:
+        return set()
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    parts = [re.sub("[^a-z]", "", part) for part in re.split(r"[\s\-]+", ascii_name)]
+    return {part for part in [*parts, "".join(parts)] if part}
+
+
+def assign_legislator_districts(women_reps: pd.DataFrame, members_df: pd.DataFrame) -> pd.DataFrame:
+    """Replaces CAWP's House district with the one congress-legislators records that year.
+
+    CAWP lists each member's most recent district for every year she served, so years
+    before a redistricting carry the wrong district. Each CAWP row is matched to the woman
+    who held a House seat in the same state and year with a shared last name; first name
+    or nickname breaks ties (Loretta and Linda Sanchez). Rows from years the members data
+    doesn't cover are dropped, as are rows for a member who left in the first week of
+    January, since the totals don't count that year either.
+
+    Raises ValueError for any other row that matches no one or more than one member, so a
+    spelling change can't silently drop or misplace a member."""
+    women_reps = women_reps.drop(columns=[DISTRICT], errors="ignore")
+    women_reps = women_reps[women_reps[std_col.TIME_PERIOD_COL].isin(members_df[std_col.TIME_PERIOD_COL])]
+    house_women = members_df[(members_df[TYPE] == "rep") & (members_df[GENDER] == "F")]
+
+    keys = [std_col.STATE_POSTAL_COL, std_col.TIME_PERIOD_COL]
+    pairs = (
+        women_reps.reset_index(drop=True)
+        .reset_index()
+        .merge(house_women[[*keys, DISTRICT, LEGISLATOR_FIRST, LEGISLATOR_LAST, LEGISLATOR_NICKNAME]], on=keys)
+    )
+    pairs = pairs[
+        [bool(_name_tokens(cawp) & _name_tokens(leg)) for cawp, leg in zip(pairs[LAST_NAME], pairs[LEGISLATOR_LAST])]
+    ]
+    first_match = pd.Series(
+        [
+            bool(_name_tokens(cawp) & (_name_tokens(first) | _name_tokens(nick)))
+            for cawp, first, nick in zip(pairs[FIRST_NAME], pairs[LEGISLATOR_FIRST], pairs[LEGISLATOR_NICKNAME])
+        ],
+        index=pairs.index,
+        dtype=bool,
+    )
+    shares_last_name = pairs.groupby("index")["index"].transform("size") > 1
+    # several members share her last name and her first name picks out none or several
+    first_name_matches = first_match[shares_last_name].groupby(pairs.loc[shares_last_name, "index"]).sum()
+    pairs = pairs[~shares_last_name | first_match]
+
+    ambiguous_rows = set(first_name_matches[first_name_matches != 1].index)
+    ambiguous = women_reps.reset_index(drop=True).loc[sorted(ambiguous_rows)]
+    if not ambiguous.empty:
+        raise ValueError(f"CAWP House rows match more than one legislator:\n{ambiguous[[ID, *keys, LAST_NAME]]}")
+
+    matched = pairs.drop(columns=["index", LEGISLATOR_FIRST, LEGISLATOR_LAST, LEGISLATOR_NICKNAME])
+    unmatched = women_reps.reset_index(drop=True).drop(index=pairs["index"])
+    matched_member_years = set(zip(matched[ID], matched[std_col.TIME_PERIOD_COL].astype(int)))
+    left_in_january = [
+        (id, int(year) - 1) in matched_member_years
+        for id, year in zip(unmatched[ID], unmatched[std_col.TIME_PERIOD_COL])
+    ]
+    unexplained = unmatched[[not left for left in left_in_january]]
+    if not unexplained.empty:
+        raise ValueError(f"CAWP House rows match no legislator:\n{unexplained[[ID, *keys, FIRST_NAME, LAST_NAME]]}")
+
+    return matched
+
+
+def get_women_congress_by_county_df(crosswalk_df: pd.DataFrame, members_df: pd.DataFrame) -> pd.DataFrame:
+    """Loads CAWP women Congress data and expands to county level. House districts come
+    from members_df (see assign_legislator_districts), not CAWP.
 
     Returns df with columns: time_period, county_fips, race_ethnicity, name."""
-    df = load_women_line_items(extra_cols=[DISTRICT])
-    corrections = pd.Series([(id, int(year)) for id, year in zip(df[ID], df[std_col.TIME_PERIOD_COL])], index=df.index)
-    corrected = corrections.map(CAWP_DISTRICT_CORRECTIONS)
-    df[DISTRICT] = corrected.fillna(df[DISTRICT])
+    df = load_women_line_items()
 
     df = df[df[POSITION].isin(POSITION_LABELS[CONGRESS].keys())].copy()
     df[POSITION] = df[POSITION].apply(lambda x: POSITION_LABELS[CONGRESS][x])
@@ -1056,7 +1117,14 @@ def get_women_congress_by_county_df(crosswalk_df: pd.DataFrame) -> pd.DataFrame:
     delegates = df[df[POSITION] == POSITION_LABELS[CONGRESS]["U.S. Delegate"]].copy()
     delegates_county = delegates.merge(state_to_counties, on="state_fips", how="left")
 
-    reps_county = merge_reps_to_counties(df[df[POSITION] == POSITION_LABELS[CONGRESS]["rep"]], crosswalk_df)
+    # County data starts at ACS_EARLIEST_YEAR; the year before is kept so a member who left
+    # in the first week of January that year is still recognized as having served before.
+    reps = df[
+        (df[POSITION] == POSITION_LABELS[CONGRESS]["rep"])
+        & (df[std_col.TIME_PERIOD_COL].astype(int) >= int(ACS_EARLIEST_YEAR) - 1)
+    ]
+    reps = assign_legislator_districts(reps, members_df)
+    reps_county = merge_reps_to_counties(reps, crosswalk_df)
 
     keep_cols = [std_col.TIME_PERIOD_COL, std_col.COUNTY_FIPS_COL, RACE_ETH, NAME]
     combined = pd.concat([sens_county[keep_cols], delegates_county[keep_cols], reps_county[keep_cols]])
@@ -1110,7 +1178,7 @@ def generate_county_breakdown(members_df: pd.DataFrame, last_year: int) -> pd.Da
     )
 
     # --- women congress members per county per year per race ---
-    women_county = get_women_congress_by_county_df(crosswalk_df)
+    women_county = get_women_congress_by_county_df(crosswalk_df, members_df)
     women_county = women_county[women_county[std_col.TIME_PERIOD_COL].isin(county_years)]
 
     # all-races women count and names per county per year
@@ -1248,6 +1316,10 @@ def _build_congress_member_entries(raw_legislators_json: list, years: list) -> l
                         std_col.STATE_POSTAL_COL: term[STATE],
                         std_col.TIME_PERIOD_COL: year,
                         DISTRICT: term.get("district"),
+                        GENDER: legislator.get("bio", {}).get(GENDER),
+                        LEGISLATOR_FIRST: legislator[NAME][FIRST],
+                        LEGISLATOR_LAST: legislator[NAME][LAST],
+                        LEGISLATOR_NICKNAME: legislator[NAME].get(NICKNAME),
                     }
                 )
     return entries
