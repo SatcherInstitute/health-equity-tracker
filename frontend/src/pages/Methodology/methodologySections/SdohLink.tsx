@@ -215,6 +215,30 @@ function SdohLink() {
   )
 }
 
+// Update these when the CDC PLACES and CDC CDI transportation CSVs are refreshed
+// (python/datasources/cdc_places.py, cdc_cdi.py): the copy below is not derived from the data
+const TRANSPORTATION_SKIPPED_2023_STATES = [
+  'Florida',
+  'Kentucky',
+  'Tennessee',
+  'Texas',
+  'Vermont',
+  'Washington',
+  'Wyoming',
+]
+const TRANSPORTATION_NEVER_FIELDED = [
+  'Colorado',
+  'Oregon',
+  'Pennsylvania',
+  'South Dakota',
+  'Guam',
+]
+const PLACES_STATES_PER_RELEASE = 39
+const listFormat = new Intl.ListFormat('en', {
+  style: 'long',
+  type: 'conjunction',
+})
+
 function TransportationMethodology() {
   return (
     <>
@@ -242,14 +266,14 @@ function TransportationMethodology() {
         module, which states began fielding in 2022. There is no earlier data.
         The module is optional, and states rotate it: some asked it in 2022 but
         not 2023, and others the reverse. To show as many states as possible,
-        the current view uses each state's most recent year. Florida, Kentucky,
-        Tennessee, Texas, Vermont, Washington, and Wyoming skipped the module in
-        2023, so their current values, for both the state and its counties, are
-        from 2022, as are the U.S. Virgin Islands' (which has no county data);
-        every other place's are from 2023. The sources listed under each chart
-        give the year of the data shown. Colorado, Oregon, Pennsylvania, South
-        Dakota, and Guam did not field the module in either year and show as "No
-        data."
+        the current view uses each state's most recent year.{' '}
+        {listFormat.format(TRANSPORTATION_SKIPPED_2023_STATES)} skipped the
+        module in 2023, so their current values, for both the state and its
+        counties, are from 2022, as are the U.S. Virgin Islands' (which has no
+        county data); every other place's are from 2023. The sources listed
+        under each chart give the year of the data shown.{' '}
+        {listFormat.format(TRANSPORTATION_NEVER_FIELDED)} did not field the
+        module in either year and show as "No data."
       </p>
       <p>
         Because of this, a map can show 2022 values for some states next to 2023
@@ -315,15 +339,16 @@ function TransportationMethodology() {
       </p>
       <p>
         PLACES only models counties in states that fielded the module. Its 2025
-        release (2023 data) and 2024 release (2022 data) each cover 39 states
-        and the District of Columbia, but not the same states. Each state's
-        counties all come from the newest release that covers that state, so
-        counties in the seven states listed above show 2022 estimates. A state's
-        counties never mix the two releases. PLACES publishes county estimates
-        for all adults only, with no breakdowns by race and ethnicity, sex, or
-        age. PLACES releases use different survey years and model inputs, so
-        values from different releases should not be compared as a trend, and
-        the tracker shows no county history.
+        release (2023 data) and 2024 release (2022 data) each cover{' '}
+        {PLACES_STATES_PER_RELEASE} states and the District of Columbia, but not
+        the same states. Each state's counties all come from the newest release
+        that covers that state, so counties in the{' '}
+        {TRANSPORTATION_SKIPPED_2023_STATES.length} states listed above show
+        2022 estimates. A state's counties never mix the two releases. PLACES
+        publishes county estimates for all adults only, with no breakdowns by
+        race and ethnicity, sex, or age. PLACES releases use different survey
+        years and model inputs, so values from different releases should not be
+        compared as a trend, and the tracker shows no county history.
       </p>
       <HetNotice>
         Viewing transportation alongside another topic, such as a health

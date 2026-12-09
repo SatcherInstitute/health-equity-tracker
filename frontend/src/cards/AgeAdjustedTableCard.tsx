@@ -33,11 +33,14 @@ import { splitIntoKnownsAndUnknowns } from '../data/utils/datasetutils'
 import type { Fips } from '../data/utils/Fips'
 import HetNotice from '../styles/HetComponents/HetNotice'
 import type { ScrollableHashId } from '../utils/hooks/useStepObserver'
-import { AGE_ADJUSTMENT_LINK } from '../utils/internalRoutes'
+import { AGE_ADJUSTMENT_LINK, SDOH_LINK } from '../utils/internalRoutes'
 import CardWrapper from './CardWrapper'
 import ChartTitle, { getChartTitleId } from './ChartTitle'
 import MissingDataAlert from './ui/MissingDataAlert'
 import UnknownsAlert from './ui/UnknownsAlert'
+
+// age-adjusted ratios published by CDC Chronic Disease Indicators, not calculated by the tracker
+const CDI_AGE_ADJUSTED_DATA_TYPE_ID = 'lack_reliable_transportation'
 
 /* minimize layout shift */
 const PRELOAD_HEIGHT = 600
@@ -240,7 +243,19 @@ export default function AgeAdjustedTableCard(props: AgeAdjustedTableCardProps) {
               per age group. By normalizing for age, we can paint a more
               accurate picture of undue burden of disease and death between
               populations. More details can be found in our{' '}
-              <Link to={AGE_ADJUSTMENT_LINK}>age-adjustment methodology</Link>.
+              {props.dataTypeConfig.dataTypeId ===
+              CDI_AGE_ADJUSTED_DATA_TYPE_ID ? (
+                <>
+                  <Link to={`${SDOH_LINK}#sdoh-transportation-data-sourcing`}>
+                    transportation methodology
+                  </Link>
+                  , since these ratios use CDC's age-adjusted rates rather than
+                  our own calculation
+                </>
+              ) : (
+                <Link to={AGE_ADJUSTMENT_LINK}>age-adjustment methodology</Link>
+              )}
+              .
             </HetNotice>
           </>
         )
