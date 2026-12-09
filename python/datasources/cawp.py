@@ -36,7 +36,7 @@ Notes:
  for state legislature demoninators, and UnitedStates.io for Congress denominators
 - County-level congressional tables (race_and_ethnicity_county_historical/current) are also
  generated here, using Census county-to-district crosswalks. Each year uses the boundaries in
- effect that year; years before 2023 use 118th Congress (2022) boundaries. See COUNTY_CD_CROSSWALK_FILES.
+ effect that year (2021-2022 reuse the 116th Congress's). See COUNTY_CD_CROSSWALK_FILES.
 - Governors have no external denominator: each state and inhabited territory has one governor
  per year, counted from statehood for Alaska and Hawaii and from the first popularly elected
  governor for each territory (see GOVERNOR_FIRST_YEAR). Territorial governors come from the
@@ -155,19 +155,45 @@ CAWP_STATEWIDE_EXEC_FILE = "cawp-statewide_executive_time_series.csv"
 
 # Census county-to-congressional-district crosswalks, keyed by the first calendar year each
 # Congress's district boundaries were in effect. Each year of county data uses the newest
-# crosswalk starting on or before it; years before the earliest crosswalk use the earliest one,
-# so pre-2023 years are approximated with 118th Congress (2022 redistricting) boundaries.
-# Source: https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/
+# crosswalk starting on or before it.
+# Sources: https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/ (tab20_* files)
+# and https://www2.census.gov/geo/relfiles/ (older files, see LEGACY_CROSSWALK_FILES).
 # Add the new file at the start of each Congress (redistricting occurs every 10 years,
 # but court-ordered redraws can happen mid-decade, as they did for the 119th).
 COUNTY_CD_CROSSWALK_FILES = {
+    2009: "cou_cd110_natl.txt",  # 110th-112th Congresses (2000-census districts)
+    2013: "cdsld13_natl_cocd_delim.txt",  # 113th-114th Congresses (2010-census districts)
+    2017: "cdsld16_natl_cocd_delim.txt",  # 115th Congress: FL, NC and VA redrawn
+    # 116th Congress: PA redrawn. Census published no file for the 117th, so 2021-2022 also use
+    # this one, which misses North Carolina's 2020 redraw.
+    2019: "cdsld18_natl_cocd_delim.txt",
     2023: "tab20_cd11820_county20_natl.txt",  # 118th Congress
     2025: "tab20_cd11920_county20_natl.txt",  # 119th Congress: AL, GA, LA, NC and NY redrawn
 }
+# The pre-2020 files are comma-separated State,County,District with two title rows, list
+# pre-2020 county codes, and (except the 110th file) omit single-district states, DC and
+# territories. See load_legacy_county_crosswalk.
+LEGACY_CROSSWALK_FILES = {2009, 2013, 2017, 2019}
+# County FIPS codes in the legacy files that later changed, mapped to their 2020 codes. Only
+# multi-district states need entries: single-district states take their 2020 county list.
+LEGACY_COUNTY_FIPS_CHANGES = {"51515": "51019"}  # VA Bedford city merged into Bedford County (2013)
+# Counties a legacy file leaves out, by crosswalk year. The 110th file predates Broomfield
+# County, CO (created 2001); Census's 111th Congress ZCTA relationship file
+# (geo/docs/maps-data/data/rel/zcta_cd111_rel_10.txt) places all of its ZCTAs in CO-02.
+LEGACY_MISSING_COUNTIES = {2009: [("08", "08014", "02")]}
 CD_GEOID_COL = "cd_geoid"
 CROSSWALK_YEAR_COL = "crosswalk_year"
 CENSUS_TERRITORY_ATLARGE_CODE = "98"  # Census crosswalk code for non-voting at-large territory districts
 LEGISLATORS_ATLARGE_CODE = "00"  # unitedstates.io code for at-large territory delegates (district=0 → "00")
+# CAWP lists each House member's most recent district for every year she served, so years
+# before a district change carry the wrong number (or none). Corrections for county years,
+# keyed by (CAWP ID, year), from each member's Biographical Directory of Congress entry.
+CAWP_DISTRICT_CORRECTIONS = {
+    # Ileana Ros-Lehtinen (bioguide R000435): FL-18 until the 2012 redistricting, then FL-27
+    **{("158801k", year): "18" for year in range(2009, 2013)},
+    # Carol Shea-Porter (bioguide S001170): NH-01 in every term; CAWP leaves 2007-2014 blank
+    **{("248311k", year): "1" for year in [2009, 2010, 2013, 2014]},
+}
 
 
 CAWP_POP_PCT_COL = "cawp_population_pct"
@@ -816,6 +842,8 @@ def load_county_crosswalk() -> pd.DataFrame:
     Returns df with columns: cd_geoid, county_fips, state_fips, district_num, crosswalk_year."""
     dfs = []
     for crosswalk_year, filename in COUNTY_CD_CROSSWALK_FILES.items():
+        if crosswalk_year in LEGACY_CROSSWALK_FILES:
+            continue
         df = pd.read_csv(
             os.path.join(gcs_to_bq_util.DATA_DIR, "cawp", filename),
             sep="|",
@@ -825,7 +853,51 @@ def load_county_crosswalk() -> pd.DataFrame:
             usecols=lambda col: col.startswith("GEOID_CD") or col == "GEOID_COUNTY_20",
         )
         dfs.append(normalize_county_crosswalk(df, crosswalk_year))
+    # legacy files borrow county lists from the earliest 2020-based crosswalk
+    reference_df = min(dfs, key=lambda df: df[CROSSWALK_YEAR_COL].iloc[0])
+    for crosswalk_year in sorted(LEGACY_CROSSWALK_FILES):
+        df = pd.read_csv(
+            os.path.join(gcs_to_bq_util.DATA_DIR, "cawp", COUNTY_CD_CROSSWALK_FILES[crosswalk_year]),
+            skiprows=2,
+            header=None,
+            names=["state_fips", "county", "district_num"],
+            dtype=str,
+        )
+        dfs.append(normalize_legacy_county_crosswalk(df, crosswalk_year, reference_df))
     return pd.concat(dfs, ignore_index=True)
+
+
+def normalize_legacy_county_crosswalk(
+    df: pd.DataFrame, crosswalk_year: int, reference_df: pd.DataFrame
+) -> pd.DataFrame:
+    """Standardizes one pre-2020 Census crosswalk (state_fips, county, district_num cols).
+
+    States the file lists only as at-large (00, or 98 for DC) or leaves out entirely had a
+    single district that Congress, so each gets every county it has in `reference_df` (a
+    normalized 2020-based crosswalk) with district 00. That also replaces the legacy files'
+    pre-2020 county codes in Alaska and South Dakota.
+
+    Returns df with columns: cd_geoid, county_fips, state_fips, district_num, crosswalk_year."""
+    df = df.dropna().apply(lambda col: col.str.strip())
+    df[std_col.COUNTY_FIPS_COL] = (df["state_fips"] + df["county"]).replace(LEGACY_COUNTY_FIPS_CHANGES)
+    missing = pd.DataFrame(
+        LEGACY_MISSING_COUNTIES.get(crosswalk_year, []), columns=["state_fips", std_col.COUNTY_FIPS_COL, "district_num"]
+    )
+    df = pd.concat([df, missing], ignore_index=True)
+
+    numbered_states = set(df.loc[~df["district_num"].isin([LEGISLATORS_ATLARGE_CODE, "98"]), "state_fips"])
+    numbered = df[df["state_fips"].isin(numbered_states)]
+    at_large = reference_df.loc[
+        ~reference_df["state_fips"].isin(numbered_states), ["state_fips", std_col.COUNTY_FIPS_COL]
+    ].drop_duplicates()
+    at_large["district_num"] = LEGISLATORS_ATLARGE_CODE
+
+    df = pd.concat([numbered, at_large], ignore_index=True)
+    df[CD_GEOID_COL] = df["state_fips"] + df["district_num"]
+    df[CROSSWALK_YEAR_COL] = crosswalk_year
+    return df[
+        [CD_GEOID_COL, std_col.COUNTY_FIPS_COL, "state_fips", "district_num", CROSSWALK_YEAR_COL]
+    ].drop_duplicates()
 
 
 def normalize_county_crosswalk(df: pd.DataFrame, crosswalk_year: int) -> pd.DataFrame:
@@ -967,6 +1039,9 @@ def get_women_congress_by_county_df(crosswalk_df: pd.DataFrame) -> pd.DataFrame:
 
     Returns df with columns: time_period, county_fips, race_ethnicity, name."""
     df = load_women_line_items(extra_cols=[DISTRICT])
+    corrections = pd.Series([(id, int(year)) for id, year in zip(df[ID], df[std_col.TIME_PERIOD_COL])], index=df.index)
+    corrected = corrections.map(CAWP_DISTRICT_CORRECTIONS)
+    df[DISTRICT] = corrected.fillna(df[DISTRICT])
 
     df = df[df[POSITION].isin(POSITION_LABELS[CONGRESS].keys())].copy()
     df[POSITION] = df[POSITION].apply(lambda x: POSITION_LABELS[CONGRESS][x])

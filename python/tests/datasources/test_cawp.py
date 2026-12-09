@@ -25,6 +25,7 @@ from datasources.cawp import (
     CD_GEOID_COL,
     CROSSWALK_YEAR_COL,
     normalize_county_crosswalk,
+    normalize_legacy_county_crosswalk,
     get_crosswalk_years,
     merge_reps_to_counties,
     generate_county_breakdown,
@@ -314,6 +315,40 @@ def test_merge_reps_to_counties_at_large_rep_in_multi_district_crosswalk():
     assert sorted(result[std_col.COUNTY_FIPS_COL]) == ["30063", "30063", "30111", "30111"]
 
 
+def test_normalize_legacy_county_crosswalk():
+    """Pre-2020 files list multi-district states by district, code single-district states 00
+    (or 98 for DC) or leave them out, and use county codes that changed after 2010."""
+    reference = normalize_county_crosswalk(
+        pd.DataFrame(
+            {
+                "GEOID_CD118_20": ["0201", "0201", "1198", "3001", "3002", "5105"],
+                "GEOID_COUNTY_20": ["02158", "02063", "11001", "30063", "30111", "51019"],
+            }
+        ),
+        2023,
+    )
+    legacy = pd.DataFrame(
+        {
+            "state_fips": ["02", "02", "11", "51", "51"],
+            "county": ["270", "261", "001", "515", "019"],
+            "district_num": ["00", "00", "98", "05", "06"],
+        }
+    )
+    result = normalize_legacy_county_crosswalk(legacy, 2009, reference).set_index(std_col.COUNTY_FIPS_COL)
+
+    # Alaska and DC take the 2020 county codes; Montana, absent from the file, is at-large
+    assert result.loc[["02063", "02158", "11001", "30063", "30111"], CD_GEOID_COL].tolist() == [
+        "0200",
+        "0200",
+        "1100",
+        "3000",
+        "3000",
+    ]
+    # Bedford city (51515) maps to Bedford County, which then lies in two districts
+    assert sorted(result.loc["51019", CD_GEOID_COL]) == ["5105", "5106"]
+    assert set(result[CROSSWALK_YEAR_COL]) == {2009}
+
+
 @mock.patch("datasources.cawp.load_county_crosswalk", side_effect=_two_congress_crosswalk)
 @mock.patch("datasources.cawp.get_women_congress_by_county_df")
 def test_generate_county_breakdown_reaches_years_after_acs(mock_women: mock.MagicMock, _mock_crosswalk):
@@ -360,7 +395,7 @@ def test_generate_county_breakdown_requires_crosswalk_for_latest_year(_mock_cros
 
 
 def test_load_county_crosswalk_committed_files():
-    """The committed Census files parse: both crosswalks load, at-large states use code 00."""
+    """The committed Census files parse: every crosswalk loads, at-large states use code 00."""
     with mock.patch.object(gcs_to_bq_util, "DATA_DIR", os.path.join(THIS_DIR, os.pardir, os.pardir, os.pardir, "data")):
         df = load_county_crosswalk()
 
@@ -369,6 +404,10 @@ def test_load_county_crosswalk_committed_files():
     for crosswalk_year in COUNTY_CD_CROSSWALK_FILES:
         delaware = df[(df[CROSSWALK_YEAR_COL] == crosswalk_year) & (df["state_fips"] == "10")]
         assert set(delaware["district_num"]) == {LEGISLATORS_ATLARGE_CODE}
+        # every county in the newest crosswalk is covered each year, so no county loses its senators
+        assert set(df.loc[df[CROSSWALK_YEAR_COL] == crosswalk_year, std_col.COUNTY_FIPS_COL]) == set(
+            df.loc[df[CROSSWALK_YEAR_COL] == max(COUNTY_CD_CROSSWALK_FILES), std_col.COUNTY_FIPS_COL]
+        )
 
 
 def test_add_aian_api_rows_keeps_years_after_acs():

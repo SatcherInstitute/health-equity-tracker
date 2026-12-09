@@ -21,6 +21,7 @@
  *   data/cawp/cawp-statewide_executive_time_series.csv  numerator: women in statewide executive office
  *   data/cawp/cawp_state_leg_{fips}.csv  50 state legislature denominator tables
  *   data/cawp/tab20_cd11{8,9}20_county20_natl.txt  118th and 119th Congress county crosswalks (Census)
+ *   data/cawp/cou_cd110_natl.txt, cdsld{13,16,18}_natl_cocd_delim.txt  2009-2022 county crosswalks (Census)
  *
  * The numerator download requires only a name and email (no account, no payment). It opens
  * a headed browser (required to pass Cloudflare), fills a modal form, re-applies the
@@ -52,11 +53,22 @@ const EXPORT_TIMEOUT_MS = 90 * 60 * 1000
 
 // One county-to-district crosswalk per Congress. Keep in sync with
 // COUNTY_CD_CROSSWALK_FILES in python/datasources/cawp.py; add the new file each Congress.
+// The older files share a Census filename, so each is saved under its own name.
 const CROSSWALK_BASE_URL =
   'https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/'
+const LEGACY_CROSSWALK_BASE_URL = 'https://www2.census.gov/geo/relfiles/'
 const CROSSWALK_FILES = [
-  'tab20_cd11820_county20_natl.txt',
-  'tab20_cd11920_county20_natl.txt',
+  {
+    url: `${LEGACY_CROSSWALK_BASE_URL}cd110th/natl_code/cou_cd110_natl.txt`,
+    file: 'cou_cd110_natl.txt',
+  },
+  ...['13', '16', '18'].map((year) => ({
+    url: `${LEGACY_CROSSWALK_BASE_URL}cdsld${year}/natl/natl_cocd_delim.txt`,
+    file: `cdsld${year}_natl_cocd_delim.txt`,
+  })),
+  ...['tab20_cd11820_county20_natl.txt', 'tab20_cd11920_county20_natl.txt'].map(
+    (file) => ({ url: CROSSWALK_BASE_URL + file, file }),
+  ),
 ]
 const CAWP_STATE_INFO_BASE =
   'https://cawp.rutgers.edu/facts/state-state-information/'
@@ -213,15 +225,10 @@ async function refreshCrosswalk(cache: Cache, force: boolean): Promise<void> {
     console.log(`  Fresh (last run ${last}), skipping`)
     return
   }
-  for (const file of CROSSWALK_FILES) {
+  for (const { url, file } of CROSSWALK_FILES) {
     const dest = join(DATA_DIR, file)
     process.stdout.write(`  Downloading ${file}... `)
-    const updated = await fetchIfChanged(
-      CROSSWALK_BASE_URL + file,
-      dest,
-      cache,
-      `${key}_${file}`,
-    )
+    const updated = await fetchIfChanged(url, dest, cache, `${key}_${file}`)
     if (updated) {
       const lines = readFileSync(dest, 'utf8').split('\n').length
       console.log(`${lines} lines saved.`)
