@@ -3,6 +3,7 @@ import os
 import pandas as pd
 from pandas._testing import assert_frame_equal
 import json
+import pytest
 
 import ingestion.standardized_columns as std_col
 from datasources.cawp import (
@@ -20,10 +21,23 @@ from datasources.cawp import (
     DISTRICT,
     CONGRESSIONAL_DISTRICTS_COL,
     FIPS_TO_STATE_TABLE_MAP,
-    CENSUS_TERRITORY_ATLARGE_CODE,
     LEGISLATORS_ATLARGE_CODE,
+    CD_GEOID_COL,
+    CROSSWALK_YEAR_COL,
+    normalize_county_crosswalk,
+    get_crosswalk_years,
+    merge_reps_to_counties,
+    generate_county_breakdown,
+    load_county_crosswalk,
+    COUNTY_CD_CROSSWALK_FILES,
+    NAME,
+    TYPE,
     get_state_leg_totals_df,
+    add_aian_api_rows,
+    LEVEL_WOMEN_COLS,
+    RACE_ETH,
 )
+from ingestion import gcs_to_bq_util
 from ingestion.constants import TERRITORY_FIPS_LIST
 from test_utils import load_golden_df
 
@@ -236,13 +250,167 @@ def _load_county_crosswalk():
         encoding="utf-8-sig",
         usecols=["GEOID_CD118_20", "GEOID_COUNTY_20"],
     )
-    df = df.rename(columns={"GEOID_COUNTY_20": "county_fips"})
-    df["state_fips"] = df["GEOID_CD118_20"].str[:2]
-    df["district_num"] = df["GEOID_CD118_20"].str[2:]
-    territory_mask = df["state_fips"].isin(TERRITORY_FIPS_LIST) & (df["district_num"] == CENSUS_TERRITORY_ATLARGE_CODE)
-    df.loc[territory_mask, "district_num"] = LEGISLATORS_ATLARGE_CODE
-    df.loc[territory_mask, "GEOID_CD118_20"] = df.loc[territory_mask, "state_fips"] + LEGISLATORS_ATLARGE_CODE
-    return df
+    return normalize_county_crosswalk(df, 2023)
+
+
+def _two_congress_crosswalk():
+    """AL-02 covers Escambia County under 118th boundaries and Montgomery County under 119th."""
+    cw_118 = pd.DataFrame({"GEOID_CD118_20": ["0102", "6098", "5000"], "GEOID_COUNTY_20": ["01053", "60010", "50001"]})
+    cw_119 = pd.DataFrame({"GEOID_CD119_20": ["0102", "6098", "5000"], "GEOID_COUNTY_20": ["01101", "60010", "50001"]})
+    return pd.concat(
+        [normalize_county_crosswalk(cw_118, 2023), normalize_county_crosswalk(cw_119, 2025)], ignore_index=True
+    )
+
+
+def test_normalize_county_crosswalk():
+    df = _two_congress_crosswalk()
+    assert list(df[CD_GEOID_COL]) == ["0102", "6000", "5000"] * 2
+    assert list(df["district_num"]) == ["02", LEGISLATORS_ATLARGE_CODE, LEGISLATORS_ATLARGE_CODE] * 2
+    assert list(df[CROSSWALK_YEAR_COL]) == [2023] * 3 + [2025] * 3
+
+
+def test_get_crosswalk_years():
+    years = pd.Series(["2009", "2022", "2023", "2024", "2025", "2026"])
+    # before the earliest crosswalk falls back to it; otherwise the newest one in effect
+    assert list(get_crosswalk_years(years, _two_congress_crosswalk())) == [2023, 2023, 2023, 2023, 2025, 2025]
+
+
+def test_merge_reps_to_counties_uses_boundaries_in_effect():
+    reps = pd.DataFrame(
+        {
+            "time_period": ["2024", "2025", "2025"],
+            "state_fips": ["01", "01", "01"],
+            DISTRICT: ["2", "2", None],
+            "name": ["Rep A", "Rep B", "Rep without district"],
+        }
+    )
+    result = merge_reps_to_counties(reps, _two_congress_crosswalk())
+    # the same district number lands in different counties once the 119th boundaries apply
+    assert list(zip(result["name"], result[std_col.COUNTY_FIPS_COL])) == [("Rep A", "01053"), ("Rep B", "01101")]
+
+
+def test_merge_reps_to_counties_at_large_states():
+    # CAWP codes Vermont's at-large seat "01" or "AL"; unitedstates.io and Census use "00"
+    reps = pd.DataFrame(
+        {
+            "time_period": ["2024", "2024", "2024"],
+            "state_fips": ["50", "50", "50"],
+            DISTRICT: ["01", "AL", "0"],
+            "name": ["CAWP 01", "CAWP AL", "unitedstates.io 0"],
+        }
+    )
+    result = merge_reps_to_counties(reps, _two_congress_crosswalk())
+    assert list(result[std_col.COUNTY_FIPS_COL]) == ["50001", "50001", "50001"]
+
+
+def test_merge_reps_to_counties_at_large_rep_in_multi_district_crosswalk():
+    """Montana was at-large through 2022 but has two districts in the 2023 crosswalk that
+    earlier years use. Its at-large rep (district 0) represents every county in the state."""
+    crosswalk = normalize_county_crosswalk(
+        pd.DataFrame({"GEOID_CD118_20": ["3001", "3002"], "GEOID_COUNTY_20": ["30063", "30111"]}), 2023
+    )
+    reps = pd.DataFrame({"time_period": ["2020", "2020"], "state_fips": ["30", "30"], DISTRICT: [0, "AL"]})
+    result = merge_reps_to_counties(reps, crosswalk)
+    assert sorted(result[std_col.COUNTY_FIPS_COL]) == ["30063", "30063", "30111", "30111"]
+
+
+@mock.patch("datasources.cawp.load_county_crosswalk", side_effect=_two_congress_crosswalk)
+@mock.patch("datasources.cawp.get_women_congress_by_county_df")
+def test_generate_county_breakdown_reaches_years_after_acs(mock_women: mock.MagicMock, _mock_crosswalk):
+    """County rows run through the latest CAWP year, past ACS_CURRENT_YEAR, and each year
+    places House reps with the district boundaries in effect that year."""
+    members = pd.DataFrame(
+        {
+            "id": ["a", "a", "b", "b"],
+            NAME: ["Rep. A", "Rep. A", "Sen. B", "Sen. B"],
+            TYPE: ["rep", "rep", "sen", "sen"],
+            std_col.STATE_POSTAL_COL: ["AL"] * 4,
+            std_col.TIME_PERIOD_COL: ["2024", "2026", "2024", "2026"],
+            DISTRICT: [2, 2, None, None],
+        }
+    )
+    mock_women.return_value = pd.DataFrame(
+        {
+            std_col.TIME_PERIOD_COL: ["2026"],
+            std_col.COUNTY_FIPS_COL: ["01101"],
+            RACE_ETH: ["White"],
+            NAME: ["U.S. Rep. A"],
+        }
+    )
+
+    df = generate_county_breakdown(members, last_year=2026)
+    all_rows = df[df[std_col.RACE_CATEGORY_ID_COL] == "ALL"].set_index(
+        [std_col.COUNTY_FIPS_COL, std_col.TIME_PERIOD_COL]
+    )
+
+    assert "2026" in set(df[std_col.TIME_PERIOD_COL])
+    # AL-02 covers Escambia (01053) under 118th boundaries and Montgomery (01101) under 119th
+    assert all_rows.loc[("01053", "2024"), std_col.CONGRESS_COUNT] == 2.0
+    assert all_rows.loc[("01053", "2026"), std_col.CONGRESS_COUNT] == 1.0
+    assert all_rows.loc[("01101", "2026"), std_col.CONGRESS_COUNT] == 2.0
+    assert all_rows.loc[("01101", "2026"), std_col.PCT_OF_CONGRESS] == 50.0
+
+
+@mock.patch("datasources.cawp.load_county_crosswalk", side_effect=_two_congress_crosswalk)
+def test_generate_county_breakdown_requires_crosswalk_for_latest_year(_mock_crosswalk):
+    """A year past the newest crosswalk's Congress fails loudly instead of reusing its boundaries."""
+    members = pd.DataFrame(columns=["id", NAME, TYPE, std_col.STATE_POSTAL_COL, std_col.TIME_PERIOD_COL, DISTRICT])
+    with pytest.raises(ValueError, match="add the new Congress's crosswalk"):
+        generate_county_breakdown(members, last_year=2027)
+
+
+def test_load_county_crosswalk_committed_files():
+    """The committed Census files parse: both crosswalks load, at-large states use code 00."""
+    with mock.patch.object(gcs_to_bq_util, "DATA_DIR", os.path.join(THIS_DIR, os.pardir, os.pardir, os.pardir, "data")):
+        df = load_county_crosswalk()
+
+    assert set(df[CROSSWALK_YEAR_COL]) == set(COUNTY_CD_CROSSWALK_FILES)
+    assert df[CD_GEOID_COL].notna().all()
+    for crosswalk_year in COUNTY_CD_CROSSWALK_FILES:
+        delaware = df[(df[CROSSWALK_YEAR_COL] == crosswalk_year) & (df["state_fips"] == "10")]
+        assert set(delaware["district_num"]) == {LEGISLATORS_ATLARGE_CODE}
+
+
+def test_add_aian_api_rows_keeps_years_after_acs():
+    """Years after the latest ACS year get the combined group too (they merge with the
+    most recent ACS population), so it doesn't stop a year or more before the other groups."""
+    rows = []
+    for year in ["2024", "2026"]:
+        for race, names in [
+            ("Asian American/Pacific Islander", ["Rep. A"]),
+            ("Native American/Alaska Native/Native Hawaiian", ["Rep. B"]),
+            ("White", ["Rep. C"]),
+        ]:
+            row = {
+                std_col.TIME_PERIOD_COL: year,
+                std_col.STATE_FIPS_COL: "02",
+                std_col.STATE_POSTAL_COL: "AK",
+                std_col.STATE_NAME_COL: "Alaska",
+                RACE_ETH: race,
+                std_col.CONGRESS_COUNT: 3.0,
+                std_col.CONGRESS_NAMES: ["Rep. A", "Rep. B", "Rep. C"],
+                std_col.STLEG_COUNT: 60.0,
+                std_col.GOV_COUNT: 1.0,
+                std_col.LT_GOV_COUNT: 1.0,
+            }
+            for count_col, names_col, all_count_col, all_names_col in LEVEL_WOMEN_COLS.values():
+                row.update(
+                    {
+                        count_col: float(len(names)),
+                        names_col: names,
+                        all_count_col: 3.0,
+                        all_names_col: ["Rep. A", "Rep. B", "Rep. C"],
+                    }
+                )
+            rows.append(row)
+
+    df = add_aian_api_rows(pd.DataFrame(rows), last_year=2026)
+    combined = df[df[RACE_ETH] == "AIAN_API"].sort_values(std_col.TIME_PERIOD_COL)
+
+    assert list(combined[std_col.TIME_PERIOD_COL]) == ["2024", "2026"]
+    assert list(combined[std_col.W_THIS_RACE_CONGRESS_COUNT]) == [2.0, 2.0]
+    assert sorted(combined[std_col.W_THIS_RACE_CONGRESS_NAMES].iloc[-1]) == ["Rep. A", "Rep. B"]
+    assert list(combined[std_col.CONGRESS_COUNT]) == [3.0, 3.0]
 
 
 def test_get_governor_totals():

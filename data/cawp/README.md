@@ -10,7 +10,7 @@ changing any file here, commit it and rerun `dagCawp.yml` (see the root `CLAUDE.
 | `cawp_state_leg_{fips}.csv` (50 states) | Total state legislature seats per year | [CAWP state information pages](https://cawp.rutgers.edu/facts/state-state-information/) | `npm run refresh-cawp -- --section state_leg` | Yearly |
 | `cawp_state_leg_{fips}.csv` (DC 11 and territories 60, 66, 69, 72, 78) | Total DC council and territorial legislature seats per year | [NCSL](https://www.ncsl.org/resources/details/number-of-legislators-and-length-of-terms-in-years) | Edit by hand | Yearly |
 | `cawp_lt_gov_offices.csv` | States with a statewide-elected lieutenant governor and the first year the office existed under that title | See below | Edit by hand | Yearly, and after any election that creates or abolishes the office |
-| `tab20_cd11820_county20_natl.txt` | County-to-congressional-district crosswalk | [Census](https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/) | `npm run refresh-cawp -- --section crosswalk` | Each new Congress / redistricting |
+| `tab20_cd11{8,9}20_county20_natl.txt` | County-to-congressional-district crosswalks for the 118th (2023-2024) and 119th (2025-2026) Congresses. County data uses the one in effect each year; years before 2023 use the 118th. | [Census](https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/) | `npm run refresh-cawp -- --section crosswalk` | Each new Congress: download the new file and add it to `CROSSWALK_FILES` in `frontend/scripts/refresh_cawp_data.ts` and `COUNTY_CD_CROSSWALK_FILES` in `cawp.py` |
 
 ## Lieutenant governor offices (`cawp_lt_gov_offices.csv`)
 
