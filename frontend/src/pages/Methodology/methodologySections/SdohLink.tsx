@@ -233,6 +233,19 @@ const TRANSPORTATION_NEVER_FIELDED = [
   'South Dakota',
   'Guam',
 ]
+const NUMBER_WORDS = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+]
 const PLACES_STATES_PER_RELEASE = 39
 const listFormat = new Intl.ListFormat('en', {
   style: 'long',
@@ -343,12 +356,13 @@ function TransportationMethodology() {
         {PLACES_STATES_PER_RELEASE} states and the District of Columbia, but not
         the same states. Each state's counties all come from the newest release
         that covers that state, so counties in the{' '}
-        {TRANSPORTATION_SKIPPED_2023_STATES.length} states listed above show
-        2022 estimates. A state's counties never mix the two releases. PLACES
-        publishes county estimates for all adults only, with no breakdowns by
-        race and ethnicity, sex, or age. PLACES releases use different survey
-        years and model inputs, so values from different releases should not be
-        compared as a trend, and the tracker shows no county history.
+        {NUMBER_WORDS[TRANSPORTATION_SKIPPED_2023_STATES.length]} states listed
+        above show 2022 estimates. A state's counties never mix the two
+        releases. PLACES publishes county estimates for all adults only, with no
+        breakdowns by race and ethnicity, sex, or age. PLACES releases use
+        different survey years and model inputs, so values from different
+        releases should not be compared as a trend, and the tracker shows no
+        county history.
       </p>
       <HetNotice>
         Viewing transportation alongside another topic, such as a health
