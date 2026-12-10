@@ -362,14 +362,31 @@ const PdohLink = () => {
         </h3>
         <p>
           Women in U.S. Congress data is also available at the county level.
-          County figures are derived by mapping congressional districts to
-          counties using the{' '}
-          <strong>
-            U.S. Census Bureau TIGER 2022 county-to-congressional-district
-            crosswalk
-          </strong>{' '}
-          (118th Congress boundaries). Every Congress member whose district
-          overlaps a county is counted for that county.
+          Each House member is counted in every county their district overlaps,
+          using the district boundaries in effect that year:
+        </p>
+        <ul>
+          <li>
+            <strong>Boundaries:</strong> U.S. Census Bureau county-to-district
+            crosswalks for each Congress since 2009 (
+            <a href={urlMap.censusCdCrosswalksLegacy}>2009 to 2022</a>,{' '}
+            <a href={urlMap.censusCdCrosswalks2020}>2023 onward</a>). Census
+            published none for 2021 to 2022, when only North Carolina was
+            redrawn, so those years use the previous Congress's crosswalk with
+            North Carolina's counties taken from the state legislature's{' '}
+            <a href={urlMap.ncCongressPlan2019}>enacted 2020 plan</a>.
+          </li>
+          <li>
+            <strong>Districts:</strong> CAWP lists each member's most recent
+            district for every year she served, so we take each woman's district
+            for each year from{' '}
+            <a href={urlMap.congressLegislators}>congress-legislators</a>,
+            matching her by state, year, and name.
+          </li>
+        </ul>
+        <p>
+          Every source file and how to refresh it is listed in our{' '}
+          <a href={urlMap.cawpDataReadme}>CAWP data reference</a>.
         </p>
         <p>
           Because each county shares two U.S. senators with every other county
@@ -379,11 +396,6 @@ const PdohLink = () => {
           districts will have a higher denominator and proportionally more
           gradations. Members from multi-county districts are counted once in
           each overlapping county.
-        </p>
-        <p>
-          Note: county-level data reflects 118th Congress district boundaries
-          and will not automatically update when new boundaries are certified
-          after a redistricting cycle.
         </p>
 
         <p>

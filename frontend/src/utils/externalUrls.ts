@@ -30,6 +30,13 @@ export const urlMap: Record<string, string> = {
     'https://en.wikipedia.org/wiki/Lieutenant_Governor_of_New_Jersey',
   cawpLtGovOfficesFile:
     'https://github.com/SatcherInstitute/health-equity-tracker/blob/main/data/cawp/cawp_lt_gov_offices.csv',
+  cawpDataReadme:
+    'https://github.com/SatcherInstitute/health-equity-tracker/blob/main/data/cawp/README.md',
+  censusCdCrosswalks2020:
+    'https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/',
+  censusCdCrosswalksLegacy: 'https://www2.census.gov/geo/relfiles/',
+  congressLegislators: 'https://github.com/unitedstates/congress-legislators',
+  ncCongressPlan2019: 'https://www.ncleg.gov/BillLookUp/2019/H1029',
   cdcBrfss: 'https://www.cdc.gov/brfss/index.html',
   cdcCdi: 'https://www.cdc.gov/cdi/index.html',
   cdcPlaces: 'https://www.cdc.gov/places/index.html',
