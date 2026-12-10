@@ -168,7 +168,8 @@ COUNTY_CD_CROSSWALK_FILES = {
     2017: "cdsld16_natl_cocd_delim.txt",  # 115th Congress: FL, NC and VA redrawn
     2019: "cdsld18_natl_cocd_delim.txt",  # 116th Congress: PA redrawn
     # 117th Congress: Census published no file. Only NC was redrawn, so this is the 116th file
-    # with NC's rows replaced (see STATE_CROSSWALK_REPLACEMENTS).
+    # with NC's rows replaced (see STATE_CROSSWALK_REPLACEMENTS). Census confirms only NC changed:
+    # https://www.census.gov/programs-surveys/decennial-census/about/rdo/congressional-districts.117th_Congress.html
     2021: "cdsld18_natl_cocd_delim.txt",
     2023: "tab20_cd11820_county20_natl.txt",  # 118th Congress
     2025: "tab20_cd11920_county20_natl.txt",  # 119th Congress: AL, GA, LA, NC and NY redrawn

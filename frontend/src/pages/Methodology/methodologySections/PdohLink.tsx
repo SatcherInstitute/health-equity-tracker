@@ -371,9 +371,12 @@ const PdohLink = () => {
             crosswalks for each Congress since 2009 (
             <a href={urlMap.censusCdCrosswalksLegacy}>2009 to 2022</a>,{' '}
             <a href={urlMap.censusCdCrosswalks2020}>2023 onward</a>). Census
-            published none for 2021 to 2022, when only North Carolina was
-            redrawn, so those years use the previous Congress's crosswalk with
-            North Carolina's counties taken from the state legislature's{' '}
+            published none for 2021 to 2022, when{' '}
+            <a href={urlMap.census117thCongress}>
+              only North Carolina was redrawn
+            </a>
+            , so those years use the previous Congress's crosswalk with North
+            Carolina's counties taken from the state legislature's{' '}
             <a href={urlMap.ncCongressPlan2019}>enacted 2020 plan</a>.
           </li>
           <li>

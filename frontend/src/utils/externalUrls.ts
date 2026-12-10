@@ -35,6 +35,8 @@ export const urlMap: Record<string, string> = {
   censusCdCrosswalks2020:
     'https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/',
   censusCdCrosswalksLegacy: 'https://www2.census.gov/geo/relfiles/',
+  census117thCongress:
+    'https://www.census.gov/programs-surveys/decennial-census/about/rdo/congressional-districts.117th_Congress.html',
   congressLegislators: 'https://github.com/unitedstates/congress-legislators',
   ncCongressPlan2019: 'https://www.ncleg.gov/BillLookUp/2019/H1029',
   cdcBrfss: 'https://www.cdc.gov/brfss/index.html',
