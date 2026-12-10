@@ -36,7 +36,7 @@ Notes:
  for state legislature demoninators, and UnitedStates.io for Congress denominators
 - County-level congressional tables (race_and_ethnicity_county_historical/current) are also
  generated here, using Census county-to-district crosswalks. Each year uses the boundaries in
- effect that year (2021-2022 reuse the 116th Congress's). See COUNTY_CD_CROSSWALK_FILES.
+ effect that year. See COUNTY_CD_CROSSWALK_FILES.
 - Governors have no external denominator: each state and inhabited territory has one governor
  per year, counted from statehood for Alaska and Hawaii and from the first popularly elected
  governor for each territory (see GOVERNOR_FIRST_YEAR). Territorial governors come from the
@@ -166,16 +166,22 @@ COUNTY_CD_CROSSWALK_FILES = {
     2009: "cou_cd110_natl.txt",  # 110th-112th Congresses (2000-census districts)
     2013: "cdsld13_natl_cocd_delim.txt",  # 113th-114th Congresses (2010-census districts)
     2017: "cdsld16_natl_cocd_delim.txt",  # 115th Congress: FL, NC and VA redrawn
-    # 116th Congress: PA redrawn. Census published no file for the 117th, so 2021-2022 also use
-    # this one, which misses North Carolina's 2020 redraw.
-    2019: "cdsld18_natl_cocd_delim.txt",
+    2019: "cdsld18_natl_cocd_delim.txt",  # 116th Congress: PA redrawn
+    # 117th Congress: Census published no file. Only NC was redrawn, so this is the 116th file
+    # with NC's rows replaced (see STATE_CROSSWALK_REPLACEMENTS).
+    2021: "cdsld18_natl_cocd_delim.txt",
     2023: "tab20_cd11820_county20_natl.txt",  # 118th Congress
     2025: "tab20_cd11920_county20_natl.txt",  # 119th Congress: AL, GA, LA, NC and NY redrawn
 }
 # The pre-2020 files are comma-separated State,County,District with two title rows, list
 # pre-2020 county codes, and (except the 110th file) omit single-district states, DC and
 # territories. See load_legacy_county_crosswalk.
-LEGACY_CROSSWALK_FILES = {2009, 2013, 2017, 2019}
+LEGACY_CROSSWALK_FILES = {2009, 2013, 2017, 2019, 2021}
+# Per crosswalk year, a state whose rows come from another file (state_fips,county,district_num
+# columns). North Carolina's 2020 court-ordered map (Session Law 2019-249) was used only for the
+# 117th Congress; nc_cd117_county.csv is built from the NC General Assembly's block assignment file
+# for the enacted plan: https://webservices.ncleg.gov/ViewBillDocument/2019/6950/0/Blockfile
+STATE_CROSSWALK_REPLACEMENTS = {2021: ("37", "nc_cd117_county.csv")}
 # County FIPS codes in the legacy files that later changed, mapped to their 2020 codes. Only
 # multi-district states need entries: single-district states take their 2020 county list.
 LEGACY_COUNTY_FIPS_CHANGES = {"51515": "51019"}  # VA Bedford city merged into Bedford County (2013)
@@ -859,6 +865,10 @@ def load_county_crosswalk() -> pd.DataFrame:
             names=["state_fips", "county", "district_num"],
             dtype=str,
         )
+        if crosswalk_year in STATE_CROSSWALK_REPLACEMENTS:
+            state_fips, filename = STATE_CROSSWALK_REPLACEMENTS[crosswalk_year]
+            replacement = pd.read_csv(os.path.join(gcs_to_bq_util.DATA_DIR, "cawp", filename), dtype=str)
+            df = pd.concat([df[df["state_fips"].str.strip() != state_fips], replacement], ignore_index=True)
         dfs.append(normalize_legacy_county_crosswalk(df, crosswalk_year, reference_df))
     return pd.concat(dfs, ignore_index=True)
 

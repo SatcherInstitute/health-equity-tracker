@@ -492,6 +492,12 @@ def test_load_county_crosswalk_committed_files():
             df.loc[df[CROSSWALK_YEAR_COL] == max(COUNTY_CD_CROSSWALK_FILES), std_col.COUNTY_FIPS_COL]
         )
 
+    # 2021-2022 use North Carolina's 2020 map: Guilford County whole in NC-06, which the 116th
+    # Congress map split between NC-06 and NC-13
+    guilford = df[df[std_col.COUNTY_FIPS_COL] == "37081"].groupby(CROSSWALK_YEAR_COL)["district_num"].agg(set)
+    assert guilford[2019] == {"06", "13"}
+    assert guilford[2021] == {"06"}
+
 
 def test_add_aian_api_rows_keeps_years_after_acs():
     """Years after the latest ACS year get the combined group too (they merge with the
