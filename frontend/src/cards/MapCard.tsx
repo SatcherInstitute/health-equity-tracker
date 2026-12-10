@@ -806,7 +806,7 @@ function MapCardWithKey(props: MapCardProps) {
                         <span className='text-alt-green mt-1 px-1'>
                           {isAtlantaMode
                             ? 'Return to all counties'
-                            : 'Highlight metro Atlanta counties'}
+                            : 'Highlight 11-county metro Atlanta region'}
                         </span>
                       </HetLinkButton>
                     </div>

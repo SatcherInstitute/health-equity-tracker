@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import georgiaCounties from '../../assets/geo/geographies_counties-13.json'
 import type { MetricConfig } from '../../data/config/MetricConfigTypes'
 import { ALL, BLACK_NH, RACE } from '../../data/utils/Constants'
-import { DATA_SUPPRESSED, DATA_UNAVAILABLE } from '../mapGlobals'
+import {
+  ATLANTA_METRO_COUNTY_FIPS,
+  DATA_SUPPRESSED,
+  DATA_UNAVAILABLE,
+} from '../mapGlobals'
 import {
   createDataMap,
+  createFeatures,
   getMaternalContextByFips,
   getMaternalContextEntries,
 } from './mapHelpers'
@@ -166,5 +172,14 @@ describe('maternal care context tooltip entries', () => {
     })
     expect(entry['Adequate prenatal care']).toEqual('70.2% of live births')
     expect(entry['Living in a maternity care desert']).toBeUndefined()
+  })
+})
+
+describe('Atlanta mode county filter', () => {
+  it('keeps exactly the 11 metro Atlanta counties from the Georgia topology', async () => {
+    const features = await createFeatures(true, '13', georgiaCounties, true)
+    const ids = features.features.map((f) => String(f.id)).sort()
+    expect(ids).toEqual([...ATLANTA_METRO_COUNTY_FIPS].sort())
+    expect(ids).toHaveLength(11)
   })
 })

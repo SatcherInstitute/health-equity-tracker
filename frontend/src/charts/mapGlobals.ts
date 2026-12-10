@@ -116,10 +116,17 @@ export interface CountColsMap {
 export const INVISIBLE_PRELOAD_WIDTH = 25
 export const MAP_RESIZE_TOLERANCE = 15
 
+// The Atlanta Regional Commission's 11-county region, matching the VPC project
 export const ATLANTA_METRO_COUNTY_FIPS = [
-  '13089',
-  '13121',
-  '13135',
-  '13067',
-  '13063',
+  '13057', // Cherokee
+  '13063', // Clayton
+  '13067', // Cobb
+  '13089', // DeKalb
+  '13097', // Douglas
+  '13113', // Fayette
+  '13117', // Forsyth
+  '13121', // Fulton
+  '13135', // Gwinnett
+  '13151', // Henry
+  '13247', // Rockdale
 ]
