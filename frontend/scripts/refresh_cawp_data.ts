@@ -244,7 +244,9 @@ async function refreshCrosswalk(cache: Cache, force: boolean): Promise<void> {
       console.log(`${lines} lines saved.`)
     }
   }
-  await buildNc117thCrosswalk()
+  // Never changes (the 117th Congress is over), so build it once unless forced
+  if (force || !existsSync(join(DATA_DIR, NC_117TH_CROSSWALK_FILE)))
+    await buildNc117thCrosswalk()
   markDone(cache, key)
 }
 

@@ -927,8 +927,10 @@ def normalize_county_crosswalk(df: pd.DataFrame, crosswalk_year: int) -> pd.Data
 
 def get_crosswalk_years(time_periods: pd.Series, crosswalk_df: pd.DataFrame) -> pd.Series:
     """Maps each `time_period` year to the start year of the crosswalk whose district
-    boundaries were in effect: the newest crosswalk starting on or before that year,
-    or the earliest crosswalk for years before any of them."""
+    boundaries were in effect: the newest crosswalk starting on or before that year.
+    Years before the earliest crosswalk (only the lookback year that
+    get_women_congress_by_county_df keeps for January exits, which is dropped from county
+    output) use the earliest one."""
     crosswalk_years = sorted(crosswalk_df[CROSSWALK_YEAR_COL].unique())
 
     def pick(year: int) -> int:
@@ -947,10 +949,10 @@ def merge_reps_to_counties(reps: pd.DataFrame, crosswalk_df: pd.DataFrame) -> pd
     reps = reps.copy()
     reps[CROSSWALK_YEAR_COL] = get_crosswalk_years(reps[std_col.TIME_PERIOD_COL], crosswalk_df)
 
-    # A rep is at-large when their state has a single district in the crosswalk (CAWP codes
-    # those seats "01" or "AL"), or when their own district is coded at-large. The second
-    # case covers states that lost or gained seats: Montana was at-large through 2022 but
-    # has two districts in the 2023 crosswalk used for earlier years.
+    # A rep is at-large when their state has a single district in the crosswalk that year, or
+    # when their own district is coded at-large (0 in congress-legislators; "AL" or "00" in
+    # other sources). The second case covers a state whose seat count changed after the
+    # crosswalk in effect was published, so the rep is at-large but the crosswalk is not.
     at_large = crosswalk_df.groupby([CROSSWALK_YEAR_COL, "state_fips"])["district_num"].agg(
         lambda districts: set(districts) == {LEGISLATORS_ATLARGE_CODE}
     )
@@ -1097,6 +1099,8 @@ def assign_legislator_districts(women_reps: pd.DataFrame, members_df: pd.DataFra
     matched = pairs.drop(columns=["index", LEGISLATOR_FIRST, LEGISLATOR_LAST, LEGISLATOR_NICKNAME])
     unmatched = women_reps.reset_index(drop=True).drop(index=pairs["index"])
     matched_member_years = set(zip(matched[ID], matched[std_col.TIME_PERIOD_COL].astype(int)))
+    # Assumes each person has one name in both sources, so a name mismatch fails her first
+    # in-range year, which has no earlier match to excuse it.
     left_in_january = [
         (member_id, int(year) - 1) in matched_member_years
         for member_id, year in zip(unmatched[ID], unmatched[std_col.TIME_PERIOD_COL])
