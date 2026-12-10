@@ -365,7 +365,7 @@ const PdohLink = () => {
           Each House member is counted in every county their district overlaps,
           using the district boundaries in effect that year:
         </p>
-        <ul>
+        <ul className='list-disc pl-4'>
           <li>
             <strong>Boundaries:</strong> U.S. Census Bureau county-to-district
             crosswalks for each Congress since 2009 (
