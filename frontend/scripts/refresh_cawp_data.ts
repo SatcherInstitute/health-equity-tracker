@@ -21,6 +21,8 @@
  *   data/cawp/cawp-statewide_executive_time_series.csv  numerator: women in statewide executive office
  *   data/cawp/cawp_state_leg_{fips}.csv  50 state legislature denominator tables
  *   data/cawp/tab20_cd11{8,9}20_county20_natl.txt  118th and 119th Congress county crosswalks (Census)
+ *   data/cawp/cou_cd110_natl.txt, cdsld{13,16,18}_natl_cocd_delim.txt  2009-2022 county crosswalks (Census)
+ *   data/cawp/nc_cd117_county.csv  North Carolina's 2021-2022 county crosswalk (NC General Assembly)
  *
  * The numerator download requires only a name and email (no account, no payment). It opens
  * a headed browser (required to pass Cloudflare), fills a modal form, re-applies the
@@ -31,7 +33,9 @@
  * Run via: npm run refresh-cawp -- --section numerator  (or --section statewide_exec)
  */
 
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -52,12 +56,30 @@ const EXPORT_TIMEOUT_MS = 90 * 60 * 1000
 
 // One county-to-district crosswalk per Congress. Keep in sync with
 // COUNTY_CD_CROSSWALK_FILES in python/datasources/cawp.py; add the new file each Congress.
+// The older files share a Census filename, so each is saved under its own name.
 const CROSSWALK_BASE_URL =
   'https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/'
+const LEGACY_CROSSWALK_BASE_URL = 'https://www2.census.gov/geo/relfiles/'
 const CROSSWALK_FILES = [
-  'tab20_cd11820_county20_natl.txt',
-  'tab20_cd11920_county20_natl.txt',
+  {
+    url: `${LEGACY_CROSSWALK_BASE_URL}cd110th/natl_code/cou_cd110_natl.txt`,
+    file: 'cou_cd110_natl.txt',
+  },
+  ...['13', '16', '18'].map((year) => ({
+    url: `${LEGACY_CROSSWALK_BASE_URL}cdsld${year}/natl/natl_cocd_delim.txt`,
+    file: `cdsld${year}_natl_cocd_delim.txt`,
+  })),
+  ...['tab20_cd11820_county20_natl.txt', 'tab20_cd11920_county20_natl.txt'].map(
+    (file) => ({ url: CROSSWALK_BASE_URL + file, file }),
+  ),
 ]
+// North Carolina's 2020 court-ordered map (Session Law 2019-249) was used only for the 117th
+// Congress, and Census published no crosswalk for it. Its county-to-district pairs are built
+// from the NC General Assembly's block assignment file for the enacted plan (HB 1029, 3rd
+// Edition). Keep in sync with STATE_CROSSWALK_REPLACEMENTS in python/datasources/cawp.py.
+const NC_117TH_BLOCKFILE_URL =
+  'https://webservices.ncleg.gov/ViewBillDocument/2019/6950/0/Blockfile'
+const NC_117TH_CROSSWALK_FILE = 'nc_cd117_county.csv'
 const CAWP_STATE_INFO_BASE =
   'https://cawp.rutgers.edu/facts/state-state-information/'
 const CAWP_NUMERATOR_URL =
@@ -213,21 +235,45 @@ async function refreshCrosswalk(cache: Cache, force: boolean): Promise<void> {
     console.log(`  Fresh (last run ${last}), skipping`)
     return
   }
-  for (const file of CROSSWALK_FILES) {
+  for (const { url, file } of CROSSWALK_FILES) {
     const dest = join(DATA_DIR, file)
     process.stdout.write(`  Downloading ${file}... `)
-    const updated = await fetchIfChanged(
-      CROSSWALK_BASE_URL + file,
-      dest,
-      cache,
-      `${key}_${file}`,
-    )
+    const updated = await fetchIfChanged(url, dest, cache, `${key}_${file}`)
     if (updated) {
       const lines = readFileSync(dest, 'utf8').split('\n').length
       console.log(`${lines} lines saved.`)
     }
   }
+  // Never changes (the 117th Congress is over), so build it once unless forced
+  if (force || !existsSync(join(DATA_DIR, NC_117TH_CROSSWALK_FILE)))
+    await buildNc117thCrosswalk()
   markDone(cache, key)
+}
+
+async function buildNc117thCrosswalk(): Promise<void> {
+  process.stdout.write(`  Building ${NC_117TH_CROSSWALK_FILE}... `)
+  const res = await fetch(NC_117TH_BLOCKFILE_URL)
+  if (!res.ok)
+    throw new Error(`HTTP ${res.status} fetching ${NC_117TH_BLOCKFILE_URL}`)
+  const zipPath = join(tmpdir(), 'nc_cd117_blockfile.zip')
+  writeFileSync(zipPath, Buffer.from(await res.arrayBuffer()))
+  // The zip holds one CSV of "Block","District" rows keyed by 2010-census block ID, whose
+  // characters 3-5 are the county code
+  const blocks = execFileSync('unzip', ['-p', zipPath], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  const pairs = new Set<string>()
+  for (const line of blocks.split('\n').slice(1)) {
+    const [block, district] = line.replaceAll('"', '').trim().split(',')
+    if (block && district)
+      pairs.add(`37,${block.slice(2, 5)},${district.padStart(2, '0')}`)
+  }
+  writeFileSync(
+    join(DATA_DIR, NC_117TH_CROSSWALK_FILE),
+    `${['state_fips,county,district_num', ...[...pairs].sort()].join('\n')}\n`,
+  )
+  console.log(`${pairs.size} county-district pairs saved.`)
 }
 
 // --- Section: State leg denominator tables (50 states via Playwright) ---

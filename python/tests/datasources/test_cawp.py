@@ -25,8 +25,17 @@ from datasources.cawp import (
     CD_GEOID_COL,
     CROSSWALK_YEAR_COL,
     normalize_county_crosswalk,
+    normalize_legacy_county_crosswalk,
     get_crosswalk_years,
     merge_reps_to_counties,
+    assign_legislator_districts,
+    GENDER,
+    LEGISLATOR_FIRST,
+    LEGISLATOR_LAST,
+    LEGISLATOR_NICKNAME,
+    FIRST_NAME,
+    LAST_NAME,
+    ID,
     generate_county_breakdown,
     load_county_crosswalk,
     COUNTY_CD_CROSSWALK_FILES,
@@ -275,6 +284,81 @@ def test_get_crosswalk_years():
     assert list(get_crosswalk_years(years, _two_congress_crosswalk())) == [2023, 2023, 2023, 2023, 2025, 2025]
 
 
+def _house_member(state, year, first, last, district, gender="F", nickname=None):
+    return {
+        TYPE: "rep",
+        GENDER: gender,
+        std_col.STATE_POSTAL_COL: state,
+        std_col.TIME_PERIOD_COL: year,
+        DISTRICT: district,
+        LEGISLATOR_FIRST: first,
+        LEGISLATOR_LAST: last,
+        LEGISLATOR_NICKNAME: nickname,
+    }
+
+
+def _cawp_rep(cawp_id, state, year, first, last):
+    return {
+        ID: cawp_id,
+        std_col.STATE_POSTAL_COL: state,
+        std_col.TIME_PERIOD_COL: year,
+        FIRST_NAME: first,
+        LAST_NAME: last,
+    }
+
+
+def test_assign_legislator_districts():
+    members = pd.DataFrame(
+        [
+            _house_member("CA", "2009", "Nancy", "Pelosi", 8),
+            _house_member("CA", "2013", "Nancy", "Pelosi", 12),
+            _house_member("CA", "2009", "Linda", "Sánchez", 39),
+            _house_member("CA", "2009", "Loretta", "Sanchez", 47),
+            _house_member("CA", "2009", "Brad", "Sherman", 27, gender="M"),
+            _house_member("FL", "2009", "Virginia", "Brown-Waite", 5, nickname="Ginny"),
+            _house_member("NY", "2008", "Kirsten", "Gillibrand", 20),
+        ]
+    )
+    women = pd.DataFrame(
+        [
+            # CAWP gives her most recent district for every year
+            {**_cawp_rep("p", "CA", "2009", "Nancy", "Pelosi"), DISTRICT: "11"},
+            {**_cawp_rep("p", "CA", "2013", "Nancy", "Pelosi"), DISTRICT: "11"},
+            # sisters in the same state and year: first name breaks the tie, accents ignored
+            {**_cawp_rep("li", "CA", "2009", "Linda", "Sanchez"), DISTRICT: "38"},
+            {**_cawp_rep("lo", "CA", "2009", "Loretta", "Sanchez"), DISTRICT: "46"},
+            {**_cawp_rep("bw", "FL", "2009", "Ginny", "Brown Waite"), DISTRICT: "5"},
+            # left in the first week of January 2009, so 2009 isn't a House year for her
+            {**_cawp_rep("g", "NY", "2008", "Kirsten", "Gillibrand"), DISTRICT: "20"},
+            {**_cawp_rep("g", "NY", "2009", "Kirsten", "Gillibrand"), DISTRICT: "20"},
+            # before the members data starts
+            {**_cawp_rep("old", "NY", "1990", "Old", "Member"), DISTRICT: "1"},
+        ]
+    )
+    result = assign_legislator_districts(women, members)
+    assert sorted(zip(result[ID], result[std_col.TIME_PERIOD_COL], result[DISTRICT])) == [
+        ("bw", "2009", 5),
+        ("g", "2008", 20),
+        ("li", "2009", 39),
+        ("lo", "2009", 47),
+        ("p", "2009", 8),
+        ("p", "2013", 12),
+    ]
+
+
+def test_assign_legislator_districts_fails_loudly():
+    members = pd.DataFrame(
+        [
+            _house_member("CA", "2009", "Linda", "Sanchez", 39),
+            _house_member("CA", "2009", "Loretta", "Sanchez", 47),
+        ]
+    )
+    with pytest.raises(ValueError, match="match no legislator"):
+        assign_legislator_districts(pd.DataFrame([_cawp_rep("x", "CA", "2009", "Nancy", "Pelosy")]), members)
+    with pytest.raises(ValueError, match="more than one legislator"):
+        assign_legislator_districts(pd.DataFrame([_cawp_rep("x", "CA", "2009", "L.", "Sanchez")]), members)
+
+
 def test_merge_reps_to_counties_uses_boundaries_in_effect():
     reps = pd.DataFrame(
         {
@@ -312,6 +396,40 @@ def test_merge_reps_to_counties_at_large_rep_in_multi_district_crosswalk():
     reps = pd.DataFrame({"time_period": ["2020", "2020"], "state_fips": ["30", "30"], DISTRICT: [0, "AL"]})
     result = merge_reps_to_counties(reps, crosswalk)
     assert sorted(result[std_col.COUNTY_FIPS_COL]) == ["30063", "30063", "30111", "30111"]
+
+
+def test_normalize_legacy_county_crosswalk():
+    """Pre-2020 files list multi-district states by district, code single-district states 00
+    (or 98 for DC) or leave them out, and use county codes that changed after 2010."""
+    reference = normalize_county_crosswalk(
+        pd.DataFrame(
+            {
+                "GEOID_CD118_20": ["0201", "0201", "1198", "3001", "3002", "5105"],
+                "GEOID_COUNTY_20": ["02158", "02063", "11001", "30063", "30111", "51019"],
+            }
+        ),
+        2023,
+    )
+    legacy = pd.DataFrame(
+        {
+            "state_fips": ["02", "02", "11", "51", "51"],
+            "county": ["270", "261", "001", "515", "019"],
+            "district_num": ["00", "00", "98", "05", "06"],
+        }
+    )
+    result = normalize_legacy_county_crosswalk(legacy, 2009, reference).set_index(std_col.COUNTY_FIPS_COL)
+
+    # Alaska and DC take the 2020 county codes; Montana, absent from the file, is at-large
+    assert result.loc[["02063", "02158", "11001", "30063", "30111"], CD_GEOID_COL].tolist() == [
+        "0200",
+        "0200",
+        "1100",
+        "3000",
+        "3000",
+    ]
+    # Bedford city (51515) maps to Bedford County, which then lies in two districts
+    assert sorted(result.loc["51019", CD_GEOID_COL]) == ["5105", "5106"]
+    assert set(result[CROSSWALK_YEAR_COL]) == {2009}
 
 
 @mock.patch("datasources.cawp.load_county_crosswalk", side_effect=_two_congress_crosswalk)
@@ -360,7 +478,7 @@ def test_generate_county_breakdown_requires_crosswalk_for_latest_year(_mock_cros
 
 
 def test_load_county_crosswalk_committed_files():
-    """The committed Census files parse: both crosswalks load, at-large states use code 00."""
+    """The committed Census files parse: every crosswalk loads, at-large states use code 00."""
     with mock.patch.object(gcs_to_bq_util, "DATA_DIR", os.path.join(THIS_DIR, os.pardir, os.pardir, os.pardir, "data")):
         df = load_county_crosswalk()
 
@@ -369,6 +487,16 @@ def test_load_county_crosswalk_committed_files():
     for crosswalk_year in COUNTY_CD_CROSSWALK_FILES:
         delaware = df[(df[CROSSWALK_YEAR_COL] == crosswalk_year) & (df["state_fips"] == "10")]
         assert set(delaware["district_num"]) == {LEGISLATORS_ATLARGE_CODE}
+        # every county in the newest crosswalk is covered each year, so no county loses its senators
+        assert set(df.loc[df[CROSSWALK_YEAR_COL] == crosswalk_year, std_col.COUNTY_FIPS_COL]) == set(
+            df.loc[df[CROSSWALK_YEAR_COL] == max(COUNTY_CD_CROSSWALK_FILES), std_col.COUNTY_FIPS_COL]
+        )
+
+    # 2021-2022 use North Carolina's 2020 map: Guilford County whole in NC-06, which the 116th
+    # Congress map split between NC-06 and NC-13
+    guilford = df[df[std_col.COUNTY_FIPS_COL] == "37081"].groupby(CROSSWALK_YEAR_COL)["district_num"].agg(set)
+    assert guilford[2019] == {"06", "13"}
+    assert guilford[2021] == {"06"}
 
 
 def test_add_aian_api_rows_keeps_years_after_acs():

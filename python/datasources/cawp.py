@@ -36,7 +36,7 @@ Notes:
  for state legislature demoninators, and UnitedStates.io for Congress denominators
 - County-level congressional tables (race_and_ethnicity_county_historical/current) are also
  generated here, using Census county-to-district crosswalks. Each year uses the boundaries in
- effect that year; years before 2023 use 118th Congress (2022) boundaries. See COUNTY_CD_CROSSWALK_FILES.
+ effect that year. See COUNTY_CD_CROSSWALK_FILES.
 - Governors have no external denominator: each state and inhabited territory has one governor
  per year, counted from statehood for Alaska and Hawaii and from the first popularly elected
  governor for each territory (see GOVERNOR_FIRST_YEAR). Territorial governors come from the
@@ -60,6 +60,8 @@ Last Updated: November 2026
 
 import datetime
 import os
+import re
+import unicodedata
 import pandas as pd
 from ingestion.merge_utils import ACS_EARLIEST_YEAR
 from ingestion.standardized_columns import Race
@@ -155,21 +157,43 @@ CAWP_STATEWIDE_EXEC_FILE = "cawp-statewide_executive_time_series.csv"
 
 # Census county-to-congressional-district crosswalks, keyed by the first calendar year each
 # Congress's district boundaries were in effect. Each year of county data uses the newest
-# crosswalk starting on or before it; years before the earliest crosswalk use the earliest one,
-# so pre-2023 years are approximated with 118th Congress (2022 redistricting) boundaries.
-# Source: https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/
+# crosswalk starting on or before it.
+# Sources: https://www2.census.gov/geo/docs/maps-data/data/rel2020/cd-sld/ (tab20_* files)
+# and https://www2.census.gov/geo/relfiles/ (older files, see LEGACY_CROSSWALK_FILES).
 # Add the new file at the start of each Congress (redistricting occurs every 10 years,
 # but court-ordered redraws can happen mid-decade, as they did for the 119th).
 COUNTY_CD_CROSSWALK_FILES = {
+    2009: "cou_cd110_natl.txt",  # 110th-112th Congresses (2000-census districts)
+    2013: "cdsld13_natl_cocd_delim.txt",  # 113th-114th Congresses (2010-census districts)
+    2017: "cdsld16_natl_cocd_delim.txt",  # 115th Congress: FL, NC and VA redrawn
+    2019: "cdsld18_natl_cocd_delim.txt",  # 116th Congress: PA redrawn
+    # 117th Congress: Census published no file. Only NC was redrawn, so this is the 116th file
+    # with NC's rows replaced (see STATE_CROSSWALK_REPLACEMENTS). Census confirms only NC changed:
+    # https://www.census.gov/programs-surveys/decennial-census/about/rdo/congressional-districts.117th_Congress.html
+    2021: "cdsld18_natl_cocd_delim.txt",
     2023: "tab20_cd11820_county20_natl.txt",  # 118th Congress
     2025: "tab20_cd11920_county20_natl.txt",  # 119th Congress: AL, GA, LA, NC and NY redrawn
 }
+# The pre-2020 files are comma-separated State,County,District with two title rows, list
+# pre-2020 county codes, and (except the 110th file) omit single-district states, DC and
+# territories. See load_legacy_county_crosswalk.
+LEGACY_CROSSWALK_FILES = {2009, 2013, 2017, 2019, 2021}
+# Per crosswalk year, a state whose rows come from another file (state_fips,county,district_num
+# columns). North Carolina's 2020 court-ordered map (Session Law 2019-249) was used only for the
+# 117th Congress; nc_cd117_county.csv is built from the NC General Assembly's block assignment file
+# for the enacted plan: https://webservices.ncleg.gov/ViewBillDocument/2019/6950/0/Blockfile
+STATE_CROSSWALK_REPLACEMENTS = {2021: ("37", "nc_cd117_county.csv")}
+# County FIPS codes in the legacy files that later changed, mapped to their 2020 codes. Only
+# multi-district states need entries: single-district states take their 2020 county list.
+LEGACY_COUNTY_FIPS_CHANGES = {"51515": "51019"}  # VA Bedford city merged into Bedford County (2013)
+# Counties a legacy file leaves out, by crosswalk year. The 110th file predates Broomfield
+# County, CO (created 2001); Census's 111th Congress ZCTA relationship file
+# (geo/docs/maps-data/data/rel/zcta_cd111_rel_10.txt) places all of its ZCTAs in CO-02.
+LEGACY_MISSING_COUNTIES = {2009: [("08", "08014", "02")]}
 CD_GEOID_COL = "cd_geoid"
 CROSSWALK_YEAR_COL = "crosswalk_year"
 CENSUS_TERRITORY_ATLARGE_CODE = "98"  # Census crosswalk code for non-voting at-large territory districts
 LEGISLATORS_ATLARGE_CODE = "00"  # unitedstates.io code for at-large territory delegates (district=0 → "00")
-
-
 CAWP_POP_PCT_COL = "cawp_population_pct"
 CAWP_POP_COL = "cawp_population"
 CONGRESSIONAL_DISTRICTS_COL = "congressional_districts"
@@ -222,6 +246,11 @@ END = "end"
 DISTRICT = "District"
 FIRST_NAME = "First Name"
 LAST_NAME = "Last Name"
+NICKNAME = "nickname"
+GENDER = "gender"
+LEGISLATOR_FIRST = "legislator_first"
+LEGISLATOR_LAST = "legislator_last"
+LEGISLATOR_NICKNAME = "legislator_nickname"
 POSITION = "Position"
 LEVEL = "Level"
 YEAR = "Years Served"
@@ -816,6 +845,8 @@ def load_county_crosswalk() -> pd.DataFrame:
     Returns df with columns: cd_geoid, county_fips, state_fips, district_num, crosswalk_year."""
     dfs = []
     for crosswalk_year, filename in COUNTY_CD_CROSSWALK_FILES.items():
+        if crosswalk_year in LEGACY_CROSSWALK_FILES:
+            continue
         df = pd.read_csv(
             os.path.join(gcs_to_bq_util.DATA_DIR, "cawp", filename),
             sep="|",
@@ -825,7 +856,55 @@ def load_county_crosswalk() -> pd.DataFrame:
             usecols=lambda col: col.startswith("GEOID_CD") or col == "GEOID_COUNTY_20",
         )
         dfs.append(normalize_county_crosswalk(df, crosswalk_year))
+    # legacy files borrow county lists from the earliest 2020-based crosswalk
+    reference_df = min(dfs, key=lambda df: df[CROSSWALK_YEAR_COL].iloc[0])
+    for crosswalk_year in sorted(LEGACY_CROSSWALK_FILES):
+        df = pd.read_csv(
+            os.path.join(gcs_to_bq_util.DATA_DIR, "cawp", COUNTY_CD_CROSSWALK_FILES[crosswalk_year]),
+            skiprows=2,
+            header=None,
+            names=["state_fips", "county", "district_num"],
+            dtype=str,
+        )
+        if crosswalk_year in STATE_CROSSWALK_REPLACEMENTS:
+            state_fips, filename = STATE_CROSSWALK_REPLACEMENTS[crosswalk_year]
+            replacement = pd.read_csv(os.path.join(gcs_to_bq_util.DATA_DIR, "cawp", filename), dtype=str)
+            df = pd.concat([df[df["state_fips"].str.strip() != state_fips], replacement], ignore_index=True)
+        dfs.append(normalize_legacy_county_crosswalk(df, crosswalk_year, reference_df))
     return pd.concat(dfs, ignore_index=True)
+
+
+def normalize_legacy_county_crosswalk(
+    df: pd.DataFrame, crosswalk_year: int, reference_df: pd.DataFrame
+) -> pd.DataFrame:
+    """Standardizes one pre-2020 Census crosswalk (state_fips, county, district_num cols).
+
+    States the file lists only as at-large (00, or 98 for DC) or leaves out entirely had a
+    single district that Congress, so each gets every county it has in `reference_df` (a
+    normalized 2020-based crosswalk) with district 00. That also replaces the legacy files'
+    pre-2020 county codes in Alaska and South Dakota.
+
+    Returns df with columns: cd_geoid, county_fips, state_fips, district_num, crosswalk_year."""
+    df = df.dropna().apply(lambda col: col.str.strip())
+    df[std_col.COUNTY_FIPS_COL] = (df["state_fips"] + df["county"]).replace(LEGACY_COUNTY_FIPS_CHANGES)
+    missing = pd.DataFrame(
+        LEGACY_MISSING_COUNTIES.get(crosswalk_year, []), columns=["state_fips", std_col.COUNTY_FIPS_COL, "district_num"]
+    )
+    df = pd.concat([df, missing], ignore_index=True)
+
+    numbered_states = set(df.loc[~df["district_num"].isin([LEGISLATORS_ATLARGE_CODE, "98"]), "state_fips"])
+    numbered = df[df["state_fips"].isin(numbered_states)]
+    at_large = reference_df.loc[
+        ~reference_df["state_fips"].isin(numbered_states), ["state_fips", std_col.COUNTY_FIPS_COL]
+    ].drop_duplicates()
+    at_large["district_num"] = LEGISLATORS_ATLARGE_CODE
+
+    df = pd.concat([numbered, at_large], ignore_index=True)
+    df[CD_GEOID_COL] = df["state_fips"] + df["district_num"]
+    df[CROSSWALK_YEAR_COL] = crosswalk_year
+    return df[
+        [CD_GEOID_COL, std_col.COUNTY_FIPS_COL, "state_fips", "district_num", CROSSWALK_YEAR_COL]
+    ].drop_duplicates()
 
 
 def normalize_county_crosswalk(df: pd.DataFrame, crosswalk_year: int) -> pd.DataFrame:
@@ -848,8 +927,10 @@ def normalize_county_crosswalk(df: pd.DataFrame, crosswalk_year: int) -> pd.Data
 
 def get_crosswalk_years(time_periods: pd.Series, crosswalk_df: pd.DataFrame) -> pd.Series:
     """Maps each `time_period` year to the start year of the crosswalk whose district
-    boundaries were in effect: the newest crosswalk starting on or before that year,
-    or the earliest crosswalk for years before any of them."""
+    boundaries were in effect: the newest crosswalk starting on or before that year.
+    Years before the earliest crosswalk (only the lookback year that
+    get_women_congress_by_county_df keeps for January exits, which is dropped from county
+    output) use the earliest one."""
     crosswalk_years = sorted(crosswalk_df[CROSSWALK_YEAR_COL].unique())
 
     def pick(year: int) -> int:
@@ -868,10 +949,10 @@ def merge_reps_to_counties(reps: pd.DataFrame, crosswalk_df: pd.DataFrame) -> pd
     reps = reps.copy()
     reps[CROSSWALK_YEAR_COL] = get_crosswalk_years(reps[std_col.TIME_PERIOD_COL], crosswalk_df)
 
-    # A rep is at-large when their state has a single district in the crosswalk (CAWP codes
-    # those seats "01" or "AL"), or when their own district is coded at-large. The second
-    # case covers states that lost or gained seats: Montana was at-large through 2022 but
-    # has two districts in the 2023 crosswalk used for earlier years.
+    # A rep is at-large when their state has a single district in the crosswalk that year, or
+    # when their own district is coded at-large (0 in congress-legislators; "AL" or "00" in
+    # other sources). The second case covers a state whose seat count changed after the
+    # crosswalk in effect was published, so the rep is at-large but the crosswalk is not.
     at_large = crosswalk_df.groupby([CROSSWALK_YEAR_COL, "state_fips"])["district_num"].agg(
         lambda districts: set(districts) == {LEGISLATORS_ATLARGE_CODE}
     )
@@ -962,11 +1043,81 @@ def load_women_line_items(extra_cols: List[str] | None = None, include_statewide
     return df
 
 
-def get_women_congress_by_county_df(crosswalk_df: pd.DataFrame) -> pd.DataFrame:
-    """Loads CAWP women Congress data with district info and expands to county level.
+def _name_tokens(name) -> set:
+    """Lowercase ASCII tokens of a name, plus the whole name joined, so "Brown-Waite",
+    "Brown Waite" and "Waite" all share a token."""
+    if not isinstance(name, str) or not name:
+        return set()
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    parts = [re.sub("[^a-z]", "", part) for part in re.split(r"[\s\-]+", ascii_name)]
+    return {part for part in [*parts, "".join(parts)] if part}
+
+
+def assign_legislator_districts(women_reps: pd.DataFrame, members_df: pd.DataFrame) -> pd.DataFrame:
+    """Replaces CAWP's House district with the one congress-legislators records that year.
+
+    CAWP lists each member's most recent district for every year she served, so years
+    before a redistricting carry the wrong district. Each CAWP row is matched to the woman
+    who held a House seat in the same state and year with a shared last name; first name
+    or nickname breaks ties (Loretta and Linda Sanchez). Rows from years the members data
+    doesn't cover are dropped, as are rows for a member who left in the first week of
+    January, since the totals don't count that year either.
+
+    Raises ValueError for any other row that matches no one or more than one member, so a
+    spelling change can't silently drop or misplace a member."""
+    women_reps = women_reps.drop(columns=[DISTRICT], errors="ignore")
+    women_reps = women_reps[women_reps[std_col.TIME_PERIOD_COL].isin(members_df[std_col.TIME_PERIOD_COL])]
+    house_women = members_df[(members_df[TYPE] == "rep") & (members_df[GENDER] == "F")]
+
+    keys = [std_col.STATE_POSTAL_COL, std_col.TIME_PERIOD_COL]
+    pairs = (
+        women_reps.reset_index(drop=True)
+        .reset_index()
+        .merge(house_women[[*keys, DISTRICT, LEGISLATOR_FIRST, LEGISLATOR_LAST, LEGISLATOR_NICKNAME]], on=keys)
+    )
+    pairs = pairs[
+        [bool(_name_tokens(cawp) & _name_tokens(leg)) for cawp, leg in zip(pairs[LAST_NAME], pairs[LEGISLATOR_LAST])]
+    ]
+    first_match = pd.Series(
+        [
+            bool(_name_tokens(cawp) & (_name_tokens(first) | _name_tokens(nick)))
+            for cawp, first, nick in zip(pairs[FIRST_NAME], pairs[LEGISLATOR_FIRST], pairs[LEGISLATOR_NICKNAME])
+        ],
+        index=pairs.index,
+        dtype=bool,
+    )
+    shares_last_name = pairs.groupby("index")["index"].transform("size") > 1
+    # several members share her last name and her first name picks out none or several
+    first_name_matches = first_match[shares_last_name].groupby(pairs.loc[shares_last_name, "index"]).sum()
+    pairs = pairs[~shares_last_name | first_match]
+
+    ambiguous_rows = set(first_name_matches[first_name_matches != 1].index)
+    ambiguous = women_reps.reset_index(drop=True).loc[sorted(ambiguous_rows)]
+    if not ambiguous.empty:
+        raise ValueError(f"CAWP House rows match more than one legislator:\n{ambiguous[[ID, *keys, LAST_NAME]]}")
+
+    matched = pairs.drop(columns=["index", LEGISLATOR_FIRST, LEGISLATOR_LAST, LEGISLATOR_NICKNAME])
+    unmatched = women_reps.reset_index(drop=True).drop(index=pairs["index"])
+    matched_member_years = set(zip(matched[ID], matched[std_col.TIME_PERIOD_COL].astype(int)))
+    # Assumes each person has one name in both sources, so a name mismatch fails her first
+    # in-range year, which has no earlier match to excuse it.
+    left_in_january = [
+        (member_id, int(year) - 1) in matched_member_years
+        for member_id, year in zip(unmatched[ID], unmatched[std_col.TIME_PERIOD_COL])
+    ]
+    unexplained = unmatched[[not left for left in left_in_january]]
+    if not unexplained.empty:
+        raise ValueError(f"CAWP House rows match no legislator:\n{unexplained[[ID, *keys, FIRST_NAME, LAST_NAME]]}")
+
+    return matched
+
+
+def get_women_congress_by_county_df(crosswalk_df: pd.DataFrame, members_df: pd.DataFrame) -> pd.DataFrame:
+    """Loads CAWP women Congress data and expands to county level. House districts come
+    from members_df (see assign_legislator_districts), not CAWP.
 
     Returns df with columns: time_period, county_fips, race_ethnicity, name."""
-    df = load_women_line_items(extra_cols=[DISTRICT])
+    df = load_women_line_items()
 
     df = df[df[POSITION].isin(POSITION_LABELS[CONGRESS].keys())].copy()
     df[POSITION] = df[POSITION].apply(lambda x: POSITION_LABELS[CONGRESS][x])
@@ -981,7 +1132,14 @@ def get_women_congress_by_county_df(crosswalk_df: pd.DataFrame) -> pd.DataFrame:
     delegates = df[df[POSITION] == POSITION_LABELS[CONGRESS]["U.S. Delegate"]].copy()
     delegates_county = delegates.merge(state_to_counties, on="state_fips", how="left")
 
-    reps_county = merge_reps_to_counties(df[df[POSITION] == POSITION_LABELS[CONGRESS]["rep"]], crosswalk_df)
+    # County data starts at ACS_EARLIEST_YEAR; the year before is kept so a member who left
+    # in the first week of January that year is still recognized as having served before.
+    reps = df[
+        (df[POSITION] == POSITION_LABELS[CONGRESS]["rep"])
+        & (df[std_col.TIME_PERIOD_COL].astype(int) >= int(ACS_EARLIEST_YEAR) - 1)
+    ]
+    reps = assign_legislator_districts(reps, members_df)
+    reps_county = merge_reps_to_counties(reps, crosswalk_df)
 
     keep_cols = [std_col.TIME_PERIOD_COL, std_col.COUNTY_FIPS_COL, RACE_ETH, NAME]
     combined = pd.concat([sens_county[keep_cols], delegates_county[keep_cols], reps_county[keep_cols]])
@@ -1035,7 +1193,7 @@ def generate_county_breakdown(members_df: pd.DataFrame, last_year: int) -> pd.Da
     )
 
     # --- women congress members per county per year per race ---
-    women_county = get_women_congress_by_county_df(crosswalk_df)
+    women_county = get_women_congress_by_county_df(crosswalk_df, members_df)
     women_county = women_county[women_county[std_col.TIME_PERIOD_COL].isin(county_years)]
 
     # all-races women count and names per county per year
@@ -1173,6 +1331,10 @@ def _build_congress_member_entries(raw_legislators_json: list, years: list) -> l
                         std_col.STATE_POSTAL_COL: term[STATE],
                         std_col.TIME_PERIOD_COL: year,
                         DISTRICT: term.get("district"),
+                        GENDER: legislator.get("bio", {}).get(GENDER),
+                        LEGISLATOR_FIRST: legislator[NAME][FIRST],
+                        LEGISLATOR_LAST: legislator[NAME][LAST],
+                        LEGISLATOR_NICKNAME: legislator[NAME].get(NICKNAME),
                     }
                 )
     return entries
