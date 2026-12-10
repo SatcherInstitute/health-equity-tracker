@@ -1087,8 +1087,8 @@ def assign_legislator_districts(women_reps: pd.DataFrame, members_df: pd.DataFra
     unmatched = women_reps.reset_index(drop=True).drop(index=pairs["index"])
     matched_member_years = set(zip(matched[ID], matched[std_col.TIME_PERIOD_COL].astype(int)))
     left_in_january = [
-        (id, int(year) - 1) in matched_member_years
-        for id, year in zip(unmatched[ID], unmatched[std_col.TIME_PERIOD_COL])
+        (member_id, int(year) - 1) in matched_member_years
+        for member_id, year in zip(unmatched[ID], unmatched[std_col.TIME_PERIOD_COL])
     ]
     unexplained = unmatched[[not left for left in left_in_january]]
     if not unexplained.empty:
