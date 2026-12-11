@@ -225,5 +225,6 @@ Never put a literal `$0`, `$1`, `$2`... in a `.claude/skills/*/SKILL.md`. Claude
 | Python BQ/GCS utilities | `python/ingestion/gcs_to_bq_util.py` |
 | Python type definitions | `python/ingestion/het_types.py` |
 | GCP pipeline DAG workflows | `.github/workflows/dag*.yml` |
+| Claude Code settings | `.claude/settings.json` (shared, committed; never add personal permissions or plugins here); put those in `.claude/settings.local.json` (gitignored). If you had a personal `.claude/settings.json` before it was tracked, move its contents into `settings.local.json` before pulling (merge them if that file exists); git overwrites the old ignored file silently |
 | Local developer credentials | `.env.secrets` at the repo root (gitignored; copy `.env.secrets.example` and ask a team member for the values) |
 | Frontend key files | See `frontend/CLAUDE.md` |
