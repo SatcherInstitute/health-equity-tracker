@@ -1,206 +1,144 @@
 ---
 name: review
 model: opus
-description: Senior engineer review of the open PR (or a specified PR number) across four lenses - scientific accuracy, sensitive language, maintainability, and accessibility. Delivers findings inline in the conversation as plain readable prose. Silently writes a GitHub-formatted version to /tmp/het-review.md for optional manual posting. Advances health equity by catching data errors, harmful language, and a11y failures before they reach users.
+description: "Senior engineer review of an open PR (the current branch's, or a given number) through five lenses: correctness, scientific accuracy, inclusive language, maintainability, and accessibility. Verifies each finding against the code, reports in the conversation as plain prose, and saves a GitHub-ready copy. Use when the user asks for a review of a PR, or runs /review."
 ---
 
 # /review
 
-Perform a senior engineer review of the open PR. The review evaluates the change through four lenses weighted by PR type.
+Review a PR the way a senior HET engineer would. Does it work, does the data stay correct, does the language respect the people behind the numbers, will the next contributor understand it, and can everyone use it?
 
-The user may pass a PR number as an argument (e.g. `/review 4764`). If none is given, detect the open PR from the current branch.
+This skill only reviews. Never push, comment on GitHub, or change the user's checkout.
+
+The user may pass a PR number (`/review 4764`). Otherwise use the open PR for the current branch.
 
 ---
 
-## Step 1: Identify PR and gather context
+## Step 1: Gather the PR
 
-Gather all of it in **one call**. These are independent, so splitting them across turns costs a full context re-read each:
+Fetch everything in one call. Review the PR's own head, never whatever is checked out locally:
 
 ```bash
-REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-git fetch origin main --quiet
-echo "=== pr ==="; gh pr view <number> --json number,title,body,headRefName,baseRefName,files,commits
-echo "=== changed files ==="; git diff origin/main...HEAD --name-only
-echo "=== diff ==="; git diff origin/main...HEAD
+N=<number>
+git fetch origin main "pull/$N/head:review-$N" --quiet --force
+echo "=== pr ===";       gh api "repos/{owner}/{repo}/pulls/$N" -q '{title, body, state, draft, author: .user.login, association: .author_association, base: .base.ref}'
+echo "=== reviews ===";  gh api "repos/{owner}/{repo}/pulls/$N/reviews" -q '.[] | {user: .user.login, state, body}'
+echo "=== comments ==="; gh api "repos/{owner}/{repo}/pulls/$N/comments" -q '.[] | {user: .user.login, path, line, body}'
+echo "=== stat ===";     git diff --stat "origin/main...review-$N"
+echo "=== diff ===";     git diff "origin/main...review-$N"
 ```
 
-If no open PR is found: print an error and stop.
+If the PR isn't open, say so and stop.
 
-Then read each changed file in full, since the diff alone can be misleading without surrounding context. **Issue those `Read` calls together in a single message**, one per changed file, rather than reading and reacting to them one at a time. Reason over the whole set once it is all back.
+Then, in a single follow-up call, read each changed source file in full at the PR head (`git show review-$N:<path>`). Generated or bulk files (golden data, fixtures, lock files, `data/` snapshots) get `--stat` and a spot check of the rows the change predicts, not a full read.
 
----
-
-## Step 2: Classify PR type and weight lenses
-
-Determine which of these categories best describes the PR (may be multiple):
-
-- Backend data pipeline: changes in `python/datasources/`, `python/ingestion/`, `data/`
-- Frontend UI: changes in `frontend/src/`
-- Infrastructure / DAG: changes in `.github/workflows/dag*.yml`, `run_ingestion/`, `run_gcs_to_bq/`
-- Docs / config: changes only in `*.md`, `CLAUDE.md`, config files
-
-Lens weights:
-
-- Scientific accuracy: HIGH for backend, MEDIUM for frontend, LOW for infra/docs
-- Sensitive language: HIGH for backend and frontend, LOW for infra/docs
-- Maintainability: HIGH for backend and frontend, MEDIUM for infra, LOW for docs
-- Accessibility: HIGH for frontend, LOW for everything else
-
-Apply all four lenses but focus depth and blocking thresholds on the HIGH-weight ones for this PR type.
+Read the `CLAUDE.md` of every service the PR touches. Those files hold the conventions and invariants this review checks against. When a finding rests on a convention, cite the doc, don't restate it from memory.
 
 ---
 
-## Step 3: Mission alignment gate
+## Step 2: Weigh the lenses
 
-Before the detailed review, answer this question explicitly:
+Classify the PR by where its changes land. A PR can span several areas.
 
-Does this PR make the Health Equity Tracker more accurate, more accessible to users, or easier to maintain so more health equity data can flow? Does it improve developer experience in a way that broadens the contributor pool or makes the codebase more approachable? Or does it directly advance the Satcher Institute's mission of eliminating health disparities?
+| Lens | Pipeline (`python/`, `exporter/`, `data/`) | Frontend | Server | Infra (`.github/`, `run_*`, config) | Docs and tooling |
+|---|---|---|---|---|---|
+| Correctness | HIGH | HIGH | HIGH | HIGH | LOW |
+| Scientific accuracy | HIGH | MEDIUM | MEDIUM | LOW | LOW |
+| Inclusive language | HIGH | HIGH | LOW | LOW | MEDIUM |
+| Maintainability | HIGH | HIGH | HIGH | MEDIUM | LOW |
+| Accessibility | LOW | HIGH | LOW | LOW | LOW |
 
-HET is an open-source project that actively welcomes early-career developers making their first open-source or production-grade commits. A PR that improves devX (better tooling, cleaner abstractions, modern patterns, documentation) is a valid and valuable contribution even if it does not touch health data directly. It expands the contributor pool that can eventually improve the data. PRs that let contributors work with interesting or resume-relevant technologies are genuinely good for the project.
-
-If the PR appears to be from a first-time or early-career contributor: acknowledge that explicitly and warmly in the review body. "Great first contribution - here is what to address before merge" is more useful than a bare list of problems.
-
-If the answer to all mission alignment questions is genuinely no: flag it as a question for the author, not a blocker.
-
----
-
-## Step 4: Scientific accuracy lens (HIGH weight for backend PRs)
-
-Check each item below. Mark as BLOCKING, IMPORTANT, or skip based on whether it applies.
-
-Data integrity:
-- Denominators and numerators cover the same population, geography, and time window. A rate computed over mismatched scopes is a data error, not a style issue.
-- Race/ethnicity categories match HET standard labels. Reference `ingestion/standardized_columns.py` (`Race` enum) and the source's grouping logic. Non-standard labels silently produce null joins.
-- Suppression thresholds: counts below 100 should be suppressed or flagged per HET policy. Verify suppression is applied before percent calculations, not after.
-- Percent calculations: confirm which denominator is used. `pct_share_of_us_congress`, `pct_rate`, and `pct_rel_inequity` have distinct meanings. A `pct_share` using a total-population denominator when a group-specific one is available overstates disparity.
-- Time period alignment: if merging two datasets, confirm both use the same reference year or that the merge accounts for the mismatch explicitly.
-- Geographic scope: verify state vs county vs national aggregation is correct for each table. A county-level row accidentally aggregated to state silently undercounts.
-- AIAN/API grouping: CAWP and some other sources combine AIAN+NHPI as AIANAPI. Verify the grouping logic matches `add_aian_api` and the downstream Race enum.
-- Hardcoded years or thresholds that should reference shared constants (`ACS_EARLIEST_YEAR`, `ACS_CURRENT_YEAR`).
-
-Source fidelity:
-- Does the methodology comment or PR description accurately describe what the data measures? If the source changed format, is that reflected in the code and docs?
-- Are `TODO` comments tied to a specific GitHub issue number? Floating TODOs rot.
+Apply every lens, and spend your depth on the HIGH ones.
 
 ---
 
-## Step 5: Sensitive language lens (HIGH weight for frontend and data pipeline PRs)
+## Step 3: Mission alignment
 
-Person-first language: "people with diabetes," not "diabetics"; "people experiencing homelessness," not "the homeless." Check all UI strings, column names that surface to users, and methodology text.
+Answer in one sentence: does this PR make the tracker more accurate, more usable, or easier to maintain so more health equity data can flow? Developer experience counts. HET welcomes early-career contributors, and tooling, docs and modern patterns that widen the contributor pool are real contributions.
 
-Avoid:
-- "vulnerable populations" (use specific: "communities with lower income," "rural communities")
-- "at-risk" without qualification
-- "minority" as a noun without context (prefer "people of color," "Black and Latino communities," etc., matching the data source's own framing)
-- Stigmatizing disease language: "substance abuser" should be "person with substance use disorder"; "addict" should be "person in recovery"
-- Ableist defaults: "see the chart," "click here" in accessible contexts
+If `association` is `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER` or `NONE`, say so warmly at the top of the review and frame the findings as "here's what to address before merge".
 
-Race/ethnicity labels: UI labels must match the HET standard display names (e.g., "Black or African American," "Hispanic or Latino"). Check `MetricConfig` tooltip labels and axis labels against `RACE_LABELS` or equivalent constants.
-
-Data source attribution: If the PR surfaces data from a new source, verify the source name and methodology description are accurate and not inadvertently editorialized.
+If the PR serves none of these, raise it as a question for the author, not a blocker.
 
 ---
 
-## Step 6: Maintainability lens (HIGH weight for backend and frontend PRs)
+## Step 4: Review through each lens
 
-Abstraction level:
-- Is new logic duplicating something in `ingestion/merge_utils.py`, `ingestion/dataset_utils.py`, or a shared frontend hook/util? Check before flagging; don't demand abstraction that doesn't exist yet.
-- Is new abstraction created for a single call site? Three similar uses justify extraction; one does not.
+**Correctness.** Logic errors, unhandled empty or null cases, off-by-one ranges, wrong conditions, async races in UI state, error paths that swallow failures. Trace the changed code with a realistic input.
 
-Patterns:
-- Backend: new `DataSource` subclasses should follow the `write_to_bq` / `get_breakdowns` split used by `CdcHiv`, `Phrma`, etc.
-- Frontend: new metric configs belong in `MetricConfig<Topic>.ts`; new providers extend `VariableProvider` and register in `VariableProviderMap.ts`; new UI components use MUI + HET design tokens (`het-teal`, `het-purple`, `het-grey`, etc.), not raw hex values.
-- Shared components: check `frontend/src/styles/HetComponents/` and `frontend/src/utils/` before suggesting a new component is needed.
+**Scientific accuracy.**
+- Numerators and denominators cover the same population, place and period.
+- Each rate, share or relative-inequity metric uses the denominator its definition calls for.
+- Suppressed and missing values stay distinct from zero, and from each other, through every transform and on screen.
+- Demographic categories map onto the project's standard categories with nothing dropped or double counted, including combined groups, "unknown" and "all" rows.
+- Merges line up on year and geography, and aggregating to a coarser geography doesn't silently drop rows.
+- Methodology text and the PR description match what the data actually measures.
+- Any data invariant a CLAUDE.md states for this area still holds.
 
-Test coverage:
-- Is the right thing tested? Unit tests on pure transforms are good. Integration tests that exercise the full `write_to_bq` path (like CAWP's `testWriteToBq`) catch join and aggregation bugs that unit tests miss.
-- Golden data: if output tables changed shape, were golden CSVs regenerated?
-- Are mocks faithful to the real API? A mock that accepts bad input and returns good output is worse than no test.
+**Inclusive language.** Check UI strings, methodology copy, user-facing metric or column names, and docs against "Writing for users" in the root `CLAUDE.md`.
 
-Operational concerns:
-- New DAG workflows: does the workflow have a failure notification step? Does it respect the infra-test pattern?
-- Data files committed to `data/`: is there a refresh script or documented process for keeping them current?
+**Maintainability.**
+- The change follows the patterns its service's `CLAUDE.md` describes and its nearest sibling implementation. Search for an existing helper before calling something duplicated, and don't ask for an abstraction with one call site.
+- Tests exercise the behavior that changed through real code paths. Golden or fixture changes are regenerated, not hand-edited, and differ only where the change predicts.
+- Work that the docs say must happen outside the merge is named in the PR: a DAG rerun, cleanup after a table rename, a new env var or secret in deploy config.
+- New TODOs link an issue.
 
----
-
-## Step 7: Accessibility lens (HIGH weight for frontend PRs)
-
-WCAG 2.1 AA baseline:
-- Color contrast: text on background >= 4.5:1; large text >= 3:1. Especially critical for data viz labels and map legends that use the HET color palette.
-- No color-only encoding: every color distinction must also have a shape, pattern, or label distinction. Check D3 charts and map gradients.
-- Interactive elements: buttons, links, and controls must have visible focus rings and accessible names (`aria-label` or visible text). Check any new `IconButton` or custom click targets.
-- Screen reader: new charts need an accessible text alternative, either a summary description or a data table. Check whether `HetNotice` or equivalent is used for chart descriptions.
-- Keyboard navigation: any new modal, dropdown, or drawer must trap focus correctly and release it on close.
-
-Motion: animations should respect `prefers-reduced-motion`. Check new CSS transitions or D3 transitions.
-
-Forms and inputs: every input needs a visible label (not just a placeholder). Error messages must be associated via `aria-describedby`.
+**Accessibility.** Check against the "Accessibility" section of `frontend/CLAUDE.md`.
 
 ---
 
-## Step 8: Compile findings
+## Step 5: Verify before reporting
 
-Organize findings into three buckets:
+For each candidate finding, open the cited code at the PR head and confirm the problem is really there.
 
-BLOCKING (must fix before merge): issues that produce incorrect data, harmful language, a11y failures that exclude users, or security problems.
+- Drop anything you can't show from the code.
+- If a finding depends on data you can't see, turn it into a question for the author.
+- Skip what an earlier review already raised and the author answered, unless the answer is wrong.
 
-IMPORTANT (should address, not a merge blocker): pattern violations, missing tests for significant logic, suboptimal abstractions, language that is imprecise but not harmful.
+Then sort what survives:
 
-NITS: pure style/formatting issues that could be enforced by tooling. Collect these but do not clutter the conversation with them — only surface if there are three or more and a single config change would fix them all.
+- **Blocking**: wrong data, harmful language, an accessibility failure that shuts users out, a bug users will hit, or a security problem. Scientific errors and harmful language are always blocking, whatever the PR's size.
+- **Important**: pattern breaks, missing tests for significant logic, imprecise but not harmful language.
+- **Nits**: style that tooling could enforce. Mention them only if there are three or more and one config change would fix them all.
 
 ---
 
-## Step 9: Deliver the review in conversation, then silently write the GitHub version
+## Step 6: Deliver
 
-### Conversation output (primary — what the user reads)
+In the conversation:
 
-Open with one sentence describing what the PR does — plainest possible language, no jargon. Example: "This PR bumps vitest to 5.0 to fix a peer dep conflict from the Dependabot bump."
+1. One sentence on what the PR does, in the plainest words possible.
+2. One sentence verdict: the blockers and why, or a clear "no blockers".
+3. Findings grouped as blockers, then important, then nits. Plain prose or dashes, no tables. Cite file and line inline. Two or three sentences each: what's wrong, why it matters, what to do.
+4. One sentence on what the PR does well.
 
-Then a one-sentence verdict:
-- Blocking issues found: say what they are and why upfront
-- No blockers: say so clearly
+Then, without asking, write a GitHub-ready copy to a file the user can open: the session's scratchpad if one is listed, otherwise `/tmp/het-review.md`. Tell them the path in one line at the end.
 
-Then list findings in plain prose. No markdown tables. Use short paragraphs or dashes. Cite file and line number inline (e.g., "config/run.tf line 136"). Keep each finding to 2-3 sentences: what's wrong, why it matters, what to do.
+```markdown
+## Health Equity Tracker review
 
-Group by severity:
-1. Blockers (if any)
-2. Important items
-3. Nits (brief, one line each)
-
-End with a one-sentence summary of what the PR does well.
-
-### GitHub version (write silently, no need to show the user)
-
-After delivering the conversation output, write `/tmp/het-review.md` for the rare case the user wants to post it. Use this format:
-
-```
-VERDICT: <request-changes|comment>
-## Health Equity Tracker: Auto-Review
-
-**PR type:** <backend data / frontend UI / infra / docs>
+**PR type:** <areas>
 **Mission alignment:** <one sentence>
 
-### Blocking Issues
+### Blocking
 <findings or "None">
 
-### Important Suggestions
+### Important
 <findings or "None">
 
-### Nits / Tooling
-<items or omit>
+### Nits
+<only if reported>
 
-*Review by Claude Code (/review skill).*
+*Review by Claude Code (/review).*
 ```
 
-Do NOT ask the user whether to post. Just mention at the end: "The GitHub-formatted version is at /tmp/het-review.md if you want to post it."
+Then delete the local `review-<N>` branch.
 
 ---
 
 ## Notes
 
-- Never push code changes as part of this skill. Review only.
-- Be specific: vague feedback ("this could be cleaner") wastes the author's time. Cite file, line, and exact issue.
-- Be proportionate: a one-line config change warrants a different level of scrutiny than a new data pipeline.
-- Scientific errors and harmful language are always BLOCKING regardless of PR type or size.
-- When in doubt about scientific accuracy, flag it as IMPORTANT and ask the question rather than guessing.
-- Tone: honest but constructive. Early-career contributors especially benefit from knowing what is good as well as what needs to change.
+- Be specific. "This could be cleaner" wastes the author's time; cite the file, the line and the exact issue.
+- Be proportionate. A one-line config change and a new data pipeline get different depth.
+- When unsure about scientific accuracy, ask instead of guessing.
+- Be honest and constructive. Early-career contributors gain as much from hearing what works as from what needs to change.

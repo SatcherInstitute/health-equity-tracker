@@ -49,7 +49,9 @@ run_ingestion/  →  GCS bucket  →  run_gcs_to_bq/  →  BigQuery  →  export
 
 Each backend microservice is a Docker container triggered by Cloud Run. GitHub Actions workflows in `.github/workflows/dag*.yml` orchestrate the pipeline runs (one DAG per data source).
 
-**A `python/datasources/` or `python/ingestion/` change has no effect until its DAG runs.** Merging or deploying the code alone does not regenerate BigQuery/GCS data — the pipeline only reprocesses a source when its `dag*.yml` workflow is actually triggered. After any change that alters what a `DataSource.write_to_bq()` produces (new columns, new detection/suppression logic, changed transforms), rerun the matching DAG; otherwise dev/prod keep serving stale data even though the new code is live.
+**A `python/datasources/` or `python/ingestion/` change has no effect until its DAG runs.** Merging or deploying the code alone does not regenerate BigQuery/GCS data — the pipeline only reprocesses a source when its `dag*.yml` workflow is actually triggered. After any change that alters what a `DataSource.write_to_bq()` produces (new columns, new detection/suppression logic, changed transforms), rerun the matching DAG; otherwise dev/prod keep serving stale data even though the new code is live. A DAG's `WORKFLOW_ID` env equals its `DataSource.get_id()`, which is how to find the DAG for a datasource file.
+
+**Merging to `main` deploys to the dev site** (`deployInfraTest.yml`, into the same infra-test GCP project). Production changes only when a release is cut (`/release`).
 
 **Renaming or moving a BigQuery table leaves the old one behind.** The exporter exports every table in the dataset, so the abandoned table keeps getting re-exported with a fresh timestamp. Run `/abandoned` (or `python scripts/find_abandoned.py --env test|prod`) after the DAG reruns: it lists abandoned tables and export JSON read-only and prints `bq rm` / `gcloud storage rm` commands to run by hand. Anything `frontend/src` still references is excluded from the commands.
 
@@ -79,8 +81,9 @@ git remote -v
 # Push a feature branch to your fork (sets upstream for subsequent git push/pull)
 git push -u <your-remote-name> <branch-name>
 
-# Open a PR from the GitHub URL printed in the push output, or via gh:
-gh pr create --base main --head <your-github-username>:<branch-name>
+# Open a PR from the GitHub URL printed in the push output, or via the API:
+gh api 'repos/{owner}/{repo}/pulls' -f base=main -f head=<your-github-username>:<branch-name> \
+  -f title='<title>' -F body=@/tmp/pr-body.md
 ```
 
 **Don't push feature branches directly to `origin`** (`SatcherInstitute`), with two
@@ -92,9 +95,7 @@ exceptions:
   `origin` and open the PR from there. A cloud session can't attach a fork with the same
   repository name as upstream, so it can't push to one. Pushing to `origin` also gives
   the PR's CI and Netlify preview the secrets that fork PRs don't get. Never push to
-  `origin/main`. Cloud sessions have little or no `gh` CLI, so they do PR operations
-  (create, view, comment, check status) with the session's built-in GitHub tools in place of the `gh`
-  commands the skills show.
+  `origin/main`.
 - **The shared backend test branch:**
 
   ```bash
@@ -112,9 +113,26 @@ See `README.md` for full fork setup steps including how to add your fork as a re
 
 ```bash
 git commit -F /tmp/commit-msg.md
-gh pr create --body-file /tmp/pr-body.md
-gh issue create --body-file /tmp/issue-body.md
+gh api -X PATCH 'repos/{owner}/{repo}/pulls/<n>' -F body=@/tmp/pr-body.md
+gh api 'repos/{owner}/{repo}/issues' -f title='<title>' -F body=@/tmp/issue-body.md
 ```
+
+## GitHub from the command line
+
+Use `gh api` with REST endpoints. `gh` fills in `{owner}/{repo}` in the endpoint path from the checkout. Cloud sessions refuse GitHub GraphQL, which also rules out the `gh pr`, `gh issue`, `gh search` and `gh repo view` commands. REST works in every environment, so skills use it locally too. `gh run`, `gh workflow` and `gh release` are REST-based and fine.
+
+```bash
+REPO=$(gh api 'repos/{owner}/{repo}' -q .full_name)   # for places gh doesn't expand, like a search query
+# Open PR for the current branch. Match on the branch name: the commit-to-PR endpoint misses PRs opened from forks.
+# If two forks use the same branch name, pick the PR whose head.sha is the local HEAD.
+gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --paginate -q ".[] | select(.head.ref == \"$(git branch --show-current)\") | .number"
+gh api 'repos/{owner}/{repo}/pulls/<n>'                  # title, body, head.ref, head.repo.full_name, head.sha, draft
+gh api 'repos/{owner}/{repo}/pulls/<n>/files' -q '.[].filename'
+gh api -X GET search/issues -f q="repo:$REPO is:pr is:merged merged:2026-07-01..2026-07-31"
+git fetch origin "pull/<n>/head:pr-<n>"                  # a PR's code without checking it out
+```
+
+Two things have no REST endpoint: resolving review threads and the org project board. Locally, use GraphQL for those. In a cloud session the GraphQL refusal names the session's own route for review threads; the project board is out of reach, so skip board steps and say so. Don't build a way around that (a proxy, or a workflow dispatched to do it), since cloud sessions are scoped to this repository on purpose.
 
 ## Work Tracking
 
@@ -125,6 +143,22 @@ Ideas progress through GitHub tools in stages — don't skip them:
 - **Milestones** — related issues grouped into a major prioritized push
 
 Promote a discussion to issue(s) only once the solution is refined; create a milestone only when a group of issues becomes the team's next big push.
+
+The team board is an org-level GitHub Project with a Status field (Backlog, Up Next, In Progress, Done). Board status is left to the project's built-in workflows, not set by hand from skills or scripts.
+
+Design decisions and "revisit later" notes go in the issue or PR, not local memory: GitHub is the durable record.
+
+When an issue calls data "stale" or "old", check the source's release schedule first. Public health data routinely lags by one to several years, and that is not a defect.
+
+## Writing for users
+
+This applies to UI copy, methodology text, chart and table labels, and any column or metric name that reaches the screen.
+
+- Use person-first language: "people with diabetes", "people experiencing homelessness", "people with a substance use disorder", not "diabetics", "the homeless" or "addicts".
+- Name who is affected: "communities with lower incomes", "rural communities", not "vulnerable populations" or an unqualified "at-risk". Don't use "minority" as a noun; name the groups, following the source's own framing.
+- Race and ethnicity labels come from the shared constants (`frontend/src/data/utils/Constants.ts`, `python/ingestion/standardized_columns.py`), never hand-typed.
+- Instructions don't assume sight or a mouse: no "see the chart" or "click here".
+- Describe a source's data and methods accurately and without editorializing.
 
 ## Commands
 
@@ -170,6 +204,16 @@ All of the following run automatically on `git commit`:
 - **dotenv-linter** — lints `.env` files
 
 ## Writing Skills
+
+A skill is a workflow: the steps, their order, the gates between them, and what to report. Keep everything else out of it.
+
+- Conventions, file locations, symbol names, design tokens and dev commands live in the CLAUDE.md files. A skill tells the agent which CLAUDE.md to read; it doesn't restate them, because a copy goes stale the moment the code changes.
+- Derive at run time what the repo already records: which DAG a datasource maps to, which paths deploy, which recipe quotes a file. Don't keep a table of it.
+- Name a path or symbol only when the step itself acts on it.
+- GitHub calls follow "GitHub from the command line" above.
+- Keep the rule and drop the incident ("this broke on PR #NNNN") unless the reason isn't clear from the rule.
+- No model names or commit trailers; the harness adds attribution.
+- Changes to skills or CLAUDE.md ship in their own PR, on a branch cut from `main`.
 
 Never put a literal `$0`, `$1`, `$2`... in a `.claude/skills/*/SKILL.md`. Claude Code substitutes those with the words of the skill's arguments, so `/pr and then ...` turns `awk '{print $1}'` into `awk '{print then}'`. Use `cut -f1` (tab-separated, like `git remote -v`) or `cut -d' ' -f2` instead.
 

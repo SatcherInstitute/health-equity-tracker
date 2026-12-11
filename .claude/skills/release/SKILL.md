@@ -1,371 +1,137 @@
 ---
 name: release
 model: sonnet
-description: Cut a new production release — pre-flight checks, auto-increment tag, publish GitHub release, monitor prod deploy, verify prod loads, targeted Playwright smoke tests, then trigger nightly E2E. Use when the user wants to ship a release or run /release.
+description: Cut a production release. Runs pre-flight checks, picks the next tag, gets the user's go-ahead, publishes the GitHub release, watches the prod deploy, smoke-tests prod with Playwright, then starts the nightly E2E run. Use when the user wants to ship a release, or runs /release.
 ---
 
 # /release
 
-Cut a new production release of Health Equity Tracker: verify dev is healthy, create the next incremental release tag with auto-generated GitHub release notes, wait for the prod deploy to complete, verify the production site, and kick off the nightly E2E suite.
+Ship `main` to production: confirm dev is healthy, publish the next release tag with generated notes, watch the prod deploy, check prod, and start the nightly E2E run.
+
+The prod deploy runs in the private repo `SatcherInstitute/health-equity-tracker-prod`. A cloud session can only reach this repository, so it can't watch that deploy. Tell the user that up front, and have them watch it or run `/release` locally.
 
 ---
 
-## Step 1 — Pre-flight: branch and CI sanity
+## Step 1: Pre-flight
 
-Confirm local main is up to date with origin:
-
-```bash
-git fetch origin main
-git status
-```
-
-If the local branch is not `main` or is behind `origin/main`, print a warning and ask the user to confirm before continuing.
-
-Check that all CI checks on the latest commit to `main` passed:
+One call:
 
 ```bash
-gh run list --branch main --limit 8 --json name,status,conclusion,createdAt \
-  --jq '.[] | "\(.conclusion // .status) \(.name)"'
+git fetch --tags origin main --quiet
+git status -sb | head -1
+echo "=== latest runs on main ==="
+gh run list --branch main --limit 20 --json workflowName,status,conclusion,createdAt \
+  -q 'group_by(.workflowName) | map(sort_by(.createdAt) | last) | .[] | "\(.conclusion // .status)  \(.workflowName)"'
+echo "=== last dev E2E ==="
+gh run list --workflow e2eDev.yml --branch main --limit 1 --json status,conclusion,url -q '.[0]'
+echo "=== recent tags ==="
+git for-each-ref --sort=-version:refname --format='%(refname:short) %(taggerdate:iso8601)' 'refs/tags/ReleaseV*' | grep -v -- -test | head -5
 ```
 
-If any run shows `failure` or `cancelled` (ignore `in_progress` for the nightly cron):
-- Print which workflow failed
-- Stop and ask the user whether to proceed anyway
-
-Check the most recent dev E2E run:
-
-```bash
-gh run list --workflow=e2eDev.yml --branch main --limit 3 \
-  --json status,conclusion,createdAt,url \
-  --jq '.[0] | "status=\(.status) conclusion=\(.conclusion // "pending") url=\(.url)"'
-```
-
-If conclusion is `failure`: stop and report. If `in_progress`: note it and ask the user whether to proceed.
+- Not on `main`, or behind `origin/main`: warn and ask before continuing.
+- A failed or cancelled workflow on `main`: name it and ask whether to proceed.
+- Dev E2E failed: stop and report. Still running: say so and ask.
 
 ---
 
-## Step 2 — Determine next release tag and changelog base
+## Step 2: Pick the tag and the changelog base
 
-Fetch all tags and find the latest `ReleaseVX.XX` tag (exclude `-test` suffixes):
+- `PREV_TAG` is the highest `ReleaseV<major>.<minor>` tag. `NEW_TAG` increments the minor part, keeping its zero padding (`ReleaseV4.030` becomes `ReleaseV4.031`).
+- `DIFF_BASE` is the last tag whose prod deploy succeeded. Compare the tag dates with the successful release runs in the prod repo:
 
-```bash
-git fetch --tags origin
-git tag --sort=-version:refname | grep -E '^ReleaseV[0-9]+\.[0-9]+$' | head -3
-```
+  ```bash
+  gh run list --repo SatcherInstitute/health-equity-tracker-prod --limit 10 --json name,conclusion,createdAt,url \
+    -q '.[] | select(.name | test("release"; "i")) | "\(.conclusion // "running") \(.createdAt) \(.url)"'
+  ```
 
-Parse the version number of the highest tag (e.g. `ReleaseV4.030` -> major=4, minor=30). Increment the minor by 1. Zero-pad to match the existing width. Construct `NEW_TAG` (e.g. `ReleaseV4.031`).
-
-**Then check whether the highest existing tag actually deployed successfully to prod.** A tag that was published but whose prod deploy failed is still the correct base for incrementing the version number -- but NOT the correct base for the changelog diff. Shipping a new tag without including those changes in the diff means the release notes will be incomplete and the user won't know what they're actually shipping.
-
-Check the prod repo for the most recent release workflow run:
-
-```bash
-PROD_REPO="SatcherInstitute/health-equity-tracker-prod"
-gh run list --repo "$PROD_REPO" --limit 10 \
-  --json name,status,conclusion,url,createdAt \
-  --jq '[.[] | select(.name | test("release"; "i"))] | .[0:3] | .[] | "\(.conclusion // .status) \(.createdAt) \(.url)"'
-```
-
-Find the most recent run with `conclusion == "success"`. Then find which release tag triggered it by correlating timestamps. Use `git for-each-ref` (not `git tag`) because it includes tagger dates:
-
-```bash
-git for-each-ref --sort=-version:refname \
-  --format='%(refname:short) %(taggerdate:iso8601)' \
-  'refs/tags/ReleaseV*' | grep -v '\-test' | head -5
-```
-
-Compare each tag's date against the successful workflow run's `createdAt` to find the tag that triggered it.
-
-Set two variables:
-- `PREV_TAG`: the highest existing tag (used for version increment only)
-- `DIFF_BASE`: the last tag whose prod deploy succeeded (used for changelog diff)
-
-If `DIFF_BASE != PREV_TAG`, there are one or more tags whose deploys failed. Print a clear warning:
-
-```
-WARNING: $PREV_TAG was tagged but its prod deploy failed (or is unverified).
-New tag will be $NEW_TAG.
-Changelog will diff from $DIFF_BASE (last confirmed successful deploy) — this includes all changes from $DIFF_BASE through HEAD, across $N failed/skipped releases.
-Never re-run a failed deploy. Always cut a new tag so the release history stays accurate.
-```
-
-If all recent tags deployed successfully, `DIFF_BASE == PREV_TAG` and there is nothing special to note.
-
-Store `PREV_TAG`, `DIFF_BASE`, and `NEW_TAG` for use in later steps. Do not ask for confirmation here -- the single consent gate in Step 4 covers both the tag and the changelog.
+If `DIFF_BASE` differs from `PREV_TAG`, some tags never reached prod. Warn the user that this release carries every change since `DIFF_BASE`. Never rerun a failed deploy; a new tag keeps the history accurate.
 
 ---
 
-## Step 3 — Quick Playwright smoke check against dev
+## Step 3: Smoke-test dev
 
-Run a lightweight smoke check against `dev.healthequitytracker.org` to confirm the site is up and serving real content before cutting the release.
-
-Write a temp test file at `frontend/playwright-tests/_release_dev_smoke.spec.ts`:
-
-```ts
-import { test, expect } from './utils/fixtures'
-
-const BASE = 'https://dev.healthequitytracker.org'
-
-test('dev: homepage loads with nav', async ({ page }) => {
-  await page.goto(BASE)
-  await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 15000 })
-})
-
-test('dev: explore data page renders a chart', async ({ page }) => {
-  await page.goto(`${BASE}/exploredata?mls=1.diabetes-3.00&group1=All`)
-  await expect(page.locator('#rate-chart')).toBeVisible({ timeout: 30000 })
-})
-```
-
-Run it:
+Write a temporary spec at `frontend/playwright-tests/_release_smoke.spec.ts` with two checks: the home page shows its navigation, and one Explore Data report renders a chart. Take the URL and selectors from an existing spec in `frontend/playwright-tests/`, not from memory. Then run it:
 
 ```bash
-cd frontend
-npx playwright install chromium 2>/dev/null
-E2E_BASE_URL=https://dev.healthequitytracker.org npx playwright test \
-  playwright-tests/_release_dev_smoke.spec.ts \
-  --project=E2E_NIGHTLY --reporter=line 2>&1
+cd frontend && E2E_BASE_URL=https://dev.healthequitytracker.org npx playwright test playwright-tests/_release_smoke.spec.ts --project=E2E_NIGHTLY --reporter=line
 ```
 
-Clean up:
-
-```bash
-rm frontend/playwright-tests/_release_dev_smoke.spec.ts
-```
-
-If either test fails: stop and report. Do not cut the release against a broken dev site.
+Keep the file for Step 6. If dev fails, stop; don't release on a broken dev site.
 
 ---
 
-## Step 4 — Release summary and consent
+## Step 4: Show what ships and get consent
 
-All pre-checks have passed. Before publishing, show the user exactly what is about to ship.
-
-Fetch the commits between `DIFF_BASE` and HEAD:
-
-```bash
-git log "$DIFF_BASE"..HEAD --oneline --no-merges
-```
-
-**Exclude tooling-only commits** — commits whose only changed paths are `.claude/`, `CLAUDE.md`, or similar non-deployed paths do not ship to users and should not appear in the user-facing summary. List them separately as "Tooling (not deployed)" if present.
-
-Group the remaining commits by prefix (`feat`, `fix`, `chore`, `docs`, `refactor`, etc.) and print a short summary:
+List `git log --oneline --no-merges "$DIFF_BASE"..origin/main`. Commits that touch only non-deploy paths (see `/pre-release`, Step 2) go under "Tooling (not deployed)". Group the rest by prefix:
 
 ```
-Ready to publish $NEW_TAG  (previous tag: $PREV_TAG, changelog from: $DIFF_BASE)
-
-[if DIFF_BASE != PREV_TAG]
-NOTE: $PREV_TAG deploy failed — this release includes all changes since $DIFF_BASE.
+Ready to publish $NEW_TAG (previous: $PREV_TAG, changes since: $DIFF_BASE)
+[NOTE: $PREV_TAG never deployed; this release includes everything since $DIFF_BASE]
 
 Features
-  - <commit subject>
-
+  - <subject, 80 characters at most>
 Fixes
-  - <commit subject>
+  - ...
+Other
+  - ...
+Tooling (not deployed)
+  - ...
 
-Other (chore/docs/refactor/etc.)
-  - <commit subject>
-
-$N commits since $DIFF_BASE
-Dev smoke: passed
-CI: all green
+<N> commits. Dev smoke: passed. CI: <state>.
 ```
 
-Omit any group that has no commits. Keep subjects to one line each -- truncate at 80 chars if needed.
-
-Then ask:
-> "Publish $NEW_TAG to production? (yes/no)"
-
-Wait for an explicit "yes" before continuing. Any other answer stops the skill.
+Ask: "Publish $NEW_TAG to production?" Continue only on an explicit yes.
 
 ---
 
-## Step 5 — Publish the GitHub release
-
-Create the release using GitHub's built-in note generation (compares commits between the previous tag and HEAD):
+## Step 5: Publish and watch the deploy
 
 ```bash
-NEW_TAG="<new tag from Step 2>"
-DIFF_BASE="<diff base from Step 2>"
-
-gh release create "$NEW_TAG" \
-  --title "$NEW_TAG" \
-  --generate-notes \
-  --notes-start-tag "$DIFF_BASE" \
-  --latest
+gh release create "$NEW_TAG" --title "$NEW_TAG" --generate-notes --notes-start-tag "$DIFF_BASE" --latest
 ```
 
-If `DIFF_BASE != PREV_TAG`, the generated notes will correctly span all commits since the last successful deploy -- not just since the failed tag.
+This starts `triggerRelease.yml`, which kicks off the deploy in the prod repo. Use GitHub's generated notes; don't hand-write them.
 
-This publishes the release immediately and automatically triggers `triggerRelease.yml`, which dispatches a `release-triggered` event to the production repo to begin the prod deploy.
+For each tag between `DIFF_BASE` and `PREV_TAG` that never deployed, put this at the top of its release notes, leaving its title and latest flag alone:
 
-Print the release URL returned by `gh release create`.
+```
+> [!WARNING]
+> **Deploy failed.** This tag was published but never deployed to production. Its changes shipped in $NEW_TAG.
+```
+
+(`gh release view <tag> --json body -q .body`, then `gh release edit <tag> --notes-file <file>`.)
+
+Find the new release run in the prod repo (it can take a minute or two to appear, using the Step 2 listing) and wait on it with `gh run watch <id> --repo SatcherInstitute/health-equity-tracker-prod --exit-status` via `run_in_background`. If it fails, give the URL and stop. If no run appears within three minutes, ask the user how to continue.
 
 ---
 
-## Step 5b — Annotate any failed-deploy tags
+## Step 6: Smoke-test prod
 
-If `DIFF_BASE != PREV_TAG`, there are one or more tags between `DIFF_BASE` and `PREV_TAG` (inclusive of `PREV_TAG`, exclusive of `DIFF_BASE`) whose deploys failed. Annotate each one so the release history is self-documenting.
+Read the release notes (`gh release view "$NEW_TAG" --json body -q .body`). Add one shallow check to the temporary spec for each of the most notable user-facing features, up to five: a visible element or a URL param is enough. Run the spec with `E2E_BASE_URL=https://healthequitytracker.org`, then delete it.
 
-For each failed tag, fetch its current release notes and prepend a warning block:
-
-```bash
-FAILED_TAG="<each tag between DIFF_BASE and PREV_TAG>"
-
-CURRENT_BODY=$(gh release view "$FAILED_TAG" --json body -q .body)
-
-HEADER="> [!WARNING]
-> **Deploy failed.** This tag was published but never successfully deployed to production. Its changes shipped in $NEW_TAG."
-
-gh release edit "$FAILED_TAG" --notes "${HEADER}
-
-${CURRENT_BODY}"
-```
-
-Run this for every failed tag (there may be more than one if multiple tags piled up). Do not alter the title or latest flag on the failed tags -- just prepend the warning to the body.
+The release is already live, so failures here are warnings for a human to investigate, not blockers. Report each test's result.
 
 ---
 
-## Step 6 — Monitor the production deploy
-
-Fetch the workflow run in the prod repo that was triggered by the release event. It may take 1-2 minutes to appear:
+## Step 7: Start the nightly E2E run
 
 ```bash
-PROD_REPO="SatcherInstitute/health-equity-tracker-prod"
-
-# Poll until the release-triggered run appears (up to 3 minutes)
-for i in $(seq 1 18); do
-  RUN=$(gh run list --repo "$PROD_REPO" --limit 5 \
-    --json name,status,conclusion,url,databaseId \
-    --jq '[.[] | select(.name | test("release"; "i"))] | first | select(. != null) | "\(.databaseId) \(.status) \(.conclusion // "pending") \(.url)"' 2>/dev/null)
-  echo "[$i/18] $RUN"
-  echo "$RUN" | cut -d' ' -f2 | grep -qE "^completed" && break
-  echo "$RUN" | cut -d' ' -f2 | grep -qE "^in_progress|^queued|^waiting" && sleep 10 && continue
-  # Not found yet
-  sleep 10
-done
-```
-
-Once found, poll until it completes (Cloud Run deploys can take 5-15 minutes if Terraform resources changed):
-
-```bash
-RUN_ID=$(echo "$RUN" | cut -d' ' -f1)
-gh run watch "$RUN_ID" --repo "$PROD_REPO" --exit-status
-```
-
-If the deploy fails: print the URL and stop. Do not proceed to prod verification.
-
-If the deploy workflow is not found after 3 minutes: warn the user and ask whether to continue manually.
-
----
-
-## Step 7 — Parse release notes for smoke test targets
-
-Fetch the generated release notes to identify which features landed:
-
-```bash
-gh release view "$NEW_TAG" --json body -q .body
-```
-
-Scan the release notes for commits that include `feat(`, `fix(`, or other notable changes. Extract up to 5 of the most significant ones (prefer `feat` over `fix`, prefer frontend over backend). These will inform the targeted Playwright assertions in Step 7.
-
-Also extract the full What's Changed list to include in the final summary.
-
----
-
-## Step 8 — Playwright smoke against production
-
-Write a temp test file at `frontend/playwright-tests/_release_prod_smoke.spec.ts`.
-
-Always include these baseline assertions:
-
-```ts
-import { test, expect } from './utils/fixtures'
-
-const BASE = 'https://healthequitytracker.org'
-
-test('prod: homepage loads with nav', async ({ page }) => {
-  await page.goto(BASE)
-  await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 15000 })
-  await expect(page).toHaveTitle(/Health Equity Tracker/i)
-})
-
-test('prod: explore data page renders', async ({ page }) => {
-  await page.goto(`${BASE}/exploredata?mls=1.diabetes-3.00&group1=All`)
-  await expect(page.locator('#rate-chart')).toBeVisible({ timeout: 30000 })
-})
-```
-
-Then add one targeted assertion per notable `feat` commit from Step 7. Base each on what the commit description implies changed. For example:
-- A tooltip feature -> assert a tooltip appears on chart hover
-- A geo-selector feature -> assert the geo picker renders
-- A landing page change -> assert specific content on the home page
-
-Keep assertions shallow: a visible element or URL param is sufficient. This is a smoke check, not a regression suite.
-
-Run against prod:
-
-```bash
-cd frontend
-E2E_BASE_URL=https://healthequitytracker.org npx playwright test \
-  playwright-tests/_release_prod_smoke.spec.ts \
-  --project=E2E_NIGHTLY --reporter=line 2>&1
-```
-
-Clean up:
-
-```bash
-rm frontend/playwright-tests/_release_prod_smoke.spec.ts
-```
-
-Report pass/fail per test. Failures are warnings, not blockers (the release is already live) -- but call them out clearly so a human can investigate.
-
----
-
-## Step 9 — Trigger the nightly prod E2E
-
-Dispatch the scheduled nightly E2E workflow to run immediately against prod:
-
-```bash
-gh workflow run e2eScheduled.yml --repo SatcherInstitute/health-equity-tracker --ref main
-```
-
-Then fetch the newly triggered run ID and print its URL:
-
-```bash
-sleep 5
-gh run list --workflow=e2eScheduled.yml --limit 3 \
-  --json status,url,createdAt \
-  --jq '.[0] | "status=\(.status) url=\(.url)"'
+gh workflow run e2eScheduled.yml --ref main
+gh run list --workflow e2eScheduled.yml --limit 1 --json url -q '.[0].url'
 ```
 
 ---
 
-## Step 10 — Final summary
-
-Print a release summary:
+## Step 8: Summary
 
 ```
-Release: <tag>
-GitHub release: <url>
+Release: <tag> (<release URL>)
 Prod deploy: completed
-Prod smoke tests: <X passed, Y failed>
-Nightly E2E: triggered — <run url>
+Prod smoke: <passed>/<total>
+Nightly E2E: <run URL>
 
 What's Changed:
-<paste the What's Changed block from the release notes>
+<the release notes' list>
 ```
 
-If any backend pipeline changes shipped in this release (any commit touching `python/`, `run_ingestion/`, `run_gcs_to_bq/`, or `.github/workflows/dag*.yml`): print a reminder:
-
-> "Backend pipeline changes detected. If any data sources changed, rerun the affected DAG workflows from the production repo's GitHub Actions tab."
-
----
-
-## Notes
-
-- Tags and releases go directly to `origin` (SatcherInstitute); that is correct and intentional for releases. Feature branches follow the Git Workflow section of the root `CLAUDE.md`.
-- The `--generate-notes` flag uses GitHub's comparison between `--notes-start-tag` and HEAD to build the changelog automatically. Do not manually craft release notes.
-- Only `Set as the latest release` should be set (no pre-release flag). `--latest` in the CLI maps to this.
-- The prod deploy is in a private repo (`health-equity-tracker-prod`). Access via `gh run list --repo SatcherInstitute/health-equity-tracker-prod` works as long as the user has access to that repo.
-- Playwright failures in Step 8 are warnings only -- the release is already published and the prod deploy has completed. Surface them clearly but do not imply the release can be rolled back automatically.
+If any pipeline or datasource code shipped, remind the user to rerun the affected DAGs from the prod repo's Actions tab.

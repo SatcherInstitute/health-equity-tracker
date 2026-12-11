@@ -1,269 +1,126 @@
 ---
 name: merge
 model: sonnet
-description: Force-merge an open PR to main (bypassing review requirements), delete the local branch, pull the updated main, and push it to the personal fork remote. Use when the user wants to close out a PR without waiting for review, or run /merge.
+description: Merge an open PR to main without waiting for review (admin squash merge), clean up its branch, sync local main and the personal fork, close issues the PR resolved, offer follow-up issues, refresh the ReadMe recipes, and offer a DAG rerun when pipeline output changed. Use when the user wants to close out a PR without waiting for review, or runs /merge.
 ---
 
 # /merge
 
-Force-merge a PR, sync local main, and push to the personal fork.
+Squash-merge a PR as an admin, then tidy up everything the merge leaves behind.
 
-The user may pass a PR number as an argument (e.g. `/merge 4764`). If none is given, detect the open PR from the current branch.
+The user may pass a PR number (`/merge 4764`). With a number, proceed without asking. With none, use the current branch's open PR, and confirm it with the user first.
+
+GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`.
 
 ---
 
-## Step 1 — Identify the PR and derive fork remote
+## Step 1: Check the PR and the repo's health
+
+One call:
 
 ```bash
-gh pr view [<number>] --json number,title,body,headRefName,baseRefName,state
+N=<number>
+echo "=== pr ===";       gh api "repos/{owner}/{repo}/pulls/$N" -q '{title, body, state, draft, base: .base.ref, head_ref: .head.ref, head_repo: .head.repo.full_name}'
+echo "=== files ===";    gh api "repos/{owner}/{repo}/pulls/$N/files" --paginate -q '.[].filename'
+echo "=== reviews ===";  gh api "repos/{owner}/{repo}/pulls/$N/reviews" -q '.[] | {user: .user.login, state, submitted_at, body}'
+echo "=== comments ==="; gh api "repos/{owner}/{repo}/pulls/$N/comments" -q '.[] | {user: .user.login, path, line, created_at, body}'
+echo "=== failing non-PR workflows (latest run of each) ==="
+gh run list --limit 300 --json workflowName,event,headBranch,conclusion,status,createdAt,url \
+  --jq '[.[] | select(.event != "pull_request" and .status == "completed")] | group_by(.workflowName) | map(sort_by(.createdAt) | last)
+        | .[] | select(.conclusion != "success" and .conclusion != "skipped") | {workflowName, headBranch, conclusion, createdAt, url}'
 ```
 
-Confirm:
-- `state` is `OPEN`
-- `baseRefName` is `main`
+- Stop if the PR isn't open or its base isn't `main`.
+- Say in one plain sentence what the PR does.
+- If reviews or comments arrived that nobody has answered (bots often post late), stop and ask whether to address them first.
+- List any failing workflows (name, branch, conclusion, date, link). A failure on `infra-test` may be someone's backend test in progress, so say so. This is a warning, not a gate; otherwise say "CI on main: all green".
 
-If the PR is already merged or closed: print a message and stop.
+---
 
-**Output one sentence describing what this PR does** — plainest possible language, no jargon. Read the title and body to derive it. Say it as your first line of output so the user immediately knows you're merging the right thing.
+## Step 2: Merge
 
-Derive the personal fork remote:
+```bash
+gh api -X PUT "repos/{owner}/{repo}/pulls/$N/merge" -f merge_method=squash -q .sha
+```
+
+An admin's merge bypasses required reviews and checks. If GitHub refuses, show the error and stop.
+
+---
+
+## Step 3: Clean up branches and sync main
+
+```bash
+HEAD_REF=<head_ref>; HEAD_REPO=<head_repo>
+PUSH_REMOTE=$(git remote -v | grep '(push)' | grep -iE "github\.com[/:]$HEAD_REPO(\.git)?[[:space:]]" | head -1 | cut -f1)
+[ -n "$PUSH_REMOTE" ] && git push "$PUSH_REMOTE" --delete "$HEAD_REF"
+git checkout main && git fetch origin main && git reset --hard origin/main
+git branch -D "$HEAD_REF" 2>/dev/null
+```
+
+`reset --hard` is right here: a squash merge always leaves local `main` diverged, and the merged work is on `origin`. If you were on the feature branch with uncommitted changes, stop and ask before switching.
+
+Outside a cloud session, push `main` to the user's fork, the remote whose URL holds their GitHub login. It needs `--force` because the fork still has the pre-squash commits:
 
 ```bash
 GH_USER=$(gh api user -q .login)
-FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]${GH_USER}/" | head -1 | cut -f1)
+FORK_REMOTE=$(git remote -v | grep -i "github.com[/:]$GH_USER/" | head -1 | cut -f1)
+[ -n "$FORK_REMOTE" ] && git push "$FORK_REMOTE" main --force
 ```
 
-If `FORK_REMOTE` is empty, print a warning and ask the user to identify their fork remote with `git remote -v`. In a cloud session (`CLAUDE_CODE_REMOTE=true`) there is no fork to sync; skip Step 5 and say so in the final summary.
-
-When the user explicitly passed a PR number with the `/merge` command, proceed without asking for confirmation. Only ask if the PR number was auto-detected from the current branch (i.e. no argument was given).
+In a cloud session there is no fork; skip this and say so.
 
 ---
 
-## Step 1b — Final review check for delayed comments
+## Step 4: Close what the PR resolved
 
-Before merging, do one last check for new reviews or comments that may have arrived since /pr completed (CodeRabbit and other bots sometimes submit delayed reviews):
+GitHub closes issues named with a closing keyword (`Closes #N`, `Fixes #N` and so on) by itself, and the project's workflows move them on the board. For other issues:
 
-```bash
-REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-echo "=== reviews ===" && \
-gh api repos/$REPO/pulls/<number>/reviews \
-  --jq '[.[] | {user: .user.login, state: .state, body: .body}]' && \
-echo "=== inline comments ===" && \
-gh api repos/$REPO/pulls/<number>/comments \
-  --jq '[.[] | {user: .user.login, path: .path, line: .line, body: .body}]'
-```
+- **Mentioned in the body without a closing keyword:** read the issue (`gh api "repos/{owner}/{repo}/issues/<n>"`). If the merged diff clearly finishes what it describes, close it with a comment:
 
-If any new unresolved review threads or comments exist: stop and ask the user whether to address them before merging.
-
----
-
-## Step 1c — Check prod and dev CI health
-
-Check the latest completed run of every non-PR workflow (main pushes and the dev deploy, release/prod deploys, scheduled crons and E2E, DAG runs):
-
-```bash
-gh run list --limit 300 --json workflowName,event,headBranch,conclusion,status,createdAt,url \
-  --jq '[.[] | select(.event != "pull_request" and .status == "completed")]
-        | group_by(.workflowName) | map(sort_by(.createdAt) | last)
-        | .[] | select(.conclusion != "success" and .conclusion != "skipped")
-        | {workflowName, event, headBranch, conclusion, createdAt, url}'
-```
-
-If anything comes back, alert the user up front with a short list (workflow name, branch, conclusion, date, link). Runs on the `infra-test` branch may be someone's in-progress backend test rather than a real dev failure; say so for those. This is an alert, not a gate: continue with the merge unless the user says otherwise. If nothing comes back, say "Prod/dev CI: all green" in one line.
-
----
-
-## Step 2 — Force-merge the PR
-
-```bash
-gh pr merge <number> --squash --admin --delete-branch
-```
-
-- `--admin`: bypasses required review checks and branch protection rules
-- `--squash`: squash all commits into one on main
-- `--delete-branch`: deletes the remote branch after merge
-
-If the merge fails: print the full error and stop. Do not proceed.
-
----
-
-## Step 3 — Delete the local branch (if applicable)
-
-Check whether the branch exists locally:
-
-```bash
-git branch --list <headRefName>
-```
-
-If the branch exists and is not the currently checked-out branch: delete it.
-
-```bash
-git branch -d <headRefName>
-```
-
-If that fails (branch not fully merged in git's view due to squash): use force:
-
-```bash
-git branch -D <headRefName>
-```
-
-If we're currently on the feature branch: switch to main first, then delete.
-
-```bash
-git checkout main
-git branch -D <headRefName>
-```
-
----
-
-## Step 4 — Pull updated main
-
-```bash
-git fetch origin main
-git reset --hard origin/main
-```
-
-After a squash merge, local main always diverges (N commits become 1 on origin), so `--ff-only` will always fail. `reset --hard` is correct and safe here — local commits are already represented in the squash on origin.
-
----
-
-## Step 5 — Push main to personal fork
-
-```bash
-git push $FORK_REMOTE main --force
-```
-
-Force-push is required after a squash merge because the fork's main still has the pre-squash commits.
-
----
-
-## Step 6 — Update linked issues on the project board
-
-This repo's project board is `SatcherInstitute` org project number 5 (id `PVT_kwDOBCaVcM4BeXhW`), Status field id `PVTSSF_lADOBCaVcM4BeXhWzhYyS0g`, with options `Backlog` (`f75ad846`), `Up Next` (`d6a0bd53`), `In Progress` (`47fc9ee4`), `Done` (`98236657`).
-
-GitHub's native "Item closed" project automation already moves an issue to **Done** the moment it closes via a recognized keyword (`Closes #NNNN`, `Fixes #NNNN`, etc). That case needs no action here — just identify it:
-
-```bash
-gh pr view <number> --json body,closingIssuesReferences \
-  --jq '{body, autoClosing: [.closingIssuesReferences[].number]}'
-```
-
-For every other bare `#NNNN` reference in the PR body that is **not** in `autoClosing`, read the issue and use judgement against the merged diff:
-
-```bash
-gh issue view <n> --json number,title,body,state
-```
-
-- **Fully resolved but not tagged with a closing keyword** (the PR body mentions `#NNNN` in passing, but the diff clearly finishes what the issue describes): close it and move it to Done yourself.
   ```bash
-  gh issue close <n> --comment "Resolved by #<pr_number>."
-  ITEM_ID=$(gh api graphql -f query='{ organization(login: "SatcherInstitute") { projectV2(number: 5) { items(first: 100) { nodes { id content { ... on Issue { number } } } } } } }' -q ".data.organization.projectV2.items.nodes[] | select(.content.number == <n>) | .id")
-  gh api graphql -f query="mutation { updateProjectV2ItemFieldValue(input: { projectId: \"PVT_kwDOBCaVcM4BeXhW\" itemId: \"$ITEM_ID\" fieldId: \"PVTSSF_lADOBCaVcM4BeXhWzhYyS0g\" value: { singleSelectOptionId: \"98236657\" } }) { projectV2Item { id } } }"
+  gh api "repos/{owner}/{repo}/issues/<n>/comments" -f body="Resolved by #$N." > /dev/null && \
+  gh api -X PATCH "repos/{owner}/{repo}/issues/<n>" -f state=closed -f state_reason=completed -q .html_url
   ```
-- **Not obviously resolved** (referenced in passing, partial progress, a "found while working on this" aside): leave it — it's a candidate for Step 7, not a silent Done move. Don't guess.
 
-**Also check for issues never mentioned in the body at all.** A PR body can be completely silent on the issue it was tackled from (no `Closes`, no bare `#NNNN` — this has happened: PR #5129 resolved #5127 without referencing it anywhere). Text-scanning the body alone misses this, so cross-check the board directly:
+- **Not mentioned at all:** a PR can resolve an issue it never names. Compare the PR author's open assigned issues (`gh api "repos/{owner}/{repo}/issues?assignee=<author>&state=open"`) with the diff, and treat a clear match the same way.
 
-```bash
-gh api graphql -f query='{ organization(login: "SatcherInstitute") { projectV2(number: 5) { items(first: 100) { nodes { id fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } content { ... on Issue { number title state } } } } } } }' \
-  --jq '.data.organization.projectV2.items.nodes[] | select(.fieldValueByName.name == "In Progress") | .content'
-```
-
-For each "In Progress" issue, compare its title and scope against the merged PR's title and diff. A close title match or a diff that visibly implements the issue's stated scope is a candidate even with zero textual reference — use the same judgement as above (read the issue body, compare to the actual changed files) before closing it. Do not close on title similarity alone; confirm the diff actually does what the issue describes.
+Close an issue only when the diff does what the issue's body asks; a similar title isn't enough. Leave partial or incidental progress alone.
 
 ---
 
-## Step 7 — Confirm follow-up items with the user
+## Step 5: Offer follow-ups
 
-Scan the PR body/diff and anything surfaced in Step 6 for deferred work: language like "follow-up", "out of scope", "revisit later", "TODO", "deferred," or a new problem noticed but not fixed while building this PR.
-
-If candidates exist, ask the user with `AskUserQuestion` (multiSelect) before touching anything — this is a prioritization call, not a mechanical one:
-
-```bash
-gh issue edit <n> --add-assignee @me
-gh api graphql -f query="mutation { updateProjectV2ItemFieldValue(input: { projectId: \"PVT_kwDOBCaVcM4BeXhW\" itemId: \"$ITEM_ID\" fieldId: \"PVTSSF_lADOBCaVcM4BeXhWzhYyS0g\" value: { singleSelectOptionId: \"d6a0bd53\" } }) { projectV2Item { id } } }"
-```
-
-Only run the assign/move mutation for items the user actually selected. If nothing reads as an obvious follow-up, skip this step and say so briefly rather than forcing a suggestion.
+Look through the PR body, the diff and Step 4 for deferred work: "follow-up", "out of scope", "revisit later", "TODO", or a problem noticed but not fixed. If there are candidates, ask with `AskUserQuestion` (multiSelect) which ones to pick up. Assign the user to each issue they choose (`gh api "repos/{owner}/{repo}/issues/<n>/assignees" -f "assignees[]=$GH_USER"`). If nothing reads as a follow-up, say so in one line.
 
 ---
 
-## Step 7b — Refresh the ReadMe contributor recipes
+## Step 6: Refresh the ReadMe recipes
 
-If the merged PR touched `frontend/src/` or `frontend/.env*`, invoke the `update-recipes` skill with the PR number (`/update-recipes <number>`). It syncs code tabs and highlights via `scripts/readme_recipes/sync_recipes.py` and flags prose drift. Local main is already at the merge commit (Step 4), so it reads the merged code. Otherwise skip this step.
-
-Do not pre-check `README_API_KEY` to decide whether to invoke the skill. The script resolves the key from the environment or from `.env.secrets` at the repo root and reports a missing one as its own exit code. Testing the variable in a bash shell gives a false negative, which is how this step got skipped on PR #5311 and left the recipes drifted with nothing failing.
+If the PR touched `frontend/src/` or `frontend/.env*`, run `/update-recipes $N`. Local `main` is already at the merge commit. Don't check for an API key first; the script reports a missing key itself.
 
 ---
 
-## Step 8 — Flag a likely DAG rerun for backend data changes
+## Step 7: Offer a DAG rerun for pipeline changes
 
-Check which files the merged PR touched:
+If the PR changed what a datasource writes (`python/datasources/` or `python/ingestion/`, beyond comments, types or tests; read the diff if unsure), the data won't change until its DAG runs. Find the DAG as the root `CLAUDE.md` describes (its `WORKFLOW_ID` matches the datasource's `get_id()`), then ask:
 
-```bash
-gh pr view <number> --json files --jq '.files[].path'
-```
+> "This PR changed `<file>`, which changes `<dataset>` output. Want me to rerun `<dag>.yml` on dev?"
 
-If any path is under `python/datasources/` or `python/ingestion/` **and** the change affects data output (not just a comment, type hint, or test-only change — read the diff if unsure), the merge likely needs a DAG rerun to actually refresh the deployed data, since merging alone only ships the code.
+If yes:
 
-Map the touched datasource to its workflow: look for a `.github/workflows/dag*.yml` whose name or `on.workflow_dispatch` job references the same data source (e.g. `age_adjust_cdc_hiv.py` → `dagCdcHiv.yml`).
+1. The merge started `deployInfraTest.yml`, which redeploys the services the DAG calls. Wait for that run to finish before triggering the DAG, or it runs the old code. Watch it with `gh run watch <id> --exit-status` launched with `run_in_background`; don't poll.
+2. `gh workflow run <dag>.yml`, then find its run id with `gh run list --workflow <dag>.yml --limit 1` and watch it the same way.
+3. After a successful run, check its dataset (the DAG's `DATASET_NAME`) for tables the change left behind:
 
-```bash
-gh workflow list --all | grep -i dag
-```
+   ```bash
+   source .venv/bin/activate && python scripts/find_abandoned.py --env test --dataset <dataset> > /tmp/abandoned-test.txt 2>&1 \
+     || { echo "CHECK FAILED"; tail -5 /tmp/abandoned-test.txt; }; grep -E "^  (table|json)|^#   " /tmp/abandoned-test.txt
+   ```
 
-Ask the user before triggering anything:
-> "This PR touched `<file>`, which looks like it changes data output. Want me to rerun `<dag>.yml` against infra-test?"
-
-If they decline or no backend-data files were touched, skip to Step 10.
+   Report what it finds in two or three lines and point to the delete commands in the file. Never run them.
 
 ---
 
-## Step 9 — Wait for the auto-deploy before rerunning the DAG
+## Step 8: Summarize
 
-Merging to `main` automatically fires a `DEPLOY MAIN CODE TO INFRA-TEST GCP (DEV SITE)` workflow that redeploys the same `het-infra-test-05` project the DAG will hit. Running the DAG before that deploy finishes hits the pre-merge container and fails or silently uses stale code — indistinguishable from the fix not having worked. Confirm the deploy has completed before triggering the DAG:
-
-```bash
-DEPLOY=$(gh run list --branch main --workflow "DEPLOY MAIN CODE TO INFRA-TEST GCP (DEV SITE)" --limit 1 --json databaseId,status,conclusion,createdAt)
-DEPLOY_RUN_ID=$(echo "$DEPLOY" | jq -r '.[0].databaseId')
-echo "$DEPLOY"
-```
-
-If `status` is not `completed`, wait for it with `gh run watch "$DEPLOY_RUN_ID"` launched via the Bash tool's `run_in_background` (the harness notifies on completion — don't sleep-poll) rather than proceeding immediately. Once it's done, trigger the DAG:
-
-```bash
-gh workflow run <dag>.yml --ref infra-test
-```
-
-### Step 9b — Check for abandoned tables after the DAG run
-
-A datasource change can rename or move tables, leaving the old ones behind. `gh workflow run` prints no run ID, so look it up first:
-
-```bash
-gh run list --workflow <dag>.yml --branch infra-test --limit 1 --json databaseId,status -q '.[0]'
-```
-
-Once that run finishes (watch it with `gh run watch <run-id>` via `run_in_background`; don't sleep-poll), check its dataset (the DAG's `DATASET_NAME`) in one call:
-
-```bash
-source .venv/bin/activate && python scripts/find_abandoned.py --env test --dataset <dataset> > /tmp/abandoned-test.txt 2>&1 || { echo "CHECK FAILED"; tail -5 /tmp/abandoned-test.txt; }; grep -E "^  (table|json)|^#   " /tmp/abandoned-test.txt
-```
-
-If it prints `CHECK FAILED`, report "Abandoned: check failed" with the error lines in Step 10 (typically expired ADC credentials or a `gh` error), not "none". Otherwise, empty output means nothing abandoned; say nothing beyond the Step 10 summary. Otherwise list what it found in two or three lines and point to the delete commands in `/tmp/abandoned-test.txt`. Never run them. If the DAG run failed, skip this step: the script only judges against successful runs.
-
----
-
-## Step 10 — Confirm
-
-Print a summary:
-> "Merged PR #<number>. Local main is up to date with origin/main and pushed to $FORK_REMOTE/main. CI: <all green / failing workflows from Step 1c>. Board: <issues moved to Done, if any> <issues moved to Up Next, if any>. Recipes: <current/pushed/skipped>. DAG: <triggered/skipped/declined>. Abandoned: <none / N tables, M JSON groups / skipped / check failed>."
-
----
-
-## Notes
-
-- `--admin` bypasses all branch protection rules including required reviews. Use only when you have confirmed the PR is ready.
-- Never force-push to `origin/main` (SatcherInstitute). The merge goes through `gh pr merge`, not a direct push.
-- If the PR is on a non-main base branch: stop and warn the user.
-- Step 6 only needs to run once per merge — don't re-derive the project/field/option IDs, they're fixed for this repo (same ones `/tackle` uses).
-- Step 8/9 only apply when the PR touches `python/datasources/` or `python/ingestion/` with real data-output impact — most PRs (frontend, docs, skills) skip straight to Step 10.
+> Merged PR #N. Local main matches origin/main (pushed to the fork / no fork in this session). CI on main: <green / failing list>. Issues closed: <list or none>. Follow-ups: <list or none>. Recipes: <current / pushed / skipped (reason)>. DAG: <ran / declined / not needed>. Abandoned: <none / counts / check failed / skipped>.

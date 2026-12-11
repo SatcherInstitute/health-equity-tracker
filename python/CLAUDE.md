@@ -11,7 +11,13 @@ pip install python/datasources/ python/ingestion/ && pytest python/tests/
 
 # Single datasource test
 pip install python/datasources/ && pytest python/tests/datasources/test_cdc_hiv.py -s
+
+# Format and lint changed files
+pre-commit run black --files <changed .py files>
+pylint <changed package>
 ```
+
+Run `black` through `pre-commit`, not a bare `black`. The pre-commit config pins the version CI uses; a venv's `black` drifts to the latest release and flags unrelated code.
 
 ## Structure
 

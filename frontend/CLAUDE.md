@@ -53,6 +53,8 @@ If you forget and push without updating the lock file, the CI will fail. If that
 >
 > Use `npm run e2e-nightly-matrix` to run the full nightly matrix locally against the live prod URL.
 
+Every PR gets a Netlify deploy preview at `https://deploy-preview-<PR number>--health-equity-tracker.netlify.app`. App routes are constants in `src/utils/internalRoutes.ts`; build preview links from those, never from memory. The app is an SPA, so every path returns 200, even a misspelled one: confirm a link by loading it and finding the changed UI on screen.
+
 ## Frontend Data Flow
 
 The URL encodes the entire report state via URL params. The "MadLib" pattern (`disparity` / `comparegeos` / `comparevars` modes) is the query-builder UI — users fill in topic, geography, and demographic group.
@@ -127,6 +129,18 @@ A `MetricConfig` must declare its `suppressionFlagMetricId` so the map can disti
 3. Create `src/data/config/DatasetMetadata<Topic>.ts` — list dataset IDs consumed
 4. Add a `DataSourceConfig` object in `src/data/loading/DataSourceConfigs.ts` with `getDatasetDetails`, `allowsBreakdowns`, and optionally `getConsumedDatasetIds`. When `getDatasetDetails` routes to different dataset names based on geography or data type, use `resolveDataset()` — declare the default dataset name first, then override by geo key or nested `DataTypeId` map.
 5. Register the provider in `src/data/loading/VariableProviderMap.ts` by adding a `[providerId, dataTypeIds, config]` tuple to `PROVIDER_REGISTRATIONS`. **A provider is selected by the topic it serves, not by the columns it returns** — a query is "this topic, at this geography", and that pair names exactly one dataset file. List every `DataTypeId` the new topic introduces; a topic that reaches the dropdowns but is missing here throws at query time, and `VariableProviderMap.test.ts` asserts the whole `METRIC_CONFIG` catalog resolves so that failure surfaces in tests instead. The empty-`dataTypeIds` registration on `geo_context_provider` is deliberate: population and SVI overlays describe a place rather than a topic, so they carry no `dataTypeId` at all.
+
+## Accessibility
+
+Target WCAG 2.1 AA. Language rules for UI copy are in the root `CLAUDE.md` ("Writing for users").
+
+- Contrast: text at least 4.5:1 against its background (3:1 for large text), including chart labels and legend text. Check any new color pairing, even between design tokens.
+- No color-only encoding: every color distinction in a chart or map also has a label, pattern or shape.
+- Every control has an accessible name and a visible focus style; an icon-only button needs an `aria-label`.
+- Every chart has a text alternative, such as the data table `AltTableView` renders for the trend charts.
+- Modals, drawers and menus trap focus while open and return it on close. MUI's components already do this; custom ones must too.
+- Animation respects `prefers-reduced-motion` (see the existing rules in `src/index.css`).
+- Inputs have visible labels, not placeholder text alone, and errors are tied to their input with `aria-describedby`.
 
 ## Design System / Token Pipeline
 
