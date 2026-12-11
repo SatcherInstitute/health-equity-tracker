@@ -20,6 +20,7 @@ import type {
 } from '../../data/config/MetricConfigTypes'
 import type { DemographicType } from '../../data/query/Breakdowns'
 import type { DemographicGroup } from '../../data/utils/Constants'
+import type { CityRegion } from '../../data/utils/cityRegions'
 import type { FieldRange } from '../../data/utils/DatasetTypes'
 import type { Fips } from '../../data/utils/Fips'
 import type { CountColsMap, HighestLowest } from '../mapGlobals'
@@ -72,7 +73,7 @@ export interface ChoroplethMapProps {
   titles?: {
     subtitle?: string
   }
-  isAtlantaMode?: boolean
+  cityRegion?: CityRegion
   updateFipsCallback: (fips: Fips) => void
   colorScale: ColorScale | null
 }

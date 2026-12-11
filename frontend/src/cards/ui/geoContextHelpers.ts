@@ -3,13 +3,15 @@ import type { DataTypeConfig } from '../../data/config/MetricConfigTypes'
 import type { DemographicType } from '../../data/query/Breakdowns'
 import type { HetRow } from '../../data/utils/DatasetTypes'
 
-export function getTotalACSPopulationPhrase(populationData: HetRow[]): string {
-  const rawPop = populationData?.[0]?.population
+export function getTotalACSPopulationPhrase(
+  rawPop: number | null | undefined,
+  placeName?: string,
+): string {
   const popAllCount: string =
     rawPop != null && !isNaN(rawPop)
       ? rawPop.toLocaleString()
       : DATA_UNAVAILABLE
-  return `Total population: ${popAllCount} (from ACS)`
+  return `Total population${placeName ? ` of ${placeName}` : ''}: ${popAllCount} (from ACS)`
 }
 
 export function getSubPopulationPhrase(
