@@ -19,7 +19,6 @@ import { TERRITORY_CODES } from '../../data/utils/ConstantsGeography'
 import type { HetRow } from '../../data/utils/DatasetTypes'
 import { Fips } from '../../data/utils/Fips'
 import {
-  ATLANTA_METRO_COUNTY_FIPS,
   type CountColsMap,
   DATA_SUPPRESSED,
   DATA_UNAVAILABLE,
@@ -39,7 +38,7 @@ export const createFeatures = async (
   showCounties: boolean,
   parentFips: string,
   geoData?: Record<string, any>,
-  isAtlantaMode?: boolean,
+  regionCountyFips?: readonly string[],
 ): Promise<FeatureCollection> => {
   const topology = geoData
   if (!topology) {
@@ -73,11 +72,11 @@ export const createFeatures = async (
 
   if (parentFips === '00') return features
 
-  if (isAtlantaMode)
+  if (regionCountyFips)
     return {
       ...features,
       features: features.features.filter((f) =>
-        ATLANTA_METRO_COUNTY_FIPS.includes(String(f.id)),
+        regionCountyFips.includes(String(f.id)),
       ),
     }
 

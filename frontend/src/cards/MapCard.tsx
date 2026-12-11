@@ -7,7 +7,6 @@ import ChoroplethMap from '../charts/choroplethMap/index'
 import { getMaternalContextByFips } from '../charts/choroplethMap/mapHelpers'
 import RateMapLegend from '../charts/choroplethMap/RateMapLegend'
 import {
-  ATLANTA_METRO_COUNTY_FIPS,
   type CountColsMap,
   SIZE_OF_HIGHEST_LOWEST_GEOS_RATES_LIST,
 } from '../charts/mapGlobals'
@@ -56,6 +55,10 @@ import {
   UNKNOWN_ETHNICITY,
   UNKNOWN_RACE,
 } from '../data/utils/Constants'
+import {
+  getCityRegionLabel,
+  sumRegionPopulation,
+} from '../data/utils/cityRegions'
 import type { HetRow } from '../data/utils/DatasetTypes'
 import {
   allMissingValuesAreSuppressed,
@@ -73,6 +76,7 @@ import {
   getRegionAllRate,
   type InsightPeerConfig,
 } from '../utils/generateVisualizationInsight'
+import { useCityRegion } from '../utils/hooks/useCityRegion'
 import { useGuessPreloadHeight } from '../utils/hooks/useGuessPreloadHeight'
 import { useIsBreakpointAndUp } from '../utils/hooks/useIsBreakpointAndUp'
 import { useParamState } from '../utils/hooks/useParamState'
@@ -80,7 +84,6 @@ import type { ScrollableHashId } from '../utils/hooks/useStepObserver'
 import type { MadLibId } from '../utils/MadLibs'
 import { locationAtom, urlParamAtom } from '../utils/sharedSettingsState'
 import {
-  ATLANTA_MODE_PARAM_KEY,
   EXTREMES_1_PARAM_KEY,
   EXTREMES_2_PARAM_KEY,
   getDemographicGroupFromGroupParam,
@@ -165,9 +168,9 @@ function MapCardWithKey(props: MapCardProps) {
   const activeDemographicGroup: DemographicGroup =
     getDemographicGroupFromGroupParam(groupParam || ALL)
 
-  const [isAtlantaMode, setIsAtlantaMode] = useParamState<boolean>(
-    ATLANTA_MODE_PARAM_KEY,
-    false,
+  // Only a state with a registered region can show one, and only at state level
+  const { cityRegion, regionsInState, setCityRegion } = useCityRegion(
+    props.fips,
   )
 
   const resolvedDataTypeConfig = useMemo(
@@ -223,7 +226,7 @@ function MapCardWithKey(props: MapCardProps) {
     click: (...args: any) => {
       const clickedData = args[1]
       if (clickedData?.id) {
-        if (isAtlantaMode) setIsAtlantaMode(false)
+        if (cityRegion) setCityRegion()
         props.updateFipsCallback(new Fips(clickedData.id))
         location.hash = `#${HASH_ID}`
       }
@@ -309,6 +312,16 @@ function MapCardWithKey(props: MapCardProps) {
     queries.push(sviQuery)
   }
 
+  // ACS county populations, summed into the region's total population line.
+  // Every topic has these, unlike the rate denominators some sources omit.
+  let regionPopulationQueryIndex: number | undefined
+  if (regionsInState.length > 0) {
+    const regionPopBreakdowns = Breakdowns.byCounty()
+    regionPopBreakdowns.filterFips = props.fips
+    regionPopulationQueryIndex = queries.length
+    queries.push(new MetricQuery([POPULATION], regionPopBreakdowns))
+  }
+
   // Maternal health topics show state-level maternal care context in the
   // tooltip, the way SVI is shown for counties. AHR publishes these measures on
   // the "All" rows of every AHR table, so any one demographic file serves them;
@@ -387,7 +400,7 @@ function MapCardWithKey(props: MapCardProps) {
     chartTitle,
     props.fips,
     undefined,
-    isAtlantaMode ? 'metro counties of Atlanta, Georgia' : undefined,
+    cityRegion ? `the ${getCityRegionLabel(cityRegion)}` : undefined,
   )
 
   const pluralChildFips =
@@ -464,12 +477,23 @@ function MapCardWithKey(props: MapCardProps) {
           metricConfig,
         )
 
-        const isGeorgiaWithCountyData =
-          props.fips.code === '13' && !hasSelfButNotChildGeoData
+        const canShowCityRegion =
+          regionsInState.length > 0 && !hasSelfButNotChildGeoData
 
-        const totalPopulationPhrase = isAtlantaMode
-          ? 'Metro Atlanta Counties'
-          : getTotalACSPopulationPhrase(acsPopulationQueryResponse.data)
+        const totalPopulationPhrase = cityRegion
+          ? getTotalACSPopulationPhrase(
+              sumRegionPopulation(
+                regionPopulationQueryIndex === undefined
+                  ? []
+                  : queryResponses[regionPopulationQueryIndex].data,
+                cityRegion,
+                POPULATION,
+              ),
+              `the ${cityRegion.name}`,
+            )
+          : getTotalACSPopulationPhrase(
+              acsPopulationQueryResponse.data?.[0]?.population,
+            )
 
         let subPopSourceLabel =
           Object.values(dataSourceMetadataMap).find((metadata) =>
@@ -524,48 +548,48 @@ function MapCardWithKey(props: MapCardProps) {
         )
 
         let dataForMultimaps = ratesQueryResponse.data
-        let atlantaPopulation
-
-        const popId = metricConfig.rateDenominatorMetric?.metricId
-
-        if (isAtlantaMode) {
-          dataForActiveDemographicGroup = dataForActiveDemographicGroup.filter(
-            (row) =>
-              props.fips.code === '13'
-                ? ATLANTA_METRO_COUNTY_FIPS.includes(row.fips)
-                : true,
-          )
-
-          dataForMultimaps = dataForMultimaps.filter((row) =>
-            props.fips.code === '13'
-              ? ATLANTA_METRO_COUNTY_FIPS.includes(row.fips)
-              : true,
-          )
-
-          if (popId) {
-            atlantaPopulation = dataForMultimaps
-              .filter((row: HetRow) => row[props.demographicType] === 'All')
-              .reduce((total, row) => total + row[popId], 0)
-          }
-        }
-
-        const atlantaData = isAtlantaMode
-          ? [
-              {
-                fips: '13',
-                fips_name: 'Georgia',
-                [demographicType]: 'All',
-                [popId as string]: atlantaPopulation,
-              },
-            ]
-          : []
-
-        const subPopulationPhrase = getSubPopulationPhrase(
-          isAtlantaMode ? atlantaData : parentGeoQueryResponse.data,
+        let subPopulationPhrase = getSubPopulationPhrase(
+          parentGeoQueryResponse.data,
           subPopSourceLabel,
           demographicType,
           selfResolvedDataTypeConfig,
         )
+
+        if (cityRegion) {
+          const isInRegion = (row: HetRow) =>
+            cityRegion.countyFips.includes(row.fips)
+          dataForActiveDemographicGroup =
+            dataForActiveDemographicGroup.filter(isInRegion)
+          dataForMultimaps = dataForMultimaps.filter(isInRegion)
+
+          // The region's measured population is the sum of its counties' own
+          // denominators, so it is read with the county-resolved config. Sources
+          // that publish no county denominator (e.g. CDC MIOVD) get no line;
+          // the ACS total above already says how many people live there.
+          const popId = metricConfig.rateDenominatorMetric?.metricId
+          const regionSubPopulation = popId
+            ? sumRegionPopulation(
+                dataForMultimaps.filter((row) => row[demographicType] === ALL),
+                cityRegion,
+                popId,
+              )
+            : null
+          const regionSourceLabel =
+            Object.values(dataSourceMetadataMap).find((metadata) =>
+              metadata.dataset_ids.includes(
+                ratesQueryResponse.consumedDatasetIds[0] as DatasetId,
+              ),
+            )?.data_source_acronym ?? ''
+          subPopulationPhrase =
+            popId && regionSubPopulation != null
+              ? getSubPopulationPhrase(
+                  [{ [demographicType]: ALL, [popId]: regionSubPopulation }],
+                  regionSourceLabel,
+                  demographicType,
+                  resolvedDataTypeConfig,
+                )
+              : ''
+        }
 
         const dataForSvi: HetRow[] =
           sviQueryResponse
@@ -746,8 +770,8 @@ function MapCardWithKey(props: MapCardProps) {
               subtitle={subtitle}
               scrollToHash={HASH_ID}
               isPhrmaAdherence={isPhrmaAdherence}
-              isAtlantaMode={isAtlantaMode}
-              setIsAtlantaMode={setIsAtlantaMode}
+              cityRegion={cityRegion}
+              exitCityRegion={() => setCityRegion()}
             />
 
             {!mapQueryResponse.dataIsMissing() && !hideGroupDropdown && (
@@ -797,18 +821,30 @@ function MapCardWithKey(props: MapCardProps) {
                     }
                   />
 
-                  {isGeorgiaWithCountyData && !isExtremesMode && (
-                    <div className='flex justify-center'>
-                      <HetLinkButton
-                        onClick={() => setIsAtlantaMode(!isAtlantaMode)}
-                        className='flex items-center'
-                      >
-                        <span className='text-alt-green mt-1 px-1'>
-                          {isAtlantaMode
-                            ? 'Return to all counties'
-                            : 'Highlight metro Atlanta counties'}
-                        </span>
-                      </HetLinkButton>
+                  {canShowCityRegion && !isExtremesMode && (
+                    <div className='flex flex-wrap justify-center'>
+                      {cityRegion ? (
+                        <HetLinkButton
+                          onClick={() => setCityRegion()}
+                          className='flex items-center'
+                        >
+                          <span className='text-alt-green mt-1 px-1'>
+                            Return to all counties
+                          </span>
+                        </HetLinkButton>
+                      ) : (
+                        regionsInState.map((region) => (
+                          <HetLinkButton
+                            key={region.id}
+                            onClick={() => setCityRegion(region.id)}
+                            className='flex items-center'
+                          >
+                            <span className='text-alt-green mt-1 px-1'>
+                              Highlight {getCityRegionLabel(region)}
+                            </span>
+                          </HetLinkButton>
+                        ))
+                      )}
                     </div>
                   )}
                 </div>
@@ -839,7 +875,7 @@ function MapCardWithKey(props: MapCardProps) {
                       signalListeners={signalListeners}
                       mapConfig={mapConfig}
                       isPhrmaAdherence={isPhrmaAdherence}
-                      isAtlantaMode={isAtlantaMode}
+                      cityRegion={cityRegion}
                       isSummaryLegend={isSummaryLegend}
                       updateFipsCallback={props.updateFipsCallback}
                       colorScale={colorScale}
@@ -888,7 +924,7 @@ function MapCardWithKey(props: MapCardProps) {
                     totalPopulationPhrase={totalPopulationPhrase}
                     subPopulationPhrase={subPopulationPhrase}
                     sviQueryResponse={sviQueryResponse}
-                    isAtlantaMode={isAtlantaMode}
+                    cityRegion={cityRegion}
                   />
                   {props.dataTypeConfig.dataTypeId === 'women_in_us_congress' &&
                     props.fips.isCounty() && (
@@ -909,7 +945,7 @@ function MapCardWithKey(props: MapCardProps) {
                 {/* extremes rank rates, so geographies without one don't count */}
                 {!mapQueryResponse.dataIsMissing() &&
                   ratedRows.length > 1 &&
-                  !isAtlantaMode && (
+                  !cityRegion && (
                     <ExtremesListBox
                       dataTypeConfig={props.dataTypeConfig}
                       selectedRaceSuffix={selectedRaceSuffix}

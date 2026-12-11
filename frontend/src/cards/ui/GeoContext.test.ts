@@ -19,9 +19,18 @@ describe('test getTotalACSPopulationPhrase()', () => {
 
   test('normal ACS population', () => {
     const normalPopPhrase = getTotalACSPopulationPhrase(
-      /* data */ nationalACSPopData,
+      nationalACSPopData[0].population,
     )
     expect(normalPopPhrase).toEqual('Total population: 328,016,242 (from ACS)')
+  })
+
+  test('names the place and reports a missing total as unavailable', () => {
+    expect(getTotalACSPopulationPhrase(5059600, 'the Atlanta Region')).toEqual(
+      'Total population of the Atlanta Region: 5,059,600 (from ACS)',
+    )
+    expect(getTotalACSPopulationPhrase(null)).toEqual(
+      'Total population: Unavailable (from ACS)',
+    )
   })
 })
 
