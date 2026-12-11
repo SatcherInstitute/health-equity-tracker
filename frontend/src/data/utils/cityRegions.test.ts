@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   CITY_REGIONS,
   type CityRegion,
-  getCityRegionForState,
+  getCityRegionsForState,
   sumRegionPopulation,
 } from './cityRegions'
 
 const region: CityRegion = {
+  id: 'test',
   name: 'test',
   stateFips: '99',
   countyFips: ['99001', '99003'],
@@ -50,9 +51,14 @@ describe('sumRegionPopulation', () => {
 
 describe('CITY_REGIONS', () => {
   it('finds a region only by its exact state code', () => {
-    expect(getCityRegionForState('13')?.name).toBe('Atlanta Region')
-    expect(getCityRegionForState('13121')).toBeUndefined()
-    expect(getCityRegionForState('48')).toBeUndefined()
+    expect(getCityRegionsForState('13').map((r) => r.id)).toEqual(['atl'])
+    expect(getCityRegionsForState('13121')).toEqual([])
+    expect(getCityRegionsForState('48')).toEqual([])
+  })
+
+  it('gives every region a unique id', () => {
+    const ids = CITY_REGIONS.map((r) => r.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('lists only counties inside each region state, without duplicates', () => {

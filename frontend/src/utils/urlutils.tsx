@@ -58,9 +58,10 @@ export const EXTREMES_1_PARAM_KEY = 'extremes'
 export const EXTREMES_2_PARAM_KEY = 'extremes2'
 export const ALT_TABLE_VIEW_1_PARAM_KEY = 'alt-table-view1'
 export const ALT_TABLE_VIEW_2_PARAM_KEY = 'alt-table-view2'
-// Toggles the city region of the current state (see CITY_REGIONS); the key
-// predates other cities and stays 'atl' so shared links keep working
-export const CITY_REGION_PARAM_KEY = 'atl'
+// The city region shown on the state map, by CITY_REGIONS id (see useCityRegion)
+export const CITY_REGION_PARAM_KEY = 'city'
+// Pre-registry links used `atl=true`; still read as `city=atl`
+export const LEGACY_ATLANTA_PARAM_KEY = 'atl'
 export const CHLP_MAPS_PARAM_KEY = 'chlp-maps'
 
 export function LinkWithStickyParams(props: {

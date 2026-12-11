@@ -3,6 +3,8 @@ import type { HetRow } from './DatasetTypes'
 // A multi-county city region the state map can zoom to. Adding a city is one
 // entry here; the map card offers the toggle on any state with a region.
 export interface CityRegion {
+  // Stored in the `city` URL param, so never rename one that has shipped
+  id: string
   name: string
   stateFips: string
   countyFips: readonly string[]
@@ -13,6 +15,7 @@ export const CITY_REGIONS: readonly CityRegion[] = [
     // The Atlanta Regional Commission's 11 counties, matching the VPC project.
     // ARC calls this the Atlanta Region; "metro Atlanta" usually means the
     // much larger Census metro area.
+    id: 'atl',
     name: 'Atlanta Region',
     stateFips: '13',
     countyFips: [
@@ -36,10 +39,10 @@ export function getCityRegionLabel(region: CityRegion): string {
   return `${region.countyFips.length}-county ${region.name}`
 }
 
-export function getCityRegionForState(
+export function getCityRegionsForState(
   fipsCode: string,
-): CityRegion | undefined {
-  return CITY_REGIONS.find((region) => region.stateFips === fipsCode)
+): readonly CityRegion[] {
+  return CITY_REGIONS.filter((region) => region.stateFips === fipsCode)
 }
 
 // Sums one value per region county. A partial sum would undercount and read as

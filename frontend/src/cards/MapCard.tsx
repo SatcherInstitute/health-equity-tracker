@@ -56,7 +56,6 @@ import {
   UNKNOWN_RACE,
 } from '../data/utils/Constants'
 import {
-  getCityRegionForState,
   getCityRegionLabel,
   sumRegionPopulation,
 } from '../data/utils/cityRegions'
@@ -77,6 +76,7 @@ import {
   getRegionAllRate,
   type InsightPeerConfig,
 } from '../utils/generateVisualizationInsight'
+import { useCityRegion } from '../utils/hooks/useCityRegion'
 import { useGuessPreloadHeight } from '../utils/hooks/useGuessPreloadHeight'
 import { useIsBreakpointAndUp } from '../utils/hooks/useIsBreakpointAndUp'
 import { useParamState } from '../utils/hooks/useParamState'
@@ -84,7 +84,6 @@ import type { ScrollableHashId } from '../utils/hooks/useStepObserver'
 import type { MadLibId } from '../utils/MadLibs'
 import { locationAtom, urlParamAtom } from '../utils/sharedSettingsState'
 import {
-  CITY_REGION_PARAM_KEY,
   EXTREMES_1_PARAM_KEY,
   EXTREMES_2_PARAM_KEY,
   getDemographicGroupFromGroupParam,
@@ -169,13 +168,10 @@ function MapCardWithKey(props: MapCardProps) {
   const activeDemographicGroup: DemographicGroup =
     getDemographicGroupFromGroupParam(groupParam || ALL)
 
-  const [isCityRegionMode, setIsCityRegionMode] = useParamState<boolean>(
-    CITY_REGION_PARAM_KEY,
-    false,
-  )
   // Only a state with a registered region can show one, and only at state level
-  const stateCityRegion = getCityRegionForState(props.fips.code)
-  const cityRegion = isCityRegionMode ? stateCityRegion : undefined
+  const { cityRegion, regionsInState, setCityRegion } = useCityRegion(
+    props.fips,
+  )
 
   const resolvedDataTypeConfig = useMemo(
     () =>
@@ -230,7 +226,7 @@ function MapCardWithKey(props: MapCardProps) {
     click: (...args: any) => {
       const clickedData = args[1]
       if (clickedData?.id) {
-        if (cityRegion) setIsCityRegionMode(false)
+        if (cityRegion) setCityRegion()
         props.updateFipsCallback(new Fips(clickedData.id))
         location.hash = `#${HASH_ID}`
       }
@@ -319,7 +315,7 @@ function MapCardWithKey(props: MapCardProps) {
   // ACS county populations, summed into the region's total population line.
   // Every topic has these, unlike the rate denominators some sources omit.
   let regionPopulationQueryIndex: number | undefined
-  if (stateCityRegion) {
+  if (regionsInState.length > 0) {
     const regionPopBreakdowns = Breakdowns.byCounty()
     regionPopBreakdowns.filterFips = props.fips
     regionPopulationQueryIndex = queries.length
@@ -482,7 +478,7 @@ function MapCardWithKey(props: MapCardProps) {
         )
 
         const canShowCityRegion =
-          stateCityRegion != null && !hasSelfButNotChildGeoData
+          regionsInState.length > 0 && !hasSelfButNotChildGeoData
 
         const totalPopulationPhrase = cityRegion
           ? getTotalACSPopulationPhrase(
@@ -777,7 +773,7 @@ function MapCardWithKey(props: MapCardProps) {
               scrollToHash={HASH_ID}
               isPhrmaAdherence={isPhrmaAdherence}
               cityRegion={cityRegion}
-              setIsCityRegionMode={setIsCityRegionMode}
+              exitCityRegion={() => setCityRegion()}
             />
 
             {!mapQueryResponse.dataIsMissing() && !hideGroupDropdown && (
@@ -828,17 +824,29 @@ function MapCardWithKey(props: MapCardProps) {
                   />
 
                   {canShowCityRegion && !isExtremesMode && (
-                    <div className='flex justify-center'>
-                      <HetLinkButton
-                        onClick={() => setIsCityRegionMode(!isCityRegionMode)}
-                        className='flex items-center'
-                      >
-                        <span className='text-alt-green mt-1 px-1'>
-                          {cityRegion
-                            ? 'Return to all counties'
-                            : `Highlight ${getCityRegionLabel(stateCityRegion)}`}
-                        </span>
-                      </HetLinkButton>
+                    <div className='flex flex-wrap justify-center'>
+                      {cityRegion ? (
+                        <HetLinkButton
+                          onClick={() => setCityRegion()}
+                          className='flex items-center'
+                        >
+                          <span className='text-alt-green mt-1 px-1'>
+                            Return to all counties
+                          </span>
+                        </HetLinkButton>
+                      ) : (
+                        regionsInState.map((region) => (
+                          <HetLinkButton
+                            key={region.id}
+                            onClick={() => setCityRegion(region.id)}
+                            className='flex items-center'
+                          >
+                            <span className='text-alt-green mt-1 px-1'>
+                              Highlight {getCityRegionLabel(region)}
+                            </span>
+                          </HetLinkButton>
+                        ))
+                      )}
                     </div>
                   )}
                 </div>

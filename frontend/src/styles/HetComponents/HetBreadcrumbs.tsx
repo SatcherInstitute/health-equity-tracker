@@ -3,11 +3,10 @@ import Button from '@mui/material/Button'
 import { USA_DISPLAY_NAME, USA_FIPS } from '../../data/utils/ConstantsGeography'
 import type { CityRegion } from '../../data/utils/cityRegions'
 import { Fips } from '../../data/utils/Fips'
-import { useParamState } from '../../utils/hooks/useParamState'
+import { useCityRegion } from '../../utils/hooks/useCityRegion'
 import { usePrefersReducedMotion } from '../../utils/hooks/usePrefersReducedMotion'
 import { scrollToHashTarget } from '../../utils/hooks/useScrollToHash'
 import type { ScrollableHashId } from '../../utils/hooks/useStepObserver'
-import { CITY_REGION_PARAM_KEY } from '../../utils/urlutils'
 
 export default function HetBreadcrumbs(props: {
   fips: Fips
@@ -20,10 +19,7 @@ export default function HetBreadcrumbs(props: {
 }) {
   const prefersReducedMotion = usePrefersReducedMotion()
 
-  const [, setIsCityRegionMode] = useParamState<boolean>(
-    CITY_REGION_PARAM_KEY,
-    false,
-  )
+  const { setCityRegion } = useCityRegion(props.fips)
 
   // changing the place reloads the card, which changes its height and would
   // otherwise leave the reader looking at a different card than the one they
@@ -63,7 +59,7 @@ export default function HetBreadcrumbs(props: {
             text={props.fips.getStateDisplayName()}
             isClickable={true}
             onClick={() => {
-              setIsCityRegionMode(false)
+              setCityRegion()
             }}
           />
         )}

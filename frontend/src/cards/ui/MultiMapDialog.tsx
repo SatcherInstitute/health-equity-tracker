@@ -84,7 +84,7 @@ interface MultiMapDialogProps {
   scrollToHash: ScrollableHashId
   isPhrmaAdherence: boolean
   cityRegion?: CityRegion
-  setIsCityRegionMode: (isCityRegionMode: boolean) => void
+  exitCityRegion: () => void
 }
 
 /*
@@ -103,7 +103,7 @@ export default function MultiMapDialog(props: MultiMapDialogProps) {
     click: (...args: any) => {
       const clickedData = args[1]
       if (clickedData?.id) {
-        if (props.cityRegion) props.setIsCityRegionMode(false)
+        if (props.cityRegion) props.exitCityRegion()
         props.updateFipsCallback(new Fips(clickedData.id))
       }
     },
