@@ -57,6 +57,7 @@ import {
 } from '../data/utils/Constants'
 import {
   getCityRegionForState,
+  getCityRegionLabel,
   sumRegionPopulation,
 } from '../data/utils/cityRegions'
 import type { HetRow } from '../data/utils/DatasetTypes'
@@ -403,7 +404,7 @@ function MapCardWithKey(props: MapCardProps) {
     chartTitle,
     props.fips,
     undefined,
-    cityRegion ? `${cityRegion.name} counties` : undefined,
+    cityRegion ? `the ${getCityRegionLabel(cityRegion)}` : undefined,
   )
 
   const pluralChildFips =
@@ -496,7 +497,7 @@ function MapCardWithKey(props: MapCardProps) {
                   ),
                 },
               ],
-              cityRegion.name,
+              `the ${cityRegion.name}`,
             )
           : getTotalACSPopulationPhrase(acsPopulationQueryResponse.data)
 
@@ -835,7 +836,7 @@ function MapCardWithKey(props: MapCardProps) {
                         <span className='text-alt-green mt-1 px-1'>
                           {cityRegion
                             ? 'Return to all counties'
-                            : `Highlight ${stateCityRegion.countyFips.length}-county ${stateCityRegion.name} region`}
+                            : `Highlight ${getCityRegionLabel(stateCityRegion)}`}
                         </span>
                       </HetLinkButton>
                     </div>

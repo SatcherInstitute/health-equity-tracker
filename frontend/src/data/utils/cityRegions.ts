@@ -10,8 +10,10 @@ export interface CityRegion {
 
 export const CITY_REGIONS: readonly CityRegion[] = [
   {
-    // The Atlanta Regional Commission's 11-county region, matching the VPC project
-    name: 'metro Atlanta',
+    // The Atlanta Regional Commission's 11 counties, matching the VPC project.
+    // ARC calls this the Atlanta Region; "metro Atlanta" usually means the
+    // much larger Census metro area.
+    name: 'Atlanta Region',
     stateFips: '13',
     countyFips: [
       '13057', // Cherokee
@@ -28,6 +30,11 @@ export const CITY_REGIONS: readonly CityRegion[] = [
     ],
   },
 ]
+
+// e.g. "11-county Atlanta Region", for titles and the map toggle
+export function getCityRegionLabel(region: CityRegion): string {
+  return `${region.countyFips.length}-county ${region.name}`
+}
 
 export function getCityRegionForState(
   fipsCode: string,

@@ -50,7 +50,7 @@ describe('sumRegionPopulation', () => {
 
 describe('CITY_REGIONS', () => {
   it('finds a region only by its exact state code', () => {
-    expect(getCityRegionForState('13')?.name).toBe('metro Atlanta')
+    expect(getCityRegionForState('13')?.name).toBe('Atlanta Region')
     expect(getCityRegionForState('13121')).toBeUndefined()
     expect(getCityRegionForState('48')).toBeUndefined()
   })

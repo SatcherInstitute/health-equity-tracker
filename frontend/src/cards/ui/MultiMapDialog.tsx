@@ -20,7 +20,10 @@ import type {
   MetricQueryResponse,
 } from '../../data/query/MetricQuery'
 import type { DemographicGroup } from '../../data/utils/Constants'
-import type { CityRegion } from '../../data/utils/cityRegions'
+import {
+  type CityRegion,
+  getCityRegionLabel,
+} from '../../data/utils/cityRegions'
 import type {
   FieldRange,
   HetRow,
@@ -91,7 +94,7 @@ interface MultiMapDialogProps {
 export default function MultiMapDialog(props: MultiMapDialogProps) {
   const title = `${
     props.metricConfig.chartTitle
-  } in ${props.cityRegion ? `${props.cityRegion.name} counties` : props.fips.getSentenceDisplayName()} across all ${
+  } in ${props.cityRegion ? `the ${getCityRegionLabel(props.cityRegion)}` : props.fips.getSentenceDisplayName()} across all ${
     DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE[props.demographicType]
   } groups`
 
