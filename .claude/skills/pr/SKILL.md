@@ -36,10 +36,14 @@ PR=$(gh api "repos/{owner}/{repo}/pulls/$N" -q '[.head.ref, .head.repo.full_name
 HEAD_REF=$(echo "$PR" | cut -f1); HEAD_REPO=$(echo "$PR" | cut -f2)
 PUSH_REMOTE=$(git remote -v | grep '(push)' | grep -iE "github\.com[/:]$HEAD_REPO(\.git)?[[:space:]]" | head -1 | cut -f1)
 echo "head=$HEAD_REPO:$HEAD_REF push_remote=${PUSH_REMOTE:-NONE}"
-[ -n "$PUSH_REMOTE" ] && [ "$(git branch --show-current)" != "$HEAD_REF" ] && git fetch "$PUSH_REMOTE" "$HEAD_REF" && \
-  { git checkout "$HEAD_REF" 2>/dev/null || git checkout -b "$HEAD_REF" --track "$PUSH_REMOTE/$HEAD_REF"; }
+if [ -n "$PUSH_REMOTE" ]; then
+  git fetch "$PUSH_REMOTE" "$HEAD_REF" && \
+  { [ "$(git branch --show-current)" = "$HEAD_REF" ] || git checkout "$HEAD_REF" 2>/dev/null || git checkout -b "$HEAD_REF" --track "$PUSH_REMOTE/$HEAD_REF"; } && \
+  git merge --ff-only "$PUSH_REMOTE/$HEAD_REF"
+fi
 ```
 
+- If the fast-forward fails, the local branch has diverged from the PR's head. Ask the user before running any check or push.
 - If no remote points at the head repo (usually another contributor's fork), ask the user which remote to use before pushing anything. A cloud session can't push to a fork; say so and stop.
 - If a dirty working tree blocks the checkout, ask the user to commit or stash. Never discard their changes.
 - Every push in this skill goes to `$PUSH_REMOTE`. Never move a PR between a fork and `origin`.
@@ -147,9 +151,10 @@ git diff origin/main...HEAD -- frontend/src/ | grep -E '^[-+].*"[A-Z][^"]{5,}"' 
 grep -rl "<changed or removed string>" frontend/playwright-tests/
 ```
 
-Start the dev server the way `frontend/CLAUDE.md` says, then run the matched specs against it:
+Start the dev server the way `frontend/CLAUDE.md` says, freeing port 3000 first so the server that answers is this checkout's, then run the matched specs against it:
 
 ```bash
+kill $(lsof -ti :3000) 2>/dev/null; sleep 1
 cd frontend && npm run localhost > /tmp/het-dev-server.log 2>&1 &
 for i in $(seq 60); do curl -s localhost:3000 > /dev/null && break; sleep 1; done
 cd frontend && E2E_BASE_URL=http://localhost:3000 npx playwright test playwright-tests/<matched>.spec.ts --project=E2E_NIGHTLY --reporter=line
@@ -179,8 +184,10 @@ Steps 8 and 9 wait on the head commit's checks with this snippet. Launch it with
 
 ```bash
 SHA=$(git rev-parse HEAD); ONLY=netlify
-ci() { { gh api "repos/{owner}/{repo}/commits/$SHA/check-runs?per_page=100" -q '.check_runs[] | [.name, (.conclusion // .status)] | @tsv'
-         gh api "repos/{owner}/{repo}/commits/$SHA/status" -q '.statuses[] | [.context, .state] | @tsv'; } | grep -i -- "$ONLY"; }
+# Fails, so the loop retries, if either request fails; one can't mask the other
+ci() { RUNS=$(gh api "repos/{owner}/{repo}/commits/$SHA/check-runs?per_page=100" -q '.check_runs[] | [.name, (.conclusion // .status)] | @tsv') &&
+       STATUSES=$(gh api "repos/{owner}/{repo}/commits/$SHA/status" -q '.statuses[] | [.context, .state] | @tsv') &&
+       printf '%s\n%s\n' "$RUNS" "$STATUSES" | grep -v '^$' | grep -i -- "$ONLY"; }
 sleep 60
 until out=$(ci) && [ -n "$out" ] && ! echo "$out" | cut -f2 | grep -qxE 'queued|in_progress|pending|waiting|requested'; do sleep 30; done
 echo "$out"

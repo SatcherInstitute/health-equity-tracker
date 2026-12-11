@@ -129,7 +129,7 @@ gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --paginate -q ".[] |
 gh api 'repos/{owner}/{repo}/pulls/<n>'                  # title, body, head.ref, head.repo.full_name, head.sha, draft
 gh api 'repos/{owner}/{repo}/pulls/<n>/files' -q '.[].filename'
 gh api -X GET search/issues -f q="repo:$REPO is:pr is:merged merged:2026-07-01..2026-07-31"
-git fetch origin "pull/<n>/head:pr-<n>"                  # a PR's code without checking it out
+git fetch origin "pull/<n>/head" && git rev-parse FETCH_HEAD   # a PR's head commit, no local branch
 ```
 
 Two things have no REST endpoint: resolving review threads and the org project board. Locally, use GraphQL for those (`scripts/board.sh` wraps the board). In a cloud session the GraphQL refusal names the session's own route for review threads; the project board is out of reach, so `scripts/board.sh` skips and says so. Don't build a way around that (a proxy, or a workflow dispatched to do it), since cloud sessions are scoped to this repository on purpose.

@@ -6,6 +6,8 @@
 #
 # The board needs GitHub GraphQL, which cloud sessions refuse, so in a cloud session this
 # prints a skip line and exits 0. Callers should report a failure and carry on, never stop.
+# The GraphQL documents below use $variables that GraphQL, not the shell, must see.
+# shellcheck disable=SC2016
 set -euo pipefail
 
 PROJECT_ID="PVT_kwDOBCaVcM4BeXhW"

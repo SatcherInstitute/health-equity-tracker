@@ -19,11 +19,13 @@ GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`. Run 
 Screenshots from a dirty tree don't match the PR. Run `npm run cleanup` in `frontend/`. If anything is modified or uncommitted, commit it and push to the remote the PR's head lives on (the remote whose push URL is the PR's `head.repo.full_name`; if none matches, ask). Continue once the tree is clean and pushed.
 
 ```bash
-N=$(gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --paginate -q ".[] | select(.head.ref == \"$(git branch --show-current)\") | .number" | head -1)
+# Match branch and pushed commit, so a same-named branch on another fork can't be picked
+N=$(gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --paginate \
+  -q ".[] | select(.head.ref == \"$(git branch --show-current)\" and .head.sha == \"$(git rev-parse HEAD)\") | .number")
 gh api "repos/{owner}/{repo}/pulls/$N" -q '{number, title, head: .head.ref, url: .html_url}'
 ```
 
-No open PR: say so and stop.
+No open PR: say so and stop. More than one: ask the user which.
 
 Names for this run:
 

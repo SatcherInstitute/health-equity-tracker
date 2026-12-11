@@ -20,17 +20,17 @@ Fetch everything in one call. Review the PR's own head, never whatever is checke
 
 ```bash
 N=<number>
-git fetch origin main "pull/$N/head:review-$N" --quiet --force
+git fetch origin main --quiet && git fetch origin "pull/$N/head" --quiet && PR_SHA=$(git rev-parse FETCH_HEAD) && echo "PR_SHA=$PR_SHA"
 echo "=== pr ===";       gh api "repos/{owner}/{repo}/pulls/$N" -q '{title, body, state, draft, author: .user.login, association: .author_association, base: .base.ref}'
 echo "=== reviews ===";  gh api "repos/{owner}/{repo}/pulls/$N/reviews" -q '.[] | {user: .user.login, state, body}'
 echo "=== comments ==="; gh api "repos/{owner}/{repo}/pulls/$N/comments" -q '.[] | {user: .user.login, path, line, body}'
-echo "=== stat ===";     git diff --stat "origin/main...review-$N"
-echo "=== diff ===";     git diff "origin/main...review-$N"
+echo "=== stat ===";     git diff --stat "origin/main...$PR_SHA"
+echo "=== diff ===";     git diff "origin/main...$PR_SHA"
 ```
 
 If the PR isn't open, say so and stop.
 
-Then, in a single follow-up call, read each changed source file in full at the PR head (`git show review-$N:<path>`). Generated or bulk files (golden data, fixtures, lock files, `data/` snapshots) get `--stat` and a spot check of the rows the change predicts, not a full read.
+Then, in a single follow-up call, read each changed source file in full at the PR head (`git show <PR_SHA>:<path>`, with the SHA printed above). Generated or bulk files (golden data, fixtures, lock files, `data/` snapshots) get `--stat` and a spot check of the rows the change predicts, not a full read.
 
 Read the `CLAUDE.md` of every service the PR touches. Those files hold the conventions and invariants this review checks against. When a finding rests on a convention, cite the doc, don't restate it from memory.
 
@@ -132,7 +132,6 @@ Then, without asking, write a GitHub-ready copy to a file the user can open: the
 *Review by Claude Code (/review).*
 ```
 
-Then delete the local `review-<N>` branch.
 
 ---
 

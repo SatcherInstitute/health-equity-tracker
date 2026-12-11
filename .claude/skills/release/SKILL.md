@@ -8,7 +8,7 @@ description: Cut a production release. Runs pre-flight checks, picks the next ta
 
 Ship `main` to production: confirm dev is healthy, publish the next release tag with generated notes, watch the prod deploy, check prod, and start the nightly E2E run.
 
-The prod deploy runs in the private repo `SatcherInstitute/health-equity-tracker-prod`. A cloud session can only reach this repository, so it can't watch that deploy. Tell the user that up front, and have them watch it or run `/release` locally.
+Run this from a local session. Step 2 (finding the last tag that reached prod) and Step 5 (watching the deploy) both read the private repo `SatcherInstitute/health-equity-tracker-prod`, and a cloud session can only reach this repository. In a cloud session, say so and stop before changing anything.
 
 ---
 
