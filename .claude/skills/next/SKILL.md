@@ -12,13 +12,11 @@ Recommend the single best issue to work on next, with a short ranked shortlist. 
 
 ## Step 1 — Fetch everything in one call
 
-Run this script. It uses REST for issues, milestones and PRs, so it works in cloud sessions too. The project board needs GitHub GraphQL, which cloud sessions refuse; when that happens the script sets `board_available: false` and carries on, and every issue gets board status `Unknown`.
+Run this script. Issues, milestones and PRs come from REST, so it works everywhere. Board status comes from each issue's own project items over GraphQL, which cloud sessions refuse; then the script sets `board_available: false`, carries on, and every issue gets board status `Unknown`.
 
 ```bash
 python3 - <<'PYEOF'
-import json, subprocess, sys
-
-REPO = "repos/SatcherInstitute/health-equity-tracker"
+import json, subprocess
 
 def gh(args):
     r = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
@@ -31,6 +29,8 @@ def gh_paged(path):
     pages = json.loads(gh(["--paginate", "--slurp", path]))
     return [item for page in pages for item in page]
 
+REPO = gh(["repos/{owner}/{repo}", "-q", ".full_name"]).strip()
+OWNER, NAME = REPO.split("/")
 user = gh(["user", "-q", ".login"]).strip()
 
 issues = [
@@ -43,9 +43,8 @@ issues = [
         "created_at": i["created_at"],
         "updated_at": i["updated_at"],
         "url": i["html_url"],
-        "node_id": i["node_id"],
     }
-    for i in gh_paged(f"{REPO}/issues?state=open&per_page=100")
+    for i in gh_paged(f"repos/{REPO}/issues?state=open&per_page=100")
     if "pull_request" not in i
 ]
 
@@ -60,7 +59,7 @@ milestones = [
         "state": m["state"],
     }
     # state=all so an open issue left in a closed milestone can still be named
-    for m in gh_paged(f"{REPO}/milestones?state=all&per_page=100")
+    for m in gh_paged(f"repos/{REPO}/milestones?state=all&per_page=100")
 ]
 
 branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
@@ -76,53 +75,44 @@ open_prs = [
         "updated_at": p["updated_at"],
         "url": p["html_url"],
     }
-    for p in gh_paged(f"{REPO}/pulls?state=open&per_page=100")
+    for p in gh_paged(f"repos/{REPO}/pulls?state=open&per_page=100")
 ]
 my_prs = [p for p in open_prs if p["author"] == user]
 # match on branch name from any owner, so PRs opened from a fork count too
 current_branch_prs = [p for p in open_prs if branch and p["branch"] == branch]
 
-# Project board (GraphQL). Unavailable in cloud sessions.
-board, project_id, board_error = {}, None, None
+# Board status from each open issue's project items (GraphQL; refused in cloud sessions)
+QUERY = """query($owner: String!, $name: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(states: OPEN, first: 100, after: $cursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number projectItems(first: 5, includeArchived: false) { nodes {
+        fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } } }"""
+board, board_error, cursor = {}, None, None
 try:
-    cursor = None
     while True:
-        after = f', after: "{cursor}"' if cursor else ""
-        query = f"""{{ organization(login: "SatcherInstitute") {{ projectV2(number: 5) {{ id
-          items(first: 100{after}) {{ pageInfo {{ hasNextPage endCursor }}
-            nodes {{ fieldValues(first: 10) {{ nodes {{ ... on ProjectV2ItemFieldSingleSelectValue {{
-                name field {{ ... on ProjectV2SingleSelectField {{ name }} }} }} }} }}
-              content {{ ... on Issue {{ number repository {{ nameWithOwner }} }} }} }} }} }} }} }}"""
-        resp = json.loads(gh(["graphql", "-f", f"query={query}"]))
+        args = ["graphql", "-f", f"query={QUERY}", "-f", f"owner={OWNER}", "-f", f"name={NAME}"]
+        if cursor:
+            args += ["-f", f"cursor={cursor}"]
+        resp = json.loads(gh(args))
         if "errors" in resp:
             raise RuntimeError(resp["errors"])
-        pv2 = resp["data"]["organization"]["projectV2"]
-        project_id = pv2["id"]
-        for node in pv2["items"]["nodes"]:
-            content = node.get("content") or {}
-            number = content.get("number")
-            # The org board can hold other repos' issues; numbers only mean anything for this one
-            repo_name = (content.get("repository") or {}).get("nameWithOwner")
-            if number is None or repo_name != "SatcherInstitute/health-equity-tracker":
-                continue
-            status = next(
-                (v["name"] for v in node["fieldValues"]["nodes"]
-                 if v and v.get("field", {}).get("name") == "Status"),
-                "No Status",
-            )
-            board[number] = status
-        if not pv2["items"]["pageInfo"]["hasNextPage"]:
+        page = resp["data"]["repository"]["issues"]
+        for node in page["nodes"]:
+            statuses = [(i.get("fieldValueByName") or {}).get("name") for i in node["projectItems"]["nodes"]]
+            if node["projectItems"]["nodes"]:
+                board[node["number"]] = next((s for s in statuses if s), "No Status")
+        if not page["pageInfo"]["hasNextPage"]:
             break
-        cursor = pv2["items"]["pageInfo"]["endCursor"]
+        cursor = page["pageInfo"]["endCursor"]
 except (RuntimeError, KeyError, TypeError, json.JSONDecodeError) as e:
     # Any board failure falls back to ranking without it; keep the issue data already fetched
-    board, project_id, board_error = {}, None, str(e)[:200] or type(e).__name__
+    board, board_error = {}, str(e)[:200] or type(e).__name__
 
 print(json.dumps({
     "user": user,
     "board_available": board_error is None,
     "board_error": board_error,
-    "project_id": project_id,
     "board_status": board,
     "issues": issues,
     "milestones": milestones,
@@ -223,7 +213,7 @@ Drifting: <count> <"unassigned off-board" or, without the board, "unassigned, no
 
 - If the top pick is the last open issue in its milestone, say: "Closing this would wrap up the <Milestone Name> milestone."
 - If there are stalled PRs, ask whether to finish those before starting the top pick.
-- If `board_available` is false, add one line: "Board status unavailable here (GitHub GraphQL is blocked in cloud sessions); ranked without it." Run `/next` from a local CLI session for board-aware ranking.
+- If `board_available` is false, add one line: "Board status unavailable here (GitHub GraphQL is blocked in cloud sessions); ranked without it. Run `/next` locally for board-aware ranking."
 - If `current_branch_prs` is not empty, mention the PR (it can come from a fork, which the `head` field shows) and ask whether to finish it first.
 
 ---
@@ -237,14 +227,10 @@ After the recommendation, scan for obvious cleanup. Do what is clearly correct w
 - Add a milestone to an issue when the fit is unambiguous from the title and the milestone description:
 
   ```bash
-  gh api repos/SatcherInstitute/health-equity-tracker/issues/<number> -X PATCH -F milestone=<milestone_number>
+  gh api 'repos/{owner}/{repo}/issues/<number>' -X PATCH -F milestone=<milestone_number>
   ```
 
-- Add an off-board issue that has a milestone to the project board. This needs GraphQL, so only when `board_available` is true; otherwise list the issue numbers for the user to add.
-
-  ```bash
-  gh api graphql -f query='mutation { addProjectV2ItemById(input: { projectId: "<project_id>" contentId: "<issue_node_id>" }) { item { id } } }'
-  ```
+- Put an off-board issue that has a milestone on the board with `scripts/board.sh add <number>`. Only when `board_available` is true; otherwise list the issue numbers for the user to add.
 
 **Ask about (one short question per item, grouped at the end):**
 

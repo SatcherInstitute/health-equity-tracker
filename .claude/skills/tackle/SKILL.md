@@ -1,123 +1,84 @@
 ---
 name: tackle
-description: Start work on a GitHub issue - assign it, move it to In Progress on the project board, branch from clean main, scan for related issues/PRs and sibling codebase patterns to replicate, then begin implementation directly with no confirmation gate. Use when the user says "work on #NNNN", "tackle #NNNN", "let's do issue NNNN", or runs /tackle.
+description: "Start work on a GitHub issue: assign it, branch from a clean main, find related issues, PRs and sibling code to follow, then go straight into implementation with no confirmation gate. Use when the user says \"work on #NNNN\", \"tackle #NNNN\", \"let's do issue NNNN\", or runs /tackle."
 ---
 
 # /tackle
 
-Start work on a GitHub issue end to end: assign, move to In Progress, branch, gather context, then implement. This skill does not pause for plan approval — Step 5 goes straight into implementation.
+Take an issue from open to in-progress code: assign it, branch, gather context, implement. There is no pause for plan approval.
 
-The user passes an issue number (e.g. `/tackle 5124`). If none is given, ask which issue.
+The user passes an issue number (`/tackle 5124`). If none is given, ask which issue.
 
----
-
-## Step 1 — Precondition check
-
-```bash
-git status --porcelain
-git branch --show-current
-```
-
-If the working tree is dirty: stop and ask whether to commit or stash before switching branches. Never discard uncommitted work silently.
-
-If the current branch has an open PR against it, note that briefly — the user may want to finish it first — but don't block on it unless the tree is dirty.
+GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`.
 
 ---
 
-## Step 2 — Fetch the issue
+## Step 1: Check, fetch and assign
+
+One call:
 
 ```bash
-gh issue view <number> --json id,number,title,body,labels,milestone,comments,state,assignees
+N=<number>
+git status --porcelain; git branch --show-current
+gh api "repos/{owner}/{repo}/issues/$N" -q '{title, state, body, labels: [.labels[].name], milestone: .milestone.title, assignees: [.assignees[].login]}'
+gh api "repos/{owner}/{repo}/issues/$N/comments" -q '.[] | {user: .user.login, body}'
 ```
 
-If `state` is not `OPEN`: stop and tell the user.
+- A dirty working tree: stop and ask whether to commit or stash. Never discard work.
+- The current branch has an open PR: mention it, since the user may want to finish it first, but carry on.
+- The issue isn't open: say so and stop.
 
-Read the full body and all comments, not just the title — scope and constraints often live in a comment thread, not the original body.
+Read the whole body and every comment. Scope and constraints often live in the thread.
+
+Assign the user and move the issue to In Progress without asking; that's the point of running this skill. If the board move fails, note it and carry on.
+
+```bash
+gh api "repos/{owner}/{repo}/issues/$N/assignees" -f "assignees[]=$(gh api user -q .login)" > /dev/null
+scripts/board.sh set "$N" "In Progress"
+```
 
 ---
 
-## Step 3 — Assign and move to In Progress
-
-Always assign immediately, without asking:
+## Step 2: Branch from a clean main
 
 ```bash
-gh issue edit <number> --add-assignee @me
+git fetch origin main --quiet && git checkout -b <type>/<slug> origin/main
 ```
 
-Move the board status to **In Progress**. This repo's project board is `SatcherInstitute` org project number 5 (id `PVT_kwDOBCaVcM4BeXhW`), Status field id `PVTSSF_lADOBCaVcM4BeXhWzhYyS0g`, "In Progress" option id `47fc9ee4`.
-
-> These project/field/option IDs are duplicated verbatim in `/merge` (Step 6) and `/pr` (Step 6). If the board is ever recreated, update all three skills.
-
-```bash
-ISSUE_NODE_ID=$(gh issue view <number> --json id -q .id)
-
-# Find the existing project item id, if the issue is already on the board
-ITEM_ID=$(gh api graphql -f query='
-{
-  organization(login: "SatcherInstitute") {
-    projectV2(number: 5) {
-      items(first: 100) {
-        nodes { id content { ... on Issue { number } } }
-      }
-    }
-  }
-}' -q ".data.organization.projectV2.items.nodes[] | select(.content.number == <number>) | .id")
-
-# Not on the board yet — add it
-if [ -z "$ITEM_ID" ]; then
-  ITEM_ID=$(gh api graphql -f query="mutation { addProjectV2ItemById(input: { projectId: \"PVT_kwDOBCaVcM4BeXhW\" contentId: \"$ISSUE_NODE_ID\" }) { item { id } } }" -q .data.addProjectV2ItemById.item.id)
-fi
-
-gh api graphql -f query="mutation { updateProjectV2ItemFieldValue(input: { projectId: \"PVT_kwDOBCaVcM4BeXhW\" itemId: \"$ITEM_ID\" fieldId: \"PVTSSF_lADOBCaVcM4BeXhWzhYyS0g\" value: { singleSelectOptionId: \"47fc9ee4\" } }) { projectV2Item { id } } }"
-```
-
-If the GraphQL calls fail (e.g. permissions), don't block the rest of the skill on it — note the failure and continue.
+`<type>` comes from the labels: `bug` gives `fix`, `enhancement` or `feature request` gives `feat`, anything else gives `chore`. `<slug>` is the title in kebab-case, about five words. Always branch from `origin/main`, never from whatever is checked out.
 
 ---
 
-## Step 4 — Branch from clean main
+## Step 3: Gather context
+
+Do this research even for small issues; it's what stops you from reinventing an existing pattern.
+
+**Related issues and PRs.** In one call: `#NNNN` links in the body and comments, plus keyword searches.
 
 ```bash
-git fetch origin main --quiet
-git checkout -b <type>/<slug> origin/main
+REPO=$(gh api 'repos/{owner}/{repo}' -q .full_name)
+gh api -X GET search/issues -f q="repo:$REPO <keywords from the title>" -q '.items[] | {number, title, state, pr: (.pull_request != null)}'
+gh api -X GET search/issues -f q="repo:$REPO is:pr is:merged <topic> follow-up OR deferred OR \"scoped out\"" -q '.items[] | {number, title}'
+git log --oneline -20 --grep="<keyword>"
 ```
 
-Derive `<type>` from the issue's labels: `bug` → `fix`, `enhancement`/`feature request` → `feat`, otherwise `chore`. Derive `<slug>` from the issue title (kebab-case, trimmed to ~5 words).
+If the issue is a promised follow-up from an earlier PR, that PR is the pattern to follow. Read its description and the current state of the files it changed.
 
-Never branch from whatever happens to be checked out — always cut from `origin/main` directly, per this repo's branch discipline.
+**Sibling code.** If the issue is "add X to topic A" and other topics already do X, read the most recent sibling implementation in full before writing anything. Recent siblings carry lessons older ones don't. Copy and adapt rather than inventing.
+
+**Things to mention in passing, without stopping:**
+
+- A change to a skill or `CLAUDE.md` ships as its own PR (root `CLAUDE.md`, "Writing Skills").
+- "Stale" or "old" data may just be the source's normal lag (root `CLAUDE.md`, "Work Tracking").
+- This repo is public. Describe security-related work as neutral hardening, not as a vulnerability.
+- Merging deploys to dev, not production (root `CLAUDE.md`).
+
+Summarize what you found in two or three sentences.
 
 ---
 
-## Step 5 — Gather context, then implement directly
+## Step 4: Implement
 
-No pause for confirmation here — do the research, then go straight into writing code. Summarize findings in 2-3 sentences before diving in, not a full report.
+Go straight into the work. Track it with tasks if it has more than a couple of parts. Record real design decisions in the issue or PR, not in local memory.
 
-**Related issues and PRs:**
-
-```bash
-gh issue view <number> --json body -q .body | grep -oE '#[0-9]+'   # explicit "Related: #NNNN" links in the body
-gh search issues "<keyword from title>" --repo SatcherInstitute/health-equity-tracker --state all
-gh search prs "<keyword from title>" --repo SatcherInstitute/health-equity-tracker --state merged
-git log --oneline --all --grep="<keyword from title>"
-```
-
-Specifically check whether this issue is a promised follow-up from a prior PR — search merged PR bodies for "deferred", "follow-up", or "scoped out" plus the topic keyword. If found, that PR is the canonical pattern to replicate; read it in full (`gh pr view <N> --json body,files` and read the changed files at their current state, not the diff).
-
-**Sibling code patterns:** if the issue is "add X to topic A" and topic A has siblings that already do X (e.g. suppression detection landed on WISQARS/cancer before HIV), read those sibling files in full before writing anything. The right shape is almost always copy-and-adapt from the most recent sibling implementation, not invent-from-scratch — recent siblings encode lessons (like the WISQARS implicit-merge-key issue) that older ones don't.
-
-**Situational flags — mention inline if applicable, don't stop for them:**
-- If the issue touches a skill file or `CLAUDE.md`: that work must ship as its own PR, on a branch cut from clean main, separate from any other change.
-- If the issue mentions data being "stale" or "old": multi-year public health data lag is normal, not a defect — confirm against the source's actual release cadence before treating it as a bug.
-- If the issue is security-adjacent: this repo is public; frame the work and any issue/PR text as neutral hardening, not a vulnerability disclosure.
-- If the issue mentions "prod": merging to `main` deploys to dev only; prod requires an explicit release cut (`/release`). Don't imply a merge here ships to production.
-- If you land on a genuine design decision or a "revisit later" note while implementing: put it in the issue or PR body as a comment, not in local memory — GitHub is the durable record for project decisions.
-
-Then implement. Use `TaskCreate`/`TaskUpdate` to track multi-step implementation work if it has more than a couple of discrete pieces.
-
----
-
-## Notes
-
-- This skill assigns and moves the board status unconditionally — that's the explicit point of running it. Don't ask permission for those two actions.
-- Step 5's research is not optional even for small-looking issues — the sibling-pattern check is what prevents reinventing conventions that already exist elsewhere in the codebase.
-- Do not open a PR as part of this skill. That's `/pr`'s job, once the implementation is ready.
+Don't open a PR here; `/pr` does that when the work is ready.

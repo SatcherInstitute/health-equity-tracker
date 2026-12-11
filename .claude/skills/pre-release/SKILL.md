@@ -1,175 +1,74 @@
 ---
 name: pre-release
-description: Summarize what's new on dev since the last release and investigate for footguns — config/infra changes, breaking changes, anything that could bring down production. Use before cutting a release, or run /pre-release.
+description: Summarize what's on main since the last release and look for footguns that could break production, such as new env vars, Terraform, server routing, dependencies, DAG reruns, data contract changes and CI changes. Use before cutting a release, or run /pre-release.
 ---
 
 # /pre-release
 
-Audit the unreleased diff on `main` and surface anything that could cause a bad deploy or break prod.
+Audit the unreleased commits on `main` and surface anything that could cause a bad deploy or break prod. This skill only reads; it changes nothing.
 
 ---
 
-## Step 1 — Establish the diff base
-
-Find the last release tag and the commits since it:
+## Step 1: Establish the diff base
 
 ```bash
-git fetch --tags origin
+git fetch --tags origin main --quiet
 LAST_TAG=$(git tag --sort=-version:refname | grep -E '^ReleaseV[0-9]+\.[0-9]+$' | head -1)
-echo "Last tag: $LAST_TAG"
-git log "$LAST_TAG"..HEAD --oneline
+echo "Last tag: $LAST_TAG"; git log --oneline "$LAST_TAG"..origin/main
 ```
-
-Store `$LAST_TAG` for all subsequent steps.
 
 ---
 
-## Step 2 — Categorize commits
+## Step 2: Sort the commits
 
-The authoritative deploy path list comes from `deployInfraTest.yml`'s `paths:` filter:
+A release only ships files that the deploy workflow builds. Read the `paths:` filter in `.github/workflows/deployInfraTest.yml` for the current list; don't use a copy. Sort each commit by its changed files (`git diff-tree --no-commit-id -r --name-only <sha>`):
 
-```
-config/  data/  server/  server_smoke_tests/
-exporter/  python/  requirements/
-run_gcs_to_bq/  run_ingestion/  frontend/
-```
-
-A commit is **deployed** (reaches prod via release) only if any of its changed files fall under those paths. Everything else is already live on merge.
-
-Separate unreleased commits into:
-
-1. **App/user-facing** — changed files under the deploy paths above (these ship at release time)
-2. **Pipeline/data** — subset of the above touching `python/datasources/`, `python/ingestion/`, `run_ingestion/`, `run_gcs_to_bq/`
-3. **Live on merge already** — changed files entirely outside the deploy paths (`.claude/`, `CLAUDE.md`, `.github/workflows/`, `.github/actions/`, root docs, etc.); omit from the release changelog. **Exception: `.github/actions/buildAllAndDeploy` changes are live on merge AND affect every future prod release** (the prod deploy workflow pins it at `@main`, not at the release tag — flag these separately in Step 3g)
-
-To categorize each commit, check its diff paths:
-
-```bash
-git log "$LAST_TAG"..HEAD --oneline | while read sha rest; do
-  paths=$(git diff-tree --no-commit-id -r --name-only "$sha")
-  deployed=$(echo "$paths" | grep -E '^(config|data|server|server_smoke_tests|exporter|python|requirements|run_gcs_to_bq|run_ingestion|frontend)/')
-  if [ -z "$deployed" ]; then
-    echo "LIVE-ON-MERGE $sha $rest"
-  else
-    echo "DEPLOYED      $sha $rest"
-  fi
-done
-```
-
-Print a grouped summary. Be explicit that live-on-merge commits are already in effect and do not appear in a GitHub release's user-facing changelog.
+1. **Ships at release:** touches a deploy path.
+2. **Pipeline/data:** the subset of 1 that touches datasource, ingestion or pipeline-service code. These also need DAG reruns after the deploy (root `CLAUDE.md`).
+3. **Already live:** touches no deploy path (`.claude/`, docs, workflows and so on). It took effect on merge and doesn't belong in the user-facing changelog. One exception: a shared action that the prod deploy references at `@main` is live already *and* affects every future release. Flag it in Step 3.
 
 ---
 
-## Step 3 — Footgun investigation
+## Step 3: Look for footguns
 
-For each category, run targeted checks. Run all of these in parallel:
+Run these checks in parallel over `git diff "$LAST_TAG"..origin/main`:
 
-### 3a — New environment variables or secrets
-
-```bash
-git diff "$LAST_TAG"..HEAD -- '*.env*' '*variables.tf' 'server/*.go' 'server/**/*.go' \
-  | grep -E '^\+.*[A-Z_]{4,}\s*[=:]' | grep -v '^+++' | head -40
-```
-
-Also scan for new `os.Getenv`, `os.LookupEnv`, or `viper.GetString` calls added since the last tag:
-
-```bash
-git diff "$LAST_TAG"..HEAD -- '*.go' | grep -E '^\+.*(os\.Getenv|os\.LookupEnv|viper\.Get)' | grep -v '^+++' | head -20
-```
-
-Flag any new env var that is not already set in the prod Cloud Run service. Do NOT try to read `variables.tf` as the source of truth — it drifts from live config. Instead note these as "verify in prod Cloud Run before releasing."
-
-### 3b — Infrastructure / Terraform changes
-
-```bash
-git diff "$LAST_TAG"..HEAD --name-only | grep -E 'terraform/|\.tf$'
-git diff "$LAST_TAG"..HEAD -- '*.tf' | head -80
-```
-
-If any `.tf` files changed: summarize what resources are affected (Cloud Run, IAM, secrets, buckets, etc.). The release workflow applies Terraform to prod — any new resource or permission added here will be created during the deploy. Flag if any Terraform change creates a net-new resource, modifies IAM bindings, or touches secrets.
-
-### 3c — Go server startup / routing changes
-
-```bash
-git diff "$LAST_TAG"..HEAD --name-only | grep -E '^server/'
-git diff "$LAST_TAG"..HEAD -- 'server/' | grep -E '^\+(.*route|.*handler|.*middleware|.*port|.*addr|.*Listen|.*Serve)' | grep -v '^+++' | head -30
-```
-
-Flag any new route registrations, changed ports, or middleware ordering changes.
-
-### 3d — Dependency changes
-
-```bash
-git diff "$LAST_TAG"..HEAD -- 'go.mod' 'go.sum' 'frontend/package.json' 'frontend/package-lock.json' 'python/requirements*.txt' 'pyproject.toml' \
-  | grep -E '^\+' | grep -v '^+++' | head -40
-```
-
-Flag major version bumps or new dependencies that have no lock-file entry (could indicate a manual edit without running the package manager).
-
-### 3e — DAG / pipeline changes that require a rerun
-
-```bash
-git diff "$LAST_TAG"..HEAD --name-only | grep -E '^python/(datasources|ingestion)/|^\.github/workflows/dag'
-```
-
-For each changed datasource file, identify its matching `dag*.yml`. Note: merging the code does NOT reprocess data — the DAG must be triggered separately after deploy.
-
-### 3f — Breaking API or data contract changes
-
-```bash
-git diff "$LAST_TAG"..HEAD -- 'server/' 'exporter/' | grep -E '^\+(.*json:",|.*Column|.*TableID|.*DatasetID)' | grep -v '^+++' | head -30
-```
-
-Look for renamed JSON fields, removed columns, or changed BigQuery table/dataset IDs that could break the frontend if the data and frontend code ship out of order.
-
-### 3g — CI workflow changes
-
-```bash
-git diff "$LAST_TAG"..HEAD --name-only | grep -E '^\.github/(workflows|actions)/' | grep -v '/dag'
-git diff "$LAST_TAG"..HEAD -- '.github/workflows/' '.github/actions/' | grep -v '/dag' | head -60
-```
-
-Flag changes to release, deploy, or e2e workflows. Note: `buildAllAndDeploy` runs at `@main` so any change to it is already live — this is rarely a concern since a broken action would have already failed the dev deploy.
+- **[ENV] New env vars or secrets:** added lines in `.env*`, `*.tf` and server code that read the environment (`os.Getenv`, `os.LookupEnv` and the like). Flag each as "confirm it's set in prod Cloud Run before releasing". Live prod config is the source of truth, not `variables.tf`.
+- **[INFRA] Terraform:** any changed `.tf`. The release applies Terraform to prod, so name every new resource, IAM binding or secret it creates. A new secret must already exist in prod Secret Manager or the deploy fails.
+- **[SERVER] Startup and routing:** new or changed routes, handlers, middleware order, ports or listen addresses in `server/`.
+- **[DEPS] Dependencies:** changes to `go.mod`, `package.json`, Python requirements, and their lock files. Flag major bumps and manifest changes without a matching lock-file change.
+- **[PIPELINE] DAG reruns:** each changed datasource and its DAG (root `CLAUDE.md` explains the mapping).
+- **[CONTRACT] Data contracts:** renamed JSON fields, removed columns, or changed BigQuery dataset or table IDs in `server/`, `exporter/` or `python/`. These break the frontend if data and code ship out of order.
+- **[CI] Workflows and actions:** changes to release, deploy or E2E workflows, and to actions the prod deploy pins at `@main`.
 
 ---
 
-## Step 4 — Risk summary
-
-After running all checks, produce a structured risk summary:
+## Step 4: Risk summary
 
 ```
-Pre-release audit: $LAST_TAG → HEAD ($N commits)
+Pre-release audit: $LAST_TAG → main (<N> commits)
 
 USER-FACING CHANGES
   feat: <list>
   fix: <list>
 
-PIPELINE/DATA CHANGES
-  <list — reminder: these require DAG reruns after deploy>
-
-TOOLING ONLY (does not ship to users)
+PIPELINE/DATA CHANGES (DAGs to rerun after the deploy)
   <list>
 
-RISK FLAGS  [if none, say "None found"]
-  [ENV] New env vars requiring prod Cloud Run config: <list or "none">
-  [INFRA] Terraform changes: <summary or "none">
-  [SERVER] Go routing/startup changes: <summary or "none">
-  [DEPS] Dependency changes: <summary or "none">
-  [PIPELINE] DAGs to rerun post-deploy: <list or "none">
-  [CONTRACT] Potential API/data contract breaks: <summary or "none">
-  [CI] Workflow/action changes: <summary or "none">
+ALREADY LIVE (not in the release)
+  <list>
+
+RISK FLAGS
+  [ENV] <list or none>
+  [INFRA] <summary or none>
+  [SERVER] <summary or none>
+  [DEPS] <summary or none>
+  [PIPELINE] <list or none>
+  [CONTRACT] <summary or none>
+  [CI] <summary or none>
 
 RECOMMENDATION
-  <one sentence: safe to release / release with caution / hold — and why>
+  <safe to release / release with caution / hold, and why>
 ```
 
-If any `[ENV]`, `[INFRA]`, or `[CONTRACT]` flags are non-empty, the recommendation should be "release with caution" or "hold" with a specific action item. Otherwise "safe to release" is appropriate.
-
----
-
-## Notes
-
-- Tooling-only commits (`.claude/`, `CLAUDE.md`) do not affect the deployed application. Never list them as user-facing changes.
-- The release workflow applies Terraform to prod as part of the deploy — new secrets must exist in prod Secret Manager before the deploy begins, or it will fail.
-- Pipeline code changes only take effect when the matching DAG workflow is re-triggered. Flag every changed datasource.
-- Prod Cloud Run config is the source of truth for live env vars, not `variables.tf`.
+Any `[ENV]`, `[INFRA]` or `[CONTRACT]` flag means "release with caution" or "hold", with the specific action to take first.
