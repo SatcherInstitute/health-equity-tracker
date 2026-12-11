@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createFeatures } from '../../charts/choroplethMap/mapHelpers'
 import {
   CITY_REGIONS,
   type CityRegion,
@@ -69,4 +70,27 @@ describe('CITY_REGIONS', () => {
       }
     }
   })
+})
+
+describe('CITY_REGIONS on the map', () => {
+  // A mistyped FIPS would drop that county from the map and leave the region
+  // population permanently unavailable, so check every code against the
+  // county shapes the map actually draws.
+  it.each(CITY_REGIONS.map((r) => [r.id, r] as const))(
+    '%s draws exactly its listed counties',
+    async (_id, { stateFips, countyFips }) => {
+      const { default: topology } = await import(
+        `../../assets/geo/geographies_counties-${stateFips}.json`
+      )
+      const features = await createFeatures(
+        true,
+        stateFips,
+        topology,
+        countyFips,
+      )
+      expect(features.features.map((f) => String(f.id)).sort()).toEqual(
+        [...countyFips].sort(),
+      )
+    },
+  )
 })

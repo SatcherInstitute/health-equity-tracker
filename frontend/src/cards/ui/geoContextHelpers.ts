@@ -4,10 +4,9 @@ import type { DemographicType } from '../../data/query/Breakdowns'
 import type { HetRow } from '../../data/utils/DatasetTypes'
 
 export function getTotalACSPopulationPhrase(
-  populationData: HetRow[],
+  rawPop: number | null | undefined,
   placeName?: string,
 ): string {
-  const rawPop = populationData?.[0]?.population
   const popAllCount: string =
     rawPop != null && !isNaN(rawPop)
       ? rawPop.toLocaleString()

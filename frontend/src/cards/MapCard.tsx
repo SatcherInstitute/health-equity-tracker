@@ -482,20 +482,18 @@ function MapCardWithKey(props: MapCardProps) {
 
         const totalPopulationPhrase = cityRegion
           ? getTotalACSPopulationPhrase(
-              [
-                {
-                  population: sumRegionPopulation(
-                    regionPopulationQueryIndex === undefined
-                      ? []
-                      : queryResponses[regionPopulationQueryIndex].data,
-                    cityRegion,
-                    POPULATION,
-                  ),
-                },
-              ],
+              sumRegionPopulation(
+                regionPopulationQueryIndex === undefined
+                  ? []
+                  : queryResponses[regionPopulationQueryIndex].data,
+                cityRegion,
+                POPULATION,
+              ),
               `the ${cityRegion.name}`,
             )
-          : getTotalACSPopulationPhrase(acsPopulationQueryResponse.data)
+          : getTotalACSPopulationPhrase(
+              acsPopulationQueryResponse.data?.[0]?.population,
+            )
 
         let subPopSourceLabel =
           Object.values(dataSourceMetadataMap).find((metadata) =>
