@@ -84,15 +84,18 @@ try:
           items(first: 100{after}) {{ pageInfo {{ hasNextPage endCursor }}
             nodes {{ fieldValues(first: 10) {{ nodes {{ ... on ProjectV2ItemFieldSingleSelectValue {{
                 name field {{ ... on ProjectV2SingleSelectField {{ name }} }} }} }} }}
-              content {{ ... on Issue {{ number }} }} }} }} }} }} }}"""
+              content {{ ... on Issue {{ number repository {{ nameWithOwner }} }} }} }} }} }} }} }}"""
         resp = json.loads(gh(["graphql", "-f", f"query={query}"]))
         if "errors" in resp:
             raise RuntimeError(resp["errors"])
         pv2 = resp["data"]["organization"]["projectV2"]
         project_id = pv2["id"]
         for node in pv2["items"]["nodes"]:
-            number = (node.get("content") or {}).get("number")
-            if number is None:
+            content = node.get("content") or {}
+            number = content.get("number")
+            # The org board can hold other repos' issues; numbers only mean anything for this one
+            repo_name = (content.get("repository") or {}).get("nameWithOwner")
+            if number is None or repo_name != "SatcherInstitute/health-equity-tracker":
                 continue
             status = next(
                 (v["name"] for v in node["fieldValues"]["nodes"]
@@ -103,8 +106,9 @@ try:
         if not pv2["items"]["pageInfo"]["hasNextPage"]:
             break
         cursor = pv2["items"]["pageInfo"]["endCursor"]
-except RuntimeError as e:
-    board_error = str(e)[:200]
+except (RuntimeError, KeyError, TypeError, json.JSONDecodeError) as e:
+    # Any board failure falls back to ranking without it; keep the issue data already fetched
+    board, project_id, board_error = {}, None, str(e)[:200] or type(e).__name__
 
 print(json.dumps({
     "user": user,
@@ -119,7 +123,7 @@ print(json.dumps({
 PYEOF
 ```
 
-Also read the project memory index (`MEMORY.md` in this repo's folder under `~/.claude/projects/`) if it exists, for standing priorities. Skip it silently if it doesn't.
+Also read the project memory index if it exists, for standing priorities. It lives at `~/.claude/projects/<repo path with every / replaced by ->/memory/MEMORY.md`, for example `~/.claude/projects/-Users-you-code-health-equity-tracker/memory/MEMORY.md` for a checkout at `/Users/you/code/health-equity-tracker`. Skip it silently if it doesn't exist.
 
 ---
 
@@ -144,7 +148,7 @@ For each issue compute `idle_days` = days since its `updated_at`. Bots and label
 
 ## Step 3 — Score each issue
 
-Score from 0 to about 100; apply every signal that matches. Higher = better to pick up next.
+Score from 0 to about 100; apply every signal that matches. Higher = better to pick up next. The score only orders the list; it is not a filter. Keep the weights gentle so the board's own **Up Next** column stays visible instead of being buried under bonus points.
 
 | Signal | Points |
 |---|---|
@@ -155,13 +159,13 @@ Score from 0 to about 100; apply every signal that matches. Higher = better to p
 | Assigned to the current user (`user`) | +15 |
 | Unassigned (available to pick up) | +5 |
 | Assigned only to someone else | -30 (skip unless nothing better) |
-| **In Progress** or assigned to you, idle 30+ days (sidetracked work) | +15 |
-| Milestone has **1 open issue** (this closes it) | +30 |
-| Milestone has **2–3 open issues** | +15 |
+| **In Progress** or assigned to you, idle 30+ days (sidetracked work) | +10 |
+| Milestone has **1 open issue** (this closes it) | +20 |
+| Milestone has **2–3 open issues** | +10 |
 | Milestone has **4–6 open issues** | +5 |
-| Milestone `done_ratio` ≥ 0.75 | +10 |
-| **Stalled milestone**: milestone `idle_days` ≥ 60 | +15 |
-| Stalled milestone that is also half done (`done_ratio` ≥ 0.5) | +10 more |
+| Milestone `done_ratio` ≥ 0.75 | +5 |
+| **Stalled milestone**: milestone `idle_days` ≥ 60 | +10 |
+| Stalled milestone that is also half done (`done_ratio` ≥ 0.5) | +5 more |
 | Label `bug` | +10 |
 | Label `enhancement` or `feature` | +5 |
 | Label `infrastructure` | +3 |
@@ -173,10 +177,11 @@ There is deliberately no bonus for recently opened issues: new problems already 
 
 ## Step 4 — Rank and collect the side lists
 
-Sort scored issues descending. Take the top pick and up to 4 runners-up. Discard issues assigned only to someone else unless nothing better exists; say so if you keep one.
+Sort scored issues descending (ties: older `updated_at` first, so neglected work wins). Take the top pick and up to 7 runners-up; when `board_available` is false, take up to 9 runners-up, since there is no Up Next list to fall back on. Discard issues assigned only to someone else unless nothing better exists; say so if you keep one.
 
 Also collect, independent of score:
 
+- **Up Next**: every issue in the board's Up Next column that is unassigned or assigned to you and not already in the shortlist, in score order. List all of them; this column is the team's own queue and should never be hidden by the scoring. Skip when `board_available` is false.
 - **Stalled PRs**: entries in `my_open_prs` with `updated_at` 14+ days ago.
 - **Stalled milestones**: milestones with at least one open issue and `idle_days` ≥ 60, sorted by `done_ratio` descending, then `idle_days` descending (up to 4). Most stall well before half done, so don't filter on `done_ratio`.
 - **Drifting issues**: issues that are unassigned, not on the board (Off Board or No Milestone; skip this list when `board_available` is false and instead use unassigned issues with no milestone), and idle 90+ days. Sort by `idle_days` descending; show up to 3 and the total count.
@@ -185,7 +190,7 @@ Also collect, independent of score:
 
 ## Step 5 — Output the recommendation
 
-Keep the whole response under 250 words. Format:
+Favor showing options over explaining the ranking: one line per issue, no prose beyond the top pick's sentence. Keep the response under about 400 words. Format:
 
 ```
 **Top pick: #<number>: <title>**
@@ -196,9 +201,12 @@ Runners-up:
 1. #<number>: <title> (<milestone, if any>); <reason in under 8 words>
 2. ...
 
+Also Up Next:                                               ← only if any
+- #<number>: <title> (<milestone, if any>)
+
 Unfinished PRs: #<n> <title> (idle <d> days)            ← only if any
 Stalled milestones: <title> (<closed>/<total> done, idle <d> days)   ← only if any
-Drifting: <count> unassigned off-board issues idle 90+ days, e.g. #<n>, #<n>, #<n>   ← only if any
+Drifting: <count> <"unassigned off-board" or, without the board, "unassigned, no-milestone"> issues idle 90+ days, e.g. #<n>, #<n>, #<n>   ← only if any
 ```
 
 - If the top pick is the last open issue in its milestone, say: "Closing this would wrap up the <Milestone Name> milestone."
