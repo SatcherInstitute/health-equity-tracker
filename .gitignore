@@ -71,6 +71,9 @@ service_account*.json
 # Generated or local-only JSON that should not be tracked
 data/cawp/.refresh_cache.json
 .claude/settings.local.json
+# Any CLAUDE.md or CLAUDE.local.md makes Claude Code skip AGENTS.md (see README)
+CLAUDE.md
+CLAUDE.local.md
 /package-lock.json
 frontend/playwright/
 

@@ -76,7 +76,7 @@ For intersectional topics (e.g. HIV prevalence for Black women), `MetricConfig.m
 
 Global UI state is managed with Jotai atoms, URL-synced via `jotai-location` (`src/utils/sharedSettingsState.ts`).
 
-**Card footer source years come from the rendered rows, not the metadata.** `Sources.tsx` derives each "(data from YYYY)" label from the min/max `time_period` of the rows in `queryResponses` (`getDerivedSourceYears` in `cards/ui/SourcesHelpers.tsx`), so a card cannot disagree with the data it draws. The derived label applies only to the dataset the rows were loaded from (`MetricQueryResponse.loadedDatasetId`, set by `UniversalProvider`), which is not always the first `consumedDatasetIds` entry (state/national geo context lists only ACS population); other consumed sources such as ACS population keep their `original_data_sourced` label, as does any response whose rows carry no `time_period`. Rows with no numeric metric value are ignored, because a wide historical table keeps a row for every year even when a metric starts later (HIV PrEP starts in 2017). `VariableProvider.removeUnrequestedColumns` keeps `time_period` on current queries too for this reason. Current tables built with `preserve_only_current_time_period_rows` keep the column (see `python/CLAUDE.md`), once their DAG has rerun. Sources whose current tables are built another way (e.g. AHR, CHR, ACS, PhRMA) still lack it, so their footers use the hand-maintained `original_data_sourced`.
+**Card footer source years come from the rendered rows, not the metadata.** `Sources.tsx` derives each "(data from YYYY)" label from the min/max `time_period` of the rows in `queryResponses` (`getDerivedSourceYears` in `cards/ui/SourcesHelpers.tsx`), so a card cannot disagree with the data it draws. The derived label applies only to the dataset the rows were loaded from (`MetricQueryResponse.loadedDatasetId`, set by `UniversalProvider`), which is not always the first `consumedDatasetIds` entry (state/national geo context lists only ACS population); other consumed sources such as ACS population keep their `original_data_sourced` label, as does any response whose rows carry no `time_period`. Rows with no numeric metric value are ignored, because a wide historical table keeps a row for every year even when a metric starts later (HIV PrEP starts in 2017). `VariableProvider.removeUnrequestedColumns` keeps `time_period` on current queries too for this reason. Current tables built with `preserve_only_current_time_period_rows` keep the column (see `python/AGENTS.md`), once their DAG has rerun. Sources whose current tables are built another way (e.g. AHR, CHR, ACS, PhRMA) still lack it, so their footers use the hand-maintained `original_data_sourced`.
 
 **Absence taxonomy for maps:** Three distinct reasons a geography's value can be absent, each requiring a different visual signal and label (see `src/charts/mapGlobals.ts`):
 
@@ -134,7 +134,7 @@ A `MetricConfig` must declare its `suppressionFlagMetricId` so the map can disti
 
 ## Accessibility
 
-Target WCAG 2.1 AA. Language rules for UI copy are in the root `CLAUDE.md` ("Writing for users").
+Target WCAG 2.1 AA. Language rules for UI copy are in the root `AGENTS.md` ("Writing for users").
 
 - Contrast: text at least 4.5:1 against its background (3:1 for large text), including chart labels and legend text. Check any new color pairing, even between design tokens.
 - No color-only encoding: every color distinction in a chart or map also has a label, pattern or shape.

@@ -1,14 +1,14 @@
 ---
 name: pr
 model: sonnet
-description: Polish a PR for review. Runs only the checks its changed areas need (frontend, python, go), works through review comments, keeps the CLAUDE.md docs current, verifies the test plan, rewrites the title and description with a verified preview link, then waits for CI and reports. Opens the PR first if the branch has none. Use when the user wants a PR ready for review, or runs /pr.
+description: Polish a PR for review. Runs only the checks its changed areas need (frontend, python, go), works through review comments, keeps the AGENTS.md docs current, verifies the test plan, rewrites the title and description with a verified preview link, then waits for CI and reports. Opens the PR first if the branch has none. Use when the user wants a PR ready for review, or runs /pr.
 ---
 
 # /pr
 
 Get the PR ready for human review. The user may pass a PR number (`/pr 4764`); otherwise use the current branch's open PR, and open one if there isn't one.
 
-GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`.
+GitHub calls follow "GitHub from the command line" in the root `AGENTS.md`.
 
 ---
 
@@ -91,8 +91,8 @@ On conflicts, stop, list the files, and ask the user to resolve them.
 Commit and push any fix each check produces before moving on.
 
 - **frontend:** from `frontend/`, `npm run cleanup` (commit what Biome fixes) and `npx tsc --noEmit` (fix every error). CI also runs these, so they stay out of the test plan.
-- **python:** format, lint and test the touched package as `python/CLAUDE.md` and `exporter/CLAUDE.md` describe. A backend PR has no browser to check, so these tests are its behavioral verification. Note the passing command and count for the test plan.
-- **go:** build and test as `server/CLAUDE.md` describes, and note the passing command for the test plan.
+- **python:** format, lint and test the touched package as `python/AGENTS.md` and `exporter/AGENTS.md` describe. A backend PR has no browser to check, so these tests are its behavioral verification. Note the passing command and count for the test plan.
+- **go:** build and test as `server/AGENTS.md` describes, and note the passing command for the test plan.
 
 A failing test is fixed before continuing, never skipped.
 
@@ -127,7 +127,7 @@ Then:
 
 ## Step 6: Keep the docs current
 
-Read the `CLAUDE.md` nearest each changed area, plus the root `CLAUDE.md` and `README.md`, in one message, then read the diff body (`git diff origin/main...HEAD`). Ask:
+Read the `AGENTS.md` nearest each changed area, plus the root `AGENTS.md` and `README.md`, in one message, then read the diff body (`git diff origin/main...HEAD`). Ask:
 
 1. **Stale:** does the PR change something a doc states (a command, key file, architecture note, invariant, convention or workflow)? Update the doc.
 2. **Missing:** does the PR add something a new contributor would need as much as what the docs already cover (a pattern, invariant, command or key file)? Add it in the surrounding doc's style.
@@ -144,14 +144,14 @@ The checklist holds behavioral checks only, never static tooling. Read the curre
 
 ### 7a: Catch E2E regressions (frontend)
 
-Most E2E specs run only nightly, after merge (`frontend/CLAUDE.md` explains the split), so a PR that changes a label, title or aria-label can pass CI and break a spec the next night. Find specs that use strings this PR changed or removed:
+Most E2E specs run only nightly, after merge (`frontend/AGENTS.md` explains the split), so a PR that changes a label, title or aria-label can pass CI and break a spec the next night. Find specs that use strings this PR changed or removed:
 
 ```bash
 git diff origin/main...HEAD -- frontend/src/ | grep -E '^[-+].*"[A-Z][^"]{5,}"' | head -40
 grep -rl "<changed or removed string>" frontend/playwright-tests/
 ```
 
-Start the dev server the way `frontend/CLAUDE.md` says, freeing port 3000 first so the server that answers is this checkout's, then run the matched specs against it:
+Start the dev server the way `frontend/AGENTS.md` says, freeing port 3000 first so the server that answers is this checkout's, then run the matched specs against it:
 
 ```bash
 kill $(lsof -ti :3000) 2>/dev/null; sleep 1
@@ -204,7 +204,7 @@ echo "$out"
 
 **Linked issue.** Keep any closing keyword (`Closes #N`, `Fixes #N` and so on). If there is none, compare the user's open assigned issues (`gh api "repos/{owner}/{repo}/issues?assignee=$GH_USER&state=open"`) with the diff, and add `Closes #N` only when an issue's body clearly matches what the PR does.
 
-**Preview link (frontend only; omit it otherwise).** Build one deep link on the PR's deploy preview that lands directly on the changed UI, including any param that opens the card, panel or modal the PR touches. `frontend/CLAUDE.md` gives the preview URL pattern and where routes are defined. Save it at once so it can't drift:
+**Preview link (frontend only; omit it otherwise).** Build one deep link on the PR's deploy preview that lands directly on the changed UI, including any param that opens the card, panel or modal the PR touches. `frontend/AGENTS.md` gives the preview URL pattern and where routes are defined. Save it at once so it can't drift:
 
 ```bash
 echo '<full deep link>' > /tmp/pr-preview-url.txt
@@ -229,7 +229,7 @@ EOF
 
 Look at `/tmp/preview-check.png` too. If the check fails, fix the link and check again. Never publish an unverified link.
 
-**Write the body.** Start from the existing body: keep good human-written bullets and the checked state from Step 7. Keep any bot-generated block (delimited by `<!-- This is an auto-generated comment ... -->`) verbatim at the end. Follow the root `CLAUDE.md` title rule, and keep the title under 70 characters.
+**Write the body.** Start from the existing body: keep good human-written bullets and the checked state from Step 7. Keep any bot-generated block (delimited by `<!-- This is an auto-generated comment ... -->`) verbatim at the end. Follow the root `AGENTS.md` title rule, and keep the title under 70 characters.
 
 ```markdown
 **Preview:** [<short label>](<verified link>)

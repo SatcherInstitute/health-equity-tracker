@@ -8,7 +8,7 @@ description: Hand an open PR off for human review. Requests GitHub review from t
 
 Ask for review in two places at once: GitHub reviewers, and a short post in the team's Slack channel.
 
-GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`.
+GitHub calls follow "GitHub from the command line" in the root `AGENTS.md`.
 
 ## Arguments
 

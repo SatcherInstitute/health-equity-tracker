@@ -18,7 +18,7 @@ If a connector below isn't available, say what's missing and carry on with the r
 
 Issue all of these together; they're independent.
 
-**Merged PRs** (REST, per the root `CLAUDE.md`):
+**Merged PRs** (REST, per the root `AGENTS.md`):
 
 ```bash
 REPO=$(gh api 'repos/{owner}/{repo}' -q .full_name)

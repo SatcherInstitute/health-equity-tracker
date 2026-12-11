@@ -6,7 +6,7 @@
 # Secret Manager value in each project, which Terraform wires into frontend-service
 # as ADMIN_TOKEN (config/run.tf). Rotate both together. A drifted token cannot force
 # generation, which is why `forced` is asserted below rather than just `content`.
-# See server/CLAUDE.md for the endpoint contract.
+# See server/AGENTS.md for the endpoint contract.
 name: CRON Nightly Insight Canary
 
 on:

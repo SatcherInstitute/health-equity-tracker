@@ -32,7 +32,7 @@ If the PR isn't open, say so and stop.
 
 Then, in a single follow-up call, read each changed source file in full at the PR head (`git show <PR_SHA>:<path>`, with the SHA printed above). Generated or bulk files (golden data, fixtures, lock files, `data/` snapshots) get `--stat` and a spot check of the rows the change predicts, not a full read.
 
-Read the `CLAUDE.md` of every service the PR touches. Those files hold the conventions and invariants this review checks against. When a finding rests on a convention, cite the doc, don't restate it from memory.
+Read the `AGENTS.md` of every service the PR touches. Those files hold the conventions and invariants this review checks against. When a finding rests on a convention, cite the doc, don't restate it from memory.
 
 ---
 
@@ -73,17 +73,17 @@ If the PR serves none of these, raise it as a question for the author, not a blo
 - Demographic categories map onto the project's standard categories with nothing dropped or double counted, including combined groups, "unknown" and "all" rows.
 - Merges line up on year and geography, and aggregating to a coarser geography doesn't silently drop rows.
 - Methodology text and the PR description match what the data actually measures.
-- Any data invariant a CLAUDE.md states for this area still holds.
+- Any data invariant a AGENTS.md states for this area still holds.
 
-**Inclusive language.** Check UI strings, methodology copy, user-facing metric or column names, and docs against "Writing for users" in the root `CLAUDE.md`.
+**Inclusive language.** Check UI strings, methodology copy, user-facing metric or column names, and docs against "Writing for users" in the root `AGENTS.md`.
 
 **Maintainability.**
-- The change follows the patterns its service's `CLAUDE.md` describes and its nearest sibling implementation. Search for an existing helper before calling something duplicated, and don't ask for an abstraction with one call site.
+- The change follows the patterns its service's `AGENTS.md` describes and its nearest sibling implementation. Search for an existing helper before calling something duplicated, and don't ask for an abstraction with one call site.
 - Tests exercise the behavior that changed through real code paths. Golden or fixture changes are regenerated, not hand-edited, and differ only where the change predicts.
 - Work that the docs say must happen outside the merge is named in the PR: a DAG rerun, cleanup after a table rename, a new env var or secret in deploy config.
 - New TODOs link an issue.
 
-**Accessibility.** Check against the "Accessibility" section of `frontend/CLAUDE.md`.
+**Accessibility.** Check against the "Accessibility" section of `frontend/AGENTS.md`.
 
 ---
 

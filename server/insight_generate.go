@@ -243,7 +243,7 @@ func resolveInsight(w http.ResponseWriter, r *http.Request, ev *insightEvent, pr
 
 	// Prepended after the cache key was hashed from prompt, so a new flag changes
 	// output without changing the key. Deliberate; see "Insight cache keys" in
-	// server/CLAUDE.md.
+	// server/AGENTS.md.
 	finalPrompt := buildNegativeExamplesBlock(ctx, flaggedBucket, topic) + prompt
 
 	result, err := generateInsight(ctx, apiKey, insightSystemPrompt, finalPrompt)

@@ -1,12 +1,12 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI coding agents (Claude Code, Cursor, Codex and others) when working with code in this repository.
 
 ## Project Overview
 
 The [Health Equity Tracker](https://healthequitytracker.org/) aggregates demographic health data by race, ethnicity, sex, and socioeconomic status across the US. It consists of a React frontend, a combined Go server that serves the app and its data APIs, and a GCP-hosted data pipeline.
 
-> **Service-specific guidance:** See each service's own `CLAUDE.md` for details.
+> **Service-specific guidance:** Read a service's own `AGENTS.md` before changing files there. Claude Code loads it automatically only when its Read tool opens a file in that directory, not on shell reads like `cat`.
 > `frontend/` · `server/` · `exporter/` · `python/`
 
 ## Batch tool calls
@@ -162,7 +162,7 @@ This applies to UI copy, methodology text, chart and table labels, and any colum
 
 ## Commands
 
-Frontend commands run from `frontend/` — see `frontend/CLAUDE.md`.
+Frontend commands run from `frontend/` — see `frontend/AGENTS.md`.
 
 Python tests run from the repo root with the venv activated:
 
@@ -178,7 +178,7 @@ pip install python/datasources/ && pytest python/tests/datasources/test_cdc_hiv.
 
 Both frontend and backend changes are required.
 
-**Frontend** (see `frontend/CLAUDE.md` for file locations):
+**Frontend** (see `frontend/AGENTS.md` for file locations):
 
 1. Create `MetricConfig<Topic>.ts` — define `MetricId`s, `DataTypeId`s, and chart configs
 2. Register the new `DropdownVarId` in `DropDownIds.ts`
@@ -190,7 +190,7 @@ Both frontend and backend changes are required.
 1. Create `python/datasources/<source>.py` — extends `DataSource`, implements `write_to_bq()`
 2. Register in `python/datasources/data_sources.py`
 3. Add a DAG GitHub Actions workflow `.github/workflows/dag<Source>.yml`
-4. Export an `alls_<geo>_<time_view>` table (overall rows only) at every geography the source covers; the frontend falls back to it when a demographic table is missing. See `python/CLAUDE.md` → Adding a new data source.
+4. Export an `alls_<geo>_<time_view>` table (overall rows only) at every geography the source covers; the frontend falls back to it when a demographic table is missing. See `python/AGENTS.md` → Adding a new data source.
 
 ## Pre-Commit Hooks
 
@@ -207,13 +207,13 @@ All of the following run automatically on `git commit`:
 
 A skill is a workflow: the steps, their order, the gates between them, and what to report. Keep everything else out of it.
 
-- Conventions, file locations, symbol names, design tokens and dev commands live in the CLAUDE.md files. A skill tells the agent which CLAUDE.md to read; it doesn't restate them, because a copy goes stale the moment the code changes.
+- Conventions, file locations, symbol names, design tokens and dev commands live in the AGENTS.md files. A skill tells the agent which AGENTS.md to read; it doesn't restate them, because a copy goes stale the moment the code changes.
 - Derive at run time what the repo already records: which DAG a datasource maps to, which paths deploy, which recipe quotes a file. Don't keep a table of it.
 - Name a path or symbol only when the step itself acts on it.
 - GitHub calls follow "GitHub from the command line" above.
 - Keep the rule and drop the incident ("this broke on PR #NNNN") unless the reason isn't clear from the rule.
 - No model names or commit trailers; the harness adds attribution.
-- Changes to skills or CLAUDE.md ship in their own PR, on a branch cut from `main`.
+- Changes to skills or AGENTS.md ship in their own PR, on a branch cut from `main`.
 
 Never put a literal `$0`, `$1`, `$2`... in a `.claude/skills/*/SKILL.md`. Claude Code substitutes those with the words of the skill's arguments, so `/pr and then ...` turns `awk '{print $1}'` into `awk '{print then}'`. Use `cut -f1` (tab-separated, like `git remote -v`) or `cut -d' ' -f2` instead.
 
@@ -227,4 +227,4 @@ Never put a literal `$0`, `$1`, `$2`... in a `.claude/skills/*/SKILL.md`. Claude
 | GCP pipeline DAG workflows | `.github/workflows/dag*.yml` |
 | Claude Code settings | `.claude/settings.json` (shared, committed; never add personal permissions or plugins here); put those in `.claude/settings.local.json` (gitignored). If you had a personal `.claude/settings.json` before it was tracked, move its contents into `settings.local.json` before pulling (merge them if that file exists); git overwrites the old ignored file silently |
 | Local developer credentials | `.env.secrets` at the repo root (gitignored; copy `.env.secrets.example` and ask a team member for the values) |
-| Frontend key files | See `frontend/CLAUDE.md` |
+| Frontend key files | See `frontend/AGENTS.md` |

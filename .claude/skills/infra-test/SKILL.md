@@ -10,7 +10,7 @@ Deploy the branch to the shared infra-test environment, run the affected DAG pip
 
 The user may pass a PR number (`/infra-test 4854`); otherwise use the current branch's open PR. Stop if the PR isn't open or its base isn't `main`.
 
-GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`.
+GitHub calls follow "GitHub from the command line" in the root `AGENTS.md`.
 
 ---
 
@@ -36,7 +36,7 @@ Wait with `gh run watch "$RUN_ID" --exit-status`, launched with `run_in_backgrou
 
 ## Step 2: Make sure main didn't overwrite the branch
 
-Every merge to `main` deploys `main` to the same services (root `CLAUDE.md`). If one finished after this deploy started, the DAGs would quietly run `main`'s code and still pass.
+Every merge to `main` deploys `main` to the same services (root `AGENTS.md`). If one finished after this deploy started, the DAGs would quietly run `main`'s code and still pass.
 
 ```bash
 START=$(gh run view "$RUN_ID" --json createdAt -q .createdAt)
@@ -55,7 +55,7 @@ From the PR's changed files, find each datasource whose output the change can af
 - A changed `python/datasources/<name>.py`, or a `data/<source>/` directory it reads, means that datasource.
 - A change under `python/ingestion/`, `run_ingestion/` or `run_gcs_to_bq/` means every datasource that uses the changed code. Grep for the importers.
 
-Map each datasource to its DAG as the root `CLAUDE.md` describes (the DAG's `WORKFLOW_ID` equals the datasource's `get_id()`):
+Map each datasource to its DAG as the root `AGENTS.md` describes (the DAG's `WORKFLOW_ID` equals the datasource's `get_id()`):
 
 ```bash
 grep -lE "WORKFLOW_ID: \"?<ID>\"?" .github/workflows/dag*.yml

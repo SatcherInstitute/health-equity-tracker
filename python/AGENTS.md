@@ -34,7 +34,7 @@ tests/         Integration tests — many load real fixture CSVs from repo-root 
 3. Add DAG workflow `.github/workflows/dag<Source>.yml`
 4. **Export `alls` tables at every geography the source covers.** For each `<demographic>_<geo>_<time_view>` table, also write `alls_<geo>_<time_view>` holding only the overall (All) rows, with no demographic group column. Give `write_to_bq()` an `alls` demographic, add a `demographic: alls` DAG step per geography, and add a golden test for each table. The frontend falls back to the `alls_` sibling whenever a demographic table is not registered (`resolveDatasetId` in `frontend/src/data/query/MetricQuery.ts`), and the nightly `frontend/playwright-tests/alls_fallback_contract.spec.ts` fails when a registered `alls_` id is not exported. Examples: `cdc_cdi.py` (state and national), `cdc_places.py` (county only, alls only).
 
-**Changing an existing data source's output?** Editing `write_to_bq()` or a shared `ingestion/` helper does not regenerate any data by itself — the matching `dag<Source>.yml` workflow must be run (`gh workflow run dag<Source>.yml --ref infra-test` for testing, or against `main` post-merge) before the change reaches BigQuery/GCS. See root `CLAUDE.md` → Backend Data Pipeline.
+**Changing an existing data source's output?** Editing `write_to_bq()` or a shared `ingestion/` helper does not regenerate any data by itself — the matching `dag<Source>.yml` workflow must be run (`gh workflow run dag<Source>.yml --ref infra-test` for testing, or against `main` post-merge) before the change reaches BigQuery/GCS. See root `AGENTS.md` → Backend Data Pipeline.
 
 ## Current tables keep `time_period`
 
