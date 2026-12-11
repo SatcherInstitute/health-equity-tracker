@@ -132,7 +132,7 @@ gh api -X GET search/issues -f q="repo:$REPO is:pr is:merged merged:2026-07-01..
 git fetch origin "pull/<n>/head:pr-<n>"                  # a PR's code without checking it out
 ```
 
-Two things have no REST endpoint: resolving review threads and the org project board. Locally, use GraphQL for those. In a cloud session the GraphQL refusal names the session's own route for review threads; the project board is out of reach, so skip board steps and say so. Don't build a way around that (a proxy, or a workflow dispatched to do it), since cloud sessions are scoped to this repository on purpose.
+Two things have no REST endpoint: resolving review threads and the org project board. Locally, use GraphQL for those (`scripts/board.sh` wraps the board). In a cloud session the GraphQL refusal names the session's own route for review threads; the project board is out of reach, so `scripts/board.sh` skips and says so. Don't build a way around that (a proxy, or a workflow dispatched to do it), since cloud sessions are scoped to this repository on purpose.
 
 ## Work Tracking
 
@@ -144,7 +144,7 @@ Ideas progress through GitHub tools in stages — don't skip them:
 
 Promote a discussion to issue(s) only once the solution is refined; create a milestone only when a group of issues becomes the team's next big push.
 
-The team board is an org-level GitHub Project with a Status field (Backlog, Up Next, In Progress, Done). Board status is left to the project's built-in workflows, not set by hand from skills or scripts.
+The team board is an org-level GitHub Project with a Status field (Backlog, Up Next, In Progress, Done). Move issues with `scripts/board.sh set <issue> "<Status>"` (or `add <issue>`), which holds the project's IDs. Closing an issue moves it to Done through the project's "Item closed" workflow.
 
 Design decisions and "revisit later" notes go in the issue or PR, not local memory: GitHub is the durable record.
 

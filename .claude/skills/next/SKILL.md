@@ -230,7 +230,7 @@ After the recommendation, scan for obvious cleanup. Do what is clearly correct w
   gh api 'repos/{owner}/{repo}/issues/<number>' -X PATCH -F milestone=<milestone_number>
   ```
 
-The project's own workflows put issues on the board; don't add them by hand. If an issue with a milestone is still off the board, list it so the user can check the project's auto-add filter.
+- Put an off-board issue that has a milestone on the board with `scripts/board.sh add <number>`. Only when `board_available` is true; otherwise list the issue numbers for the user to add.
 
 **Ask about (one short question per item, grouped at the end):**
 

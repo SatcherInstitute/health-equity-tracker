@@ -73,13 +73,14 @@ In a cloud session there is no fork; skip this and say so.
 
 ## Step 4: Close what the PR resolved
 
-GitHub closes issues named with a closing keyword (`Closes #N`, `Fixes #N` and so on) by itself, and the project's workflows move them on the board. For other issues:
+GitHub closes issues named with a closing keyword (`Closes #N`, `Fixes #N` and so on) by itself, and the project's "Item closed" workflow moves them to Done. For other issues:
 
-- **Mentioned in the body without a closing keyword:** read the issue (`gh api "repos/{owner}/{repo}/issues/<n>"`). If the merged diff clearly finishes what it describes, close it with a comment:
+- **Mentioned in the body without a closing keyword:** read the issue (`gh api "repos/{owner}/{repo}/issues/<n>"`). If the merged diff clearly finishes what it describes, close it with a comment and move it to Done:
 
   ```bash
   gh api "repos/{owner}/{repo}/issues/<n>/comments" -f body="Resolved by #$N." > /dev/null && \
-  gh api -X PATCH "repos/{owner}/{repo}/issues/<n>" -f state=closed -f state_reason=completed -q .html_url
+  gh api -X PATCH "repos/{owner}/{repo}/issues/<n>" -f state=closed -f state_reason=completed -q .html_url && \
+  scripts/board.sh set <n> Done
   ```
 
 - **Not mentioned at all:** a PR can resolve an issue it never names. Compare the PR author's open assigned issues (`gh api "repos/{owner}/{repo}/issues?assignee=<author>&state=open"`) with the diff, and treat a clear match the same way.
@@ -90,7 +91,11 @@ Close an issue only when the diff does what the issue's body asks; a similar tit
 
 ## Step 5: Offer follow-ups
 
-Look through the PR body, the diff and Step 4 for deferred work: "follow-up", "out of scope", "revisit later", "TODO", or a problem noticed but not fixed. If there are candidates, ask with `AskUserQuestion` (multiSelect) which ones to pick up. Assign the user to each issue they choose (`gh api "repos/{owner}/{repo}/issues/<n>/assignees" -f "assignees[]=$GH_USER"`). If nothing reads as a follow-up, say so in one line.
+Look through the PR body, the diff and Step 4 for deferred work: "follow-up", "out of scope", "revisit later", "TODO", or a problem noticed but not fixed. If there are candidates, ask with `AskUserQuestion` (multiSelect) which ones to pick up. For each issue they choose, assign the user and move it to Up Next:
+
+```bash
+gh api "repos/{owner}/{repo}/issues/<n>/assignees" -f "assignees[]=$GH_USER" > /dev/null && scripts/board.sh set <n> "Up Next"
+``` If nothing reads as a follow-up, say so in one line.
 
 ---
 
@@ -123,4 +128,4 @@ If yes:
 
 ## Step 8: Summarize
 
-> Merged PR #N. Local main matches origin/main (pushed to the fork / no fork in this session). CI on main: <green / failing list>. Issues closed: <list or none>. Follow-ups: <list or none>. Recipes: <current / pushed / skipped (reason)>. DAG: <ran / declined / not needed>. Abandoned: <none / counts / check failed / skipped>.
+> Merged PR #N. Local main matches origin/main (pushed to the fork / no fork in this session). CI on main: <green / failing list>. Issues closed: <list or none>. Board: <moves made / skipped in cloud>. Follow-ups: <list or none>. Recipes: <current / pushed / skipped (reason)>. DAG: <ran / declined / not needed>. Abandoned: <none / counts / check failed / skipped>.

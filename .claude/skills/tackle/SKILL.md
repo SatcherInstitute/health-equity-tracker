@@ -30,10 +30,11 @@ gh api "repos/{owner}/{repo}/issues/$N/comments" -q '.[] | {user: .user.login, b
 
 Read the whole body and every comment. Scope and constraints often live in the thread.
 
-Assign the user without asking; that's the point of running this skill. The project's own workflows handle the board.
+Assign the user and move the issue to In Progress without asking; that's the point of running this skill. If the board move fails, note it and carry on.
 
 ```bash
 gh api "repos/{owner}/{repo}/issues/$N/assignees" -f "assignees[]=$(gh api user -q .login)" > /dev/null
+scripts/board.sh set "$N" "In Progress"
 ```
 
 ---
