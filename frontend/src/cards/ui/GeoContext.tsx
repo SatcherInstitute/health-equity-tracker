@@ -1,5 +1,6 @@
 import type { DataTypeConfig } from '../../data/config/MetricConfigTypes'
 import type { MetricQueryResponse } from '../../data/query/MetricQuery'
+import type { CityRegion } from '../../data/utils/cityRegions'
 import type { Fips } from '../../data/utils/Fips'
 import HetBreadcrumbs from '../../styles/HetComponents/HetBreadcrumbs'
 import type { ScrollableHashId } from '../../utils/hooks/useStepObserver'
@@ -12,7 +13,7 @@ interface GeoContextProps {
   totalPopulationPhrase: string
   subPopulationPhrase: string
   sviQueryResponse: MetricQueryResponse | null
-  isAtlantaMode?: boolean
+  cityRegion?: CityRegion
 }
 
 const HASH_ID: ScrollableHashId = 'rate-map'
@@ -29,7 +30,7 @@ export default function GeoContext(props: GeoContextProps) {
         scrollToHashId={HASH_ID}
         totalPopulationPhrase={props.totalPopulationPhrase}
         subPopulationPhrase={props.subPopulationPhrase}
-        isAtlantaMode={props.isAtlantaMode}
+        cityRegion={props.cityRegion}
       />
       <div className='md:flex md:items-center'>
         {props.fips.isCounty() && (
