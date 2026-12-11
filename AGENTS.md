@@ -6,7 +6,7 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Codex and 
 
 The [Health Equity Tracker](https://healthequitytracker.org/) aggregates demographic health data by race, ethnicity, sex, and socioeconomic status across the US. It consists of a React frontend, a combined Go server that serves the app and its data APIs, and a GCP-hosted data pipeline.
 
-> **Service-specific guidance:** See each service's own `AGENTS.md` for details.
+> **Service-specific guidance:** Read a service's own `AGENTS.md` before changing files there. Claude Code loads it automatically only when its Read tool opens a file in that directory, not on shell reads like `cat`.
 > `frontend/` · `server/` · `exporter/` · `python/`
 
 ## Batch tool calls

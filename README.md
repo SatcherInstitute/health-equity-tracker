@@ -12,7 +12,9 @@ Codebase for the [Health Equity Tracker](https://healthequitytracker.org/), Satc
 
 Repo guidance for AI coding agents lives in `AGENTS.md`: one at the root and one per service directory (`frontend/`, `server/`, `python/`, `exporter/`). `AGENTS.md` is the cross-agent standard that Claude Code, Cursor, Codex and others read.
 
-> **Claude Code users:** `AGENTS.md` support requires Claude Code **2.1.277 or newer**. Older versions only read `CLAUDE.md`, which this repo no longer has, so they load no project guidance. Run `claude update` and confirm with `claude --version`.
+> **Claude Code users:** reading `AGENTS.md` requires Claude Code **2.1.281 or newer** (earlier versions skip it in some sessions, such as Amazon Bedrock or telemetry-disabled ones). Run `claude update` and confirm with `claude --version`.
+>
+> Claude Code skips `AGENTS.md` when a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the repo or any directory above it. Keep personal notes in `~/.claude/CLAUDE.md` instead, or set **Project instructions** to `claude-md-and-agents-md` in `/config`.
 
 ## Frontend Quick-Start
 
