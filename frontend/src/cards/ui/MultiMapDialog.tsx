@@ -20,6 +20,7 @@ import type {
   MetricQueryResponse,
 } from '../../data/query/MetricQuery'
 import type { DemographicGroup } from '../../data/utils/Constants'
+import type { CityRegion } from '../../data/utils/cityRegions'
 import type {
   FieldRange,
   HetRow,
@@ -79,8 +80,8 @@ interface MultiMapDialogProps {
   subtitle?: string
   scrollToHash: ScrollableHashId
   isPhrmaAdherence: boolean
-  isAtlantaMode?: boolean
-  setIsAtlantaMode: (isAtlantaMode: boolean) => void
+  cityRegion?: CityRegion
+  setIsCityRegionMode: (isCityRegionMode: boolean) => void
 }
 
 /*
@@ -90,7 +91,7 @@ interface MultiMapDialogProps {
 export default function MultiMapDialog(props: MultiMapDialogProps) {
   const title = `${
     props.metricConfig.chartTitle
-  } in ${props.isAtlantaMode ? 'metro Atlanta counties' : props.fips.getSentenceDisplayName()} across all ${
+  } in ${props.cityRegion ? `${props.cityRegion.name} counties` : props.fips.getSentenceDisplayName()} across all ${
     DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE[props.demographicType]
   } groups`
 
@@ -99,7 +100,7 @@ export default function MultiMapDialog(props: MultiMapDialogProps) {
     click: (...args: any) => {
       const clickedData = args[1]
       if (clickedData?.id) {
-        if (props.isAtlantaMode) props.setIsAtlantaMode(false)
+        if (props.cityRegion) props.setIsCityRegionMode(false)
         props.updateFipsCallback(new Fips(clickedData.id))
       }
     },
@@ -197,7 +198,7 @@ export default function MultiMapDialog(props: MultiMapDialogProps) {
                         isMulti={true}
                         isExtremesMode={false}
                         isPhrmaAdherence={props.isPhrmaAdherence}
-                        isAtlantaMode={props.isAtlantaMode}
+                        cityRegion={props.cityRegion}
                         updateFipsCallback={props.updateFipsCallback}
                       />
                     )}
@@ -234,7 +235,7 @@ export default function MultiMapDialog(props: MultiMapDialogProps) {
             scrollToHashId={'rate-map'}
             totalPopulationPhrase={props.totalPopulationPhrase}
             subPopulationPhrase={props.subPopulationPhrase}
-            isAtlantaMode={props.isAtlantaMode}
+            cityRegion={props.cityRegion}
           />
         </div>
 
@@ -246,7 +247,7 @@ export default function MultiMapDialog(props: MultiMapDialogProps) {
             scrollToHashId={'rate-map'}
             totalPopulationPhrase={props.totalPopulationPhrase}
             subPopulationPhrase={props.subPopulationPhrase}
-            isAtlantaMode={props.isAtlantaMode}
+            cityRegion={props.cityRegion}
           />
         </div>
 

@@ -40,7 +40,7 @@ const ChoroplethMap = ({
   signalListeners,
   filename,
   isPhrmaAdherence,
-  isAtlantaMode,
+  cityRegion,
   isSummaryLegend,
   updateFipsCallback,
   colorScale,
@@ -159,7 +159,7 @@ const ChoroplethMap = ({
         showCounties,
         fips.code,
         geoData,
-        isAtlantaMode,
+        cityRegion?.countyFips,
       )
 
       const projection = createProjection(
