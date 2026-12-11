@@ -16,16 +16,16 @@ GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`. Run 
 
 ## Step 1: Make sure the PR has the code being shot
 
-Screenshots from a dirty tree don't match the PR. Run `npm run cleanup` in `frontend/`. If anything is modified or uncommitted, commit it and push to the remote the PR's head lives on (the remote whose push URL is the PR's `head.repo.full_name`; if none matches, ask). Continue once the tree is clean and pushed.
+Identify the PR before pushing anything, since the push goes to the PR's own head repo:
 
 ```bash
-# Match branch and pushed commit, so a same-named branch on another fork can't be picked
-N=$(gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --paginate \
-  -q ".[] | select(.head.ref == \"$(git branch --show-current)\" and .head.sha == \"$(git rev-parse HEAD)\") | .number")
-gh api "repos/{owner}/{repo}/pulls/$N" -q '{number, title, head: .head.ref, url: .html_url}'
+gh api 'repos/{owner}/{repo}/pulls?state=open&per_page=100' --paginate \
+  -q ".[] | select(.head.ref == \"$(git branch --show-current)\") | [.number, .head.repo.full_name, .title] | @tsv"
 ```
 
-No open PR: say so and stop. More than one: ask the user which.
+No open PR: say so and stop. More than one (two forks can use the same branch name): ask the user which, and push nothing until they answer. Call the chosen number `N`.
+
+Screenshots from a dirty tree don't match the PR. Run `npm run cleanup` in `frontend/`. If anything is modified or uncommitted, commit it and push to the remote whose push URL is that PR's head repo; if no remote matches, ask. Continue once the tree is clean and pushed.
 
 Names for this run:
 
