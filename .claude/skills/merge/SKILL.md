@@ -130,4 +130,4 @@ If yes:
 
 ## Step 8: Summarize
 
-> Merged PR #N. Local main matches origin/main (pushed to the fork / no fork in this session). CI on main: <green / failing list>. Issues closed: <list or none>. Board: <moves made / skipped in cloud>. Follow-ups: <list or none>. Recipes: <current / pushed / skipped (reason)>. DAG: <ran / declined / not needed>. Abandoned: <none / counts / check failed / skipped>.
+> Merged PR #N. Local main matches origin/main (pushed to the fork / no fork in this session). CI on main: <green / failing list>. Issues closed: <list or none>. Board: <moves made / requested through boardMove.yml / failed>. Follow-ups: <list or none>. Recipes: <current / pushed / skipped (reason)>. DAG: <ran / declined / not needed>. Abandoned: <none / counts / check failed / skipped>.
