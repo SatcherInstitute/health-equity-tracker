@@ -10,7 +10,7 @@ Squash-merge a PR as an admin, then tidy up everything the merge leaves behind.
 
 The user may pass a PR number (`/merge 4764`). With a number, proceed without asking. With none, use the current branch's open PR, and confirm it with the user first.
 
-GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`.
+GitHub calls follow "GitHub from the command line" in the root `AGENTS.md`.
 
 ---
 
@@ -109,7 +109,7 @@ If the PR touched `frontend/src/` or `frontend/.env*`, run `/update-recipes $N`.
 
 ## Step 7: Offer a DAG rerun for pipeline changes
 
-If the PR changed what a datasource writes (`python/datasources/` or `python/ingestion/`, beyond comments, types or tests; read the diff if unsure), the data won't change until its DAG runs. Find the DAG as the root `CLAUDE.md` describes (its `WORKFLOW_ID` matches the datasource's `get_id()`), then ask:
+If the PR changed what a datasource writes (`python/datasources/` or `python/ingestion/`, beyond comments, types or tests; read the diff if unsure), the data won't change until its DAG runs. Find the DAG as the root `AGENTS.md` describes (its `WORKFLOW_ID` matches the datasource's `get_id()`), then ask:
 
 > "This PR changed `<file>`, which changes `<dataset>` output. Want me to rerun `<dag>.yml` on dev?"
 

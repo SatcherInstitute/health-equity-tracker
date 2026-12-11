@@ -10,7 +10,7 @@ The recipes on healthequitytracker.readme.io quote real source files and go stal
 
 The optional argument is a merged PR number (`/update-recipes 5250`). Without one, use the latest commit on local `main`.
 
-GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`.
+GitHub calls follow "GitHub from the command line" in the root `AGENTS.md`.
 
 ---
 

@@ -1,7 +1,7 @@
 # CAWP data files
 
 Inputs for `python/datasources/cawp.py` (women in elected office by race/ethnicity). After
-changing any file here, commit it and rerun `dagCawp.yml` (see the root `CLAUDE.md`).
+changing any file here, commit it and rerun `dagCawp.yml` (see the root `AGENTS.md`).
 
 | File | What it is | Source | How to update | When |
 |---|---|---|---|---|

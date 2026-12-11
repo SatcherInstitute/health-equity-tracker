@@ -8,6 +8,12 @@ Codebase for the [Health Equity Tracker](https://healthequitytracker.org/), Satc
 [![Check Outgoing Links](https://github.com/SatcherInstitute/health-equity-tracker/actions/workflows/cronUrlChecker.yml/badge.svg)](https://github.com/SatcherInstitute/health-equity-tracker/actions/workflows/cronUrlChecker.yml)
 [![Review Flagged AI Insights](https://github.com/SatcherInstitute/health-equity-tracker/actions/workflows/cronReviewFlaggedInsights.yml/badge.svg)](https://github.com/SatcherInstitute/health-equity-tracker/actions/workflows/cronReviewFlaggedInsights.yml)
 
+## AI Coding Agents
+
+Repo guidance for AI coding agents lives in `AGENTS.md`: one at the root and one per service directory (`frontend/`, `server/`, `python/`, `exporter/`). `AGENTS.md` is the cross-agent standard that Claude Code, Cursor, Codex and others read.
+
+> **Claude Code users:** `AGENTS.md` support requires Claude Code **2.1.277 or newer**. Older versions only read `CLAUDE.md`, which this repo no longer has, so they load no project guidance. Run `claude update` and confirm with `claude --version`.
+
 ## Frontend Quick-Start
 
 ### Setting Up Your Git and GitHub

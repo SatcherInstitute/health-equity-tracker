@@ -10,7 +10,7 @@ Show reviewers what changed: one cropped screenshot of the activated feature at 
 
 The user may pass routes or selectors. Otherwise, work them out from the diff and confirm the plan before capturing.
 
-GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`. Run everything from the repo root (`cd "$(git rev-parse --show-toplevel)"`).
+GitHub calls follow "GitHub from the command line" in the root `AGENTS.md`. Run everything from the repo root (`cd "$(git rev-parse --show-toplevel)"`).
 
 ---
 
@@ -49,7 +49,7 @@ Show the user the list of captures (URL, activation, crop selector) and wait for
 
 ## Step 3: Start the dev server
 
-Start it exactly as `frontend/CLAUDE.md` says: its npm script on port 3000. A server started any other way can answer 200 with no data behind it, and every screenshot comes out empty. Reuse a running server only if it was started through the npm script (`pgrep -f "env-cmd -f .env.localhost"`).
+Start it exactly as `frontend/AGENTS.md` says: its npm script on port 3000. A server started any other way can answer 200 with no data behind it, and every screenshot comes out empty. Reuse a running server only if it was started through the npm script (`pgrep -f "env-cmd -f .env.localhost"`).
 
 ---
 

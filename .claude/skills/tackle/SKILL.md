@@ -9,7 +9,7 @@ Take an issue from open to in-progress code: assign it, branch, gather context, 
 
 The user passes an issue number (`/tackle 5124`). If none is given, ask which issue.
 
-GitHub calls follow "GitHub from the command line" in the root `CLAUDE.md`.
+GitHub calls follow "GitHub from the command line" in the root `AGENTS.md`.
 
 ---
 
@@ -68,10 +68,10 @@ If the issue is a promised follow-up from an earlier PR, that PR is the pattern 
 
 **Things to mention in passing, without stopping:**
 
-- A change to a skill or `CLAUDE.md` ships as its own PR (root `CLAUDE.md`, "Writing Skills").
-- "Stale" or "old" data may just be the source's normal lag (root `CLAUDE.md`, "Work Tracking").
+- A change to a skill or `AGENTS.md` ships as its own PR (root `AGENTS.md`, "Writing Skills").
+- "Stale" or "old" data may just be the source's normal lag (root `AGENTS.md`, "Work Tracking").
 - This repo is public. Describe security-related work as neutral hardening, not as a vulnerability.
-- Merging deploys to dev, not production (root `CLAUDE.md`).
+- Merging deploys to dev, not production (root `AGENTS.md`).
 
 Summarize what you found in two or three sentences.
 
