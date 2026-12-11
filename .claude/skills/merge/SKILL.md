@@ -95,7 +95,9 @@ Look through the PR body, the diff and Step 4 for deferred work: "follow-up", "o
 
 ```bash
 gh api "repos/{owner}/{repo}/issues/<n>/assignees" -f "assignees[]=$GH_USER" > /dev/null && scripts/board.sh set <n> "Up Next"
-``` If nothing reads as a follow-up, say so in one line.
+```
+
+If nothing reads as a follow-up, say so in one line.
 
 ---
 

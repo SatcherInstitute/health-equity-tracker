@@ -171,7 +171,7 @@ For each unchecked item that a browser can confirm (URL params, navigation, UI s
 - Failed: leave it unchecked with `(Playwright: <reason>)`.
 - Can't be automated: keep its current state, unless recent commits clearly invalidated a checked item; then uncheck it and say why.
 
-Delete the temporary spec and stop the dev server (`kill $(lsof -ti :3000)`) when done.
+Delete the temporary spec and stop the dev server and the type-check watcher it started (`kill $(lsof -ti :3000); pkill -f 'tsc --watch'`) when done.
 
 ### 7c: Fill gaps
 
