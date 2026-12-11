@@ -57,22 +57,30 @@ milestones = [
         "closed": m["closed_issues"],
         "updated_at": m["updated_at"],
         "due_on": m["due_on"],
+        "state": m["state"],
     }
-    for m in gh_paged(f"{REPO}/milestones?state=open&per_page=100")
+    # state=all so an open issue left in a closed milestone can still be named
+    for m in gh_paged(f"{REPO}/milestones?state=all&per_page=100")
 ]
 
-my_prs = [
+branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+open_prs = [
     {
         "number": p["number"],
         "title": p["title"],
+        "author": p["user"]["login"],
+        # head.repo is null when the fork was deleted
+        "head": f'{(p["head"]["repo"] or {}).get("full_name", "?")}:{p["head"]["ref"]}',
         "branch": p["head"]["ref"],
         "draft": p["draft"],
         "updated_at": p["updated_at"],
         "url": p["html_url"],
     }
     for p in gh_paged(f"{REPO}/pulls?state=open&per_page=100")
-    if p["user"]["login"] == user
 ]
+my_prs = [p for p in open_prs if p["author"] == user]
+# match on branch name from any owner, so PRs opened from a fork count too
+current_branch_prs = [p for p in open_prs if branch and p["branch"] == branch]
 
 # Project board (GraphQL). Unavailable in cloud sessions.
 board, project_id, board_error = {}, None, None
@@ -119,6 +127,8 @@ print(json.dumps({
     "issues": issues,
     "milestones": milestones,
     "my_open_prs": my_prs,
+    "current_branch": branch,
+    "current_branch_prs": current_branch_prs,
 }))
 PYEOF
 ```
@@ -136,9 +146,11 @@ For each open issue, set its board status:
 
 Drop issues whose board status is Done. Keep everything else, including issues that are unassigned and off the board; older off-board issues are exactly the ones that drift.
 
-For each milestone compute:
+Milestones come back with `state` open or closed. Use only **open** milestones for scoring, the stalled list and cleanup; closed ones are there so an open issue still filed under a closed milestone can be named (treat that issue as having no milestone for scoring, and mention it in cleanup).
 
-- `done_ratio = closed / (open + closed)`
+For each open milestone compute:
+
+- `done_ratio = closed / (open + closed)`; when the milestone has no issues at all, `done_ratio = 1.0` (nothing left to do). Such a milestone scores no issues and only appears in cleanup.
 - `last_activity` = the latest of the milestone's `updated_at` and the `updated_at` of its open issues
 - `idle_days` = days since `last_activity`
 
@@ -184,7 +196,7 @@ Also collect, independent of score:
 - **Up Next**: every issue in the board's Up Next column that is unassigned or assigned to you and not already in the shortlist, in score order. List all of them; this column is the team's own queue and should never be hidden by the scoring. Skip when `board_available` is false.
 - **Stalled PRs**: entries in `my_open_prs` with `updated_at` 14+ days ago.
 - **Stalled milestones**: milestones with at least one open issue and `idle_days` ≥ 60, sorted by `done_ratio` descending, then `idle_days` descending (up to 4). Most stall well before half done, so don't filter on `done_ratio`.
-- **Drifting issues**: issues that are unassigned, not on the board (Off Board or No Milestone; skip this list when `board_available` is false and instead use unassigned issues with no milestone), and idle 90+ days. Sort by `idle_days` descending; show up to 3 and the total count.
+- **Drifting issues**: issues that are unassigned, not on the board (Off Board or No Milestone). When `board_available` is false, use unassigned issues with no milestone instead and label them "board status unknown", since some may be on the board, and idle 90+ days. Sort by `idle_days` descending; show up to 3 and the total count.
 
 ---
 
@@ -206,13 +218,13 @@ Also Up Next:                                               ← only if any
 
 Unfinished PRs: #<n> <title> (idle <d> days)            ← only if any
 Stalled milestones: <title> (<closed>/<total> done, idle <d> days)   ← only if any
-Drifting: <count> <"unassigned off-board" or, without the board, "unassigned, no-milestone"> issues idle 90+ days, e.g. #<n>, #<n>, #<n>   ← only if any
+Drifting: <count> <"unassigned off-board" or, without the board, "unassigned, no-milestone (board status unknown)"> issues idle 90+ days, e.g. #<n>, #<n>, #<n>   ← only if any
 ```
 
 - If the top pick is the last open issue in its milestone, say: "Closing this would wrap up the <Milestone Name> milestone."
 - If there are stalled PRs, ask whether to finish those before starting the top pick.
 - If `board_available` is false, add one line: "Board status unavailable here (GitHub GraphQL is blocked in cloud sessions); ranked without it." Run `/next` from a local CLI session for board-aware ranking.
-- If the current branch has an open PR, mention it: `gh api "repos/SatcherInstitute/health-equity-tracker/pulls?state=open&head=SatcherInstitute:<branch>"`.
+- If `current_branch_prs` is not empty, mention the PR (it can come from a fork, which the `head` field shows) and ask whether to finish it first.
 
 ---
 
@@ -237,6 +249,7 @@ After the recommendation, scan for obvious cleanup. Do what is clearly correct w
 **Ask about (one short question per item, grouped at the end):**
 
 - A milestone with 0 open issues that is still open (close it?).
+- An open issue filed under a closed milestone (move it to an open milestone, or clear it?).
 - A drifting issue that clearly belongs in an existing milestone, or that looks obsolete (close it?).
 - A stalled milestone whose remaining issues look blocked or obsolete (close or re-scope it?).
 - A pattern in drifting issues that suggests a missing milestone.
