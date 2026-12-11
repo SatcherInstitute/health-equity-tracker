@@ -14,7 +14,15 @@ Repo guidance for AI coding agents lives in `AGENTS.md`: one at the root and one
 
 > **Claude Code users:** reading `AGENTS.md` requires Claude Code **2.1.281 or newer** (earlier versions skip it in some sessions, such as Amazon Bedrock or telemetry-disabled ones). Run `claude update` and confirm with `claude --version`.
 >
-> Claude Code skips `AGENTS.md` when a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the repo or any directory above it. Keep personal notes in `~/.claude/CLAUDE.md` instead, or set **Project instructions** to `claude-md-and-agents-md` in `/config`.
+> Claude Code skips `AGENTS.md` when a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the repo or any directory above it. Keep personal notes in `~/.claude/CLAUDE.md` instead, or set **Project instructions** to `claude-md-and-agents-md` in `/config`. To read both, add this to your own `~/.claude/settings.json` (Claude Code ignores it in the repo's `.claude/settings.json`):
+>
+> ```json
+> "pluginConfigs": {
+>   "cc-plugin-agents-md@builtin": {
+>     "options": { "instructionFiles": "claude-md-and-agents-md" }
+>   }
+> }
+> ```
 
 ## Frontend Quick-Start
 
