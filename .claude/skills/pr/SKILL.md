@@ -155,6 +155,7 @@ Start the dev server the way `frontend/CLAUDE.md` says, freeing port 3000 first 
 
 ```bash
 kill $(lsof -ti :3000) 2>/dev/null; sleep 1
+lsof -ti :3000 > /dev/null && { echo "Port 3000 is still in use; free it before continuing." >&2; exit 1; }
 cd frontend && npm run localhost > /tmp/het-dev-server.log 2>&1 &
 for i in $(seq 60); do curl -s localhost:3000 > /dev/null && break; sleep 1; done
 cd frontend && E2E_BASE_URL=http://localhost:3000 npx playwright test playwright-tests/<matched>.spec.ts --project=E2E_NIGHTLY --reporter=line
