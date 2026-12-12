@@ -1,0 +1,58 @@
+name: BOARD Move an issue on the team board
+
+# Moves an issue on the org project board for sessions that can't reach the board's
+# GraphQL API themselves (cloud sessions). scripts/board.sh dispatches this when it runs in one.
+# Setup: a GitHub App installed on the org with "Organization projects: read and write" and
+# "Issues: read", its Client ID in the repo variable BOARD_APP_CLIENT_ID, and its private key
+# in the repo secret BOARD_APP_PRIVATE_KEY.
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number in this repository
+        required: true
+        type: string
+      status:
+        description: Board status to set, or "add" to put the issue on the board without changing its status
+        required: true
+        type: choice
+        options:
+          - Backlog
+          - Up Next
+          - In Progress
+          - Done
+          - add
+
+permissions:
+  contents: read
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get a board token from the GitHub App
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.BOARD_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOARD_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: read
+          permission-organization-projects: write
+
+      - name: Move the issue
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ inputs.issue }}
+          STATUS: ${{ inputs.status }}
+        run: |
+          if [ "$STATUS" = "add" ]; then
+            scripts/board.sh add "$ISSUE"
+          else
+            scripts/board.sh set "$ISSUE" "$STATUS"
+          fi

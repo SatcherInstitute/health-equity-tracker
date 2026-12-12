@@ -4,8 +4,9 @@
 #   scripts/board.sh set <issue-number> "<Status>"   # Backlog | Up Next | In Progress | Done
 #   scripts/board.sh add <issue-number>              # put the issue on the board, status unchanged
 #
-# The board needs GitHub GraphQL, which cloud sessions refuse, so in a cloud session this
-# prints a skip line and exits 0. Callers should report a failure and carry on, never stop.
+# The board needs GitHub GraphQL, which cloud sessions refuse. In a cloud session this
+# dispatches .github/workflows/boardMove.yml instead, which makes the same calls with its own
+# GitHub App token. Callers should report a failure and carry on, never stop.
 # The GraphQL documents below use $variables that GraphQL, not the shell, must see.
 # shellcheck disable=SC2016
 set -euo pipefail
@@ -31,7 +32,14 @@ case "$CMD" in
 esac
 
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
-  echo "Board: skipped #$ISSUE (cloud sessions can't reach the org project; move it by hand or from a local session)"
+  # Cloud sessions can't reach the org project; hand the move to the boardMove.yml workflow
+  TARGET="${STATUS:-add}"
+  if gh api -X POST 'repos/{owner}/{repo}/actions/workflows/boardMove.yml/dispatches' \
+       -f ref=main -f "inputs[issue]=$ISSUE" -f "inputs[status]=$TARGET" > /dev/null; then
+    echo "Board: requested #$ISSUE -> $TARGET through boardMove.yml (its run in Actions shows the result)"
+  else
+    echo "Board: skipped #$ISSUE (couldn't start boardMove.yml; move it by hand or from a local session)"
+  fi
   exit 0
 fi
 
