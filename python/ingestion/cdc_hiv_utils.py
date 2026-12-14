@@ -47,6 +47,17 @@ HIV_TOPIC_PREFIXES = [*HIV_METRICS.values(), "hiv_population"]
 BW_HIV_TOPIC_PREFIXES = [f"{prefix}_{std_col.BLACK_WOMEN}" for prefix in BW_HIV_METRICS.values()] + [
     "black_women_population"
 ]
+# The frontend compares these topics' shares against one shared population share column
+# (care and PrEP carry their own), so each must hold the same year as that population.
+POPULATION_COMPARISON_TOPICS = {
+    "hiv_population": [
+        std_col.HIV_DEATHS_PREFIX,
+        std_col.HIV_DIAGNOSES_PREFIX,
+        std_col.HIV_PREVALENCE_PREFIX,
+        std_col.HIV_STIGMA_INDEX,
+    ],
+    "black_women_population": BW_HIV_TOPIC_PREFIXES[:-1],
+}
 NON_PER_100K_LIST = [std_col.HIV_CARE_PREFIX, std_col.HIV_PREP_PREFIX, std_col.HIV_STIGMA_INDEX]
 
 PER_100K_MAP = {
@@ -174,6 +185,28 @@ def generate_atlas_cols_to_exclude(breakdown: str):
     elif breakdown not in ["all", std_col.BLACK_WOMEN, "black_women_all"]:
         atlas_cols.extend([v for k, v in DEM_COLS_STANDARD.items() if k != breakdown])
     return atlas_cols
+
+
+def check_population_years_match(time_periods: dict):
+    """Raises when a topic's current year differs from the year of the population share it is
+    compared against, which would put two years side by side on one card.
+
+    time_periods: the topic years returned by `dataset_utils.build_current_table`
+    """
+    for population_prefix, topics in POPULATION_COMPARISON_TOPICS.items():
+        if population_prefix not in time_periods:
+            continue
+        population_year = time_periods[population_prefix]["max"]
+        mismatched = {
+            topic: time_periods[topic]["max"]
+            for topic in topics
+            if topic in time_periods and time_periods[topic]["max"] != population_year
+        }
+        if mismatched:
+            raise ValueError(
+                f"{population_prefix} is from {population_year}, but the topics compared against it "
+                f"are from other years: {mismatched}"
+            )
 
 
 def get_bq_col_types(demo, geo, time_view):

@@ -34,6 +34,7 @@ from ingestion.cdc_hiv_utils import (
     PCT_SHARE_MAP,
     HIV_METRICS,
     HIV_TOPIC_PREFIXES,
+    check_population_years_match,
     PCT_RELATIVE_INEQUITY_MAP,
     CDC_CASES,
     DTYPE,
@@ -83,7 +84,8 @@ class CDCHIVData(DataSource):
 
             if time_view == CURRENT:
                 df_for_bq = df_for_bq[[std_col.TIME_PERIOD_COL, *col_types]]
-                df_for_bq, _ = build_current_table(df_for_bq, HIV_TOPIC_PREFIXES)
+                df_for_bq, time_periods = build_current_table(df_for_bq, HIV_TOPIC_PREFIXES)
+                check_population_years_match(time_periods)
 
             # drop unneeded columns to reduce file size
             df_for_bq = df_for_bq[list(col_types)]

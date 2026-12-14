@@ -618,10 +618,11 @@ def build_current_table(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[pd
 
     Returns:
         the current frame, and {topic_prefix: {"min": year, "max": year}} for each topic
+        with columns in the frame
 
     Raises:
         ValueError: when one topic prefix starts another, so a column could belong to both,
-            or when a numeric column belongs to no topic
+            or when a numeric column or suppression flag belongs to no topic
     """
     overlapping = [(a, b) for a in topic_prefixes for b in topic_prefixes if a != b and b.startswith(a)]
     if overlapping:
@@ -633,13 +634,18 @@ def build_current_table(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[pd
     }
     claimed = {col for cols in topic_cols.values() for col in cols}
     id_cols = [col for col in df.columns if col not in claimed and col != std_col.TIME_PERIOD_COL]
-    unclaimed_metrics = [col for col in id_cols if pd.api.types.is_numeric_dtype(df[col])]
+    # suppression flags hold None/True, so they aren't numeric; check them by name
+    unclaimed_metrics = [
+        col for col in id_cols if pd.api.types.is_numeric_dtype(df[col]) or col.endswith(std_col.IS_SUPPRESSED_SUFFIX)
+    ]
     if unclaimed_metrics:
-        raise ValueError(f"Numeric columns must belong to a topic: {unclaimed_metrics}")
+        raise ValueError(f"Numeric columns and suppression flags must belong to a topic: {unclaimed_metrics}")
 
     cols_by_year: Dict[str, List[str]] = {}
     time_periods: TopicTimePeriods = {}
     for prefix, cols in topic_cols.items():
+        if not cols:
+            continue
         year = _most_recent_complete_year(df, _topic_has_value(df, cols), id_cols)
         cols_by_year.setdefault(year, []).extend(cols)
         time_periods[prefix] = {"min": year, "max": year}

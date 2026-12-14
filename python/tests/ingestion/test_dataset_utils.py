@@ -1034,6 +1034,19 @@ def test_build_current_table_rejects_numeric_columns_outside_every_topic():
         build_current_table(test_df, ["topic"])
 
 
+def test_build_current_table_rejects_suppression_flags_outside_every_topic():
+    # a flag named metric-first would otherwise become an id column and split the year slices
+    test_df = pd.DataFrame(
+        {
+            "time_period": ["2022"],
+            "topic_per_100k": [1.0],
+            "per_100k_topic_is_suppressed": pd.Series([None], dtype=object),
+        }
+    )
+    with pytest.raises(ValueError, match="must belong to a topic"):
+        build_current_table(test_df, ["topic"])
+
+
 # GET TIME VIEW TESTS
 
 # SHARED TEST DATA

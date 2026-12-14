@@ -1,3 +1,5 @@
+import pytest
+from ingestion.cdc_hiv_utils import check_population_years_match
 from unittest import mock
 from pandas._testing import assert_frame_equal
 from datasources.cdc_hiv import CDCHIVData, DTYPE, NA_VALUES
@@ -197,3 +199,20 @@ def test_write_to_bq_sex_county(
         load_golden_df(GOLDEN_DIR, table_name, EXP_DTYPE).sort_values(by=["time_period", "sex"]).reset_index(drop=True),
         check_like=True,
     )
+
+
+def test_check_population_years_match_passes_when_years_agree():
+    check_population_years_match(
+        {
+            "hiv_population": {"min": "2022", "max": "2022"},
+            "hiv_deaths": {"min": "2022", "max": "2022"},
+            "hiv_prep": {"min": "2021", "max": "2021"},  # PrEP has its own population share
+        }
+    )
+
+
+def test_check_population_years_match_rejects_a_lagging_topic():
+    with pytest.raises(ValueError, match="hiv_deaths"):
+        check_population_years_match(
+            {"hiv_population": {"min": "2022", "max": "2022"}, "hiv_deaths": {"min": "2021", "max": "2021"}}
+        )
