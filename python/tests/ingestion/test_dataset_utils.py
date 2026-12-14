@@ -14,7 +14,7 @@ from ingestion.dataset_utils import (
     generate_time_df_with_cols_and_types,
     generate_estimated_total_col,
     generate_pct_share_col_of_summed_alls,
-    preserve_most_recent_year_rows_per_topic,
+    build_current_table,
     get_timeview_df_and_cols,
 )
 from io import StringIO
@@ -880,7 +880,7 @@ def test_county_race_generate_pct_share_col_of_summed_alls():
     )
 
 
-def test_preserve_most_recent_year_rows_per_topic_normal_case():
+def test_build_current_table_normal_case():
     # No "All" group present → step-back logic does not fire; each topic uses its newest year.
     # topic1: newest non-null year = 2023 (Black+White) → uses 2023
     # topic2: newest non-null year = 2023 (Black only, White is null) → uses 2023
@@ -903,11 +903,11 @@ def test_preserve_most_recent_year_rows_per_topic_normal_case():
     expected_df = pd.DataFrame(expected_data)
 
     topic_prefixes = ["topic1", "topic2", "topic3"]
-    test_df = preserve_most_recent_year_rows_per_topic(test_df, topic_prefixes)
+    test_df, _ = build_current_table(test_df, topic_prefixes)
     pd.testing.assert_frame_equal(test_df, expected_df, check_like=True)
 
 
-def test_preserve_most_recent_year_rows_per_topic_newest_year_alls_only():
+def test_build_current_table_newest_year_alls_only():
     # Mirrors the care-avoidance case: newest year (2023) only has "All" data;
     # race groups have data through 2022. Expects 2022 rows for the race groups.
     test_data = {
@@ -924,11 +924,11 @@ def test_preserve_most_recent_year_rows_per_topic_newest_year_alls_only():
     expected_df = pd.DataFrame(expected_data)
 
     topic_prefixes = ["avoided_care"]
-    test_df = preserve_most_recent_year_rows_per_topic(test_df, topic_prefixes)
+    test_df, _ = build_current_table(test_df, topic_prefixes)
     pd.testing.assert_frame_equal(test_df, expected_df, check_like=True)
 
 
-def test_preserve_most_recent_year_rows_per_topic_all_null_primary_col():
+def test_build_current_table_all_null_primary_col():
     # All rows have null for the primary metric col → non_null is empty → falls back to max year.
     test_data = {
         "race_and_ethnicity": ["All", "Black", "White"],
@@ -944,11 +944,11 @@ def test_preserve_most_recent_year_rows_per_topic_all_null_primary_col():
     expected_df = pd.DataFrame(expected_data)
 
     topic_prefixes = ["avoided_care"]
-    test_df = preserve_most_recent_year_rows_per_topic(test_df, topic_prefixes)
+    test_df, _ = build_current_table(test_df, topic_prefixes)
     pd.testing.assert_frame_equal(test_df, expected_df, check_like=True)
 
 
-def test_preserve_most_recent_year_rows_per_topic_every_year_alls_only():
+def test_build_current_table_every_year_alls_only():
     # Every year in the table is All-group-only (alls-only breakdown like totals tables).
     # Step-back loop finds nothing → falls back to newest_year.
     test_data = {
@@ -965,8 +965,86 @@ def test_preserve_most_recent_year_rows_per_topic_every_year_alls_only():
     expected_df = pd.DataFrame(expected_data)
 
     topic_prefixes = ["avoided_care"]
-    test_df = preserve_most_recent_year_rows_per_topic(test_df, topic_prefixes)
+    test_df, _ = build_current_table(test_df, topic_prefixes)
     pd.testing.assert_frame_equal(test_df, expected_df, check_like=True)
+
+
+def test_build_current_table_returns_each_topic_year_one_row_per_group():
+    # topic1's latest year is 2023, topic2's is 2022; each keeps its own year on one row
+    test_df = pd.DataFrame(
+        {
+            "race_and_ethnicity": ["Black", "Black", "White", "White"],
+            "time_period": ["2022", "2023", "2022", "2023"],
+            "topic1_per_100k": [10.0, 20.0, 15.0, 25.0],
+            "topic2_pct_rate": [5.0, None, 6.0, None],
+        }
+    )
+    current_df, time_periods = build_current_table(test_df, ["topic1", "topic2"])
+
+    expected_df = pd.DataFrame(
+        {
+            "race_and_ethnicity": ["Black", "White"],
+            "topic1_per_100k": [20.0, 25.0],
+            "topic2_pct_rate": [5.0, 6.0],
+        }
+    )
+    pd.testing.assert_frame_equal(current_df, expected_df, check_like=True)
+    assert time_periods == {"topic1": {"min": "2023", "max": "2023"}, "topic2": {"min": "2022", "max": "2022"}}
+
+
+def test_build_current_table_counts_suppressed_values_as_data():
+    # 2023 is withheld, not missing, so it is still the topic's current year
+    test_df = pd.DataFrame(
+        {
+            "sex": ["Male", "Male"],
+            "time_period": ["2022", "2023"],
+            "topic_per_100k": [12.0, None],
+            "topic_per_100k_is_suppressed": [None, True],
+        }
+    )
+    current_df, time_periods = build_current_table(test_df, ["topic"])
+
+    assert time_periods == {"topic": {"min": "2023", "max": "2023"}}
+    assert current_df["topic_per_100k_is_suppressed"].tolist() == [True]
+
+
+def test_build_current_table_ignores_population_when_picking_the_year():
+    # population runs a year ahead of the topic's own values
+    test_df = pd.DataFrame(
+        {
+            "sex": ["Male", "Male"],
+            "time_period": ["2022", "2023"],
+            "topic_per_100k": [12.0, None],
+            "topic_population_pct": [49.0, 50.0],
+        }
+    )
+    _, time_periods = build_current_table(test_df, ["topic"])
+    assert time_periods == {"topic": {"min": "2022", "max": "2022"}}
+
+
+def test_build_current_table_rejects_overlapping_prefixes():
+    test_df = pd.DataFrame({"time_period": ["2022"], "hiv_per_100k": [1.0], "hiv_prep_pct_rate": [2.0]})
+    with pytest.raises(ValueError, match="must not start one another"):
+        build_current_table(test_df, ["hiv", "hiv_prep"])
+
+
+def test_build_current_table_rejects_numeric_columns_outside_every_topic():
+    test_df = pd.DataFrame({"time_period": ["2022"], "topic_per_100k": [1.0], "population": [100.0]})
+    with pytest.raises(ValueError, match="must belong to a topic"):
+        build_current_table(test_df, ["topic"])
+
+
+def test_build_current_table_rejects_suppression_flags_outside_every_topic():
+    # a flag named metric-first would otherwise become an id column and split the year slices
+    test_df = pd.DataFrame(
+        {
+            "time_period": ["2022"],
+            "topic_per_100k": [1.0],
+            "per_100k_topic_is_suppressed": pd.Series([None], dtype=object),
+        }
+    )
+    with pytest.raises(ValueError, match="must belong to a topic"):
+        build_current_table(test_df, ["topic"])
 
 
 # GET TIME VIEW TESTS
