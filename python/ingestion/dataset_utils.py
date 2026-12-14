@@ -611,6 +611,10 @@ def build_current_table(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[pd
     whose data lags the others still shows its latest values. The result has one row per place
     and group and no `time_period` column; each topic's year is returned instead.
 
+    A population topic picks its own year too, so a topic compared against a shared population
+    column (share, or rate denominator) can sit a year off from it when the two lag differently
+    (#5446).
+
     Parameters:
         df: frame with a `time_period` col of string dates like 'YYYY' or 'YYYY-MM'
         topic_prefixes: every topic in the table. A column belongs to the topic whose prefix
