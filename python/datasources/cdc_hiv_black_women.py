@@ -18,12 +18,13 @@ from ingestion.cdc_hiv_utils import (
     PCT_RELATIVE_INEQUITY_MAP,
     BW_FLOAT_COLS_RENAME_MAP,
     BW_HIV_METRICS,
+    BW_HIV_TOPIC_PREFIXES,
     get_bq_col_types,
 )
 from ingestion.dataset_utils import (
     generate_pct_share_col_without_unknowns,
     generate_pct_rel_inequity_col,
-    preserve_only_current_time_period_rows,
+    build_current_table,
 )
 from typing import cast
 
@@ -56,9 +57,10 @@ class CDCHIVBlackWomenData(DataSource):
             col_types = get_bq_col_types(demographic, geo_level, time_view)
 
             if time_view == CURRENT:
-                df_for_bq = preserve_only_current_time_period_rows(df_for_bq)
+                df_for_bq = df_for_bq[[std_col.TIME_PERIOD_COL, *col_types]]
+                df_for_bq, _ = build_current_table(df_for_bq, BW_HIV_TOPIC_PREFIXES)
 
-            df_for_bq = df_for_bq[list(col_types.keys())]
+            df_for_bq = df_for_bq[list(col_types)]
 
             gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
 

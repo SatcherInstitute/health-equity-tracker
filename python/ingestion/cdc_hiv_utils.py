@@ -43,6 +43,10 @@ HIV_METRICS = {
     "stigma": std_col.HIV_STIGMA_INDEX,
 }
 BW_HIV_METRICS = {k: HIV_METRICS[k] for k in ["deaths", "diagnoses", "prevalence"]}
+HIV_TOPIC_PREFIXES = [*HIV_METRICS.values(), "hiv_population"]
+BW_HIV_TOPIC_PREFIXES = [f"{prefix}_{std_col.BLACK_WOMEN}" for prefix in BW_HIV_METRICS.values()] + [
+    "black_women_population"
+]
 NON_PER_100K_LIST = [std_col.HIV_CARE_PREFIX, std_col.HIV_PREP_PREFIX, std_col.HIV_STIGMA_INDEX]
 
 PER_100K_MAP = {
@@ -173,8 +177,8 @@ def generate_atlas_cols_to_exclude(breakdown: str):
 
 
 def get_bq_col_types(demo, geo, time_view):
-    # current tables keep time_period too, so the frontend can label the data year
-    types = {std_col.TIME_PERIOD_COL: BQ_STRING}
+    # current tables hold each topic's own latest year, so only historical rows carry one
+    types = {std_col.TIME_PERIOD_COL: BQ_STRING} if time_view == HISTORICAL else {}
     if demo == std_col.BLACK_WOMEN:
         types.update(
             {

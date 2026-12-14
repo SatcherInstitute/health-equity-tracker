@@ -13,6 +13,7 @@ from ingestion.dataset_utils import (
     generate_pct_share_col_without_unknowns,
     generate_pct_rel_inequity_col,
     preserve_only_current_time_period_rows,
+    build_current_table,
 )
 from ingestion import gcs_to_bq_util, standardized_columns as std_col
 from ingestion.merge_utils import merge_county_names
@@ -32,6 +33,7 @@ from ingestion.cdc_hiv_utils import (
     BREAKDOWN_TO_STANDARD_BY_COL,
     PCT_SHARE_MAP,
     HIV_METRICS,
+    HIV_TOPIC_PREFIXES,
     PCT_RELATIVE_INEQUITY_MAP,
     CDC_CASES,
     DTYPE,
@@ -79,13 +81,12 @@ class CDCHIVData(DataSource):
 
             col_types = get_bq_col_types(demographic, geo_level, time_view)
 
-            # drop unneeded rows from current
             if time_view == CURRENT:
-                df_for_bq = preserve_only_current_time_period_rows(df_for_bq)
+                df_for_bq = df_for_bq[[std_col.TIME_PERIOD_COL, *col_types]]
+                df_for_bq, _ = build_current_table(df_for_bq, HIV_TOPIC_PREFIXES)
 
             # drop unneeded columns to reduce file size
-            keep_cols = col_types.keys()
-            df_for_bq = df_for_bq[keep_cols]
+            df_for_bq = df_for_bq[list(col_types)]
 
             gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
 

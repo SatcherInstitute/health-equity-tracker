@@ -562,15 +562,15 @@ def zero_out_pct_rel_inequity(
     return df
 
 
-def _most_recent_complete_year(df: pd.DataFrame, primary_col: str, base_cols: List[str]) -> str:
+def _most_recent_complete_year(df: pd.DataFrame, has_value: pd.Series, id_cols: List[str]) -> str:
     """Returns the most recent time_period with meaningful demographic group coverage.
 
-    If the newest year's non-null rows are ALL-group-only (i.e., specific demographic
-    groups like race/age/sex have no data), steps back to the most recent year where
-    at least one non-All group has non-null data. Falls back to the newest year when
-    no older year has non-All data (e.g., alls-only breakdown tables).
+    `has_value` marks the rows holding data for the topic. If the newest year's rows with
+    data are ALL-group-only (i.e., specific demographic groups like race/age/sex have no data),
+    steps back to the most recent year where at least one non-All group has data. Falls back
+    to the newest year when no older year has non-All data (e.g., alls-only breakdown tables).
     """
-    non_null = df[df[primary_col].notnull()]
+    non_null = df[has_value]
     if non_null.empty:
         return df[std_col.TIME_PERIOD_COL].max()
 
@@ -579,7 +579,7 @@ def _most_recent_complete_year(df: pd.DataFrame, primary_col: str, base_cols: Li
 
     # Demographic-like columns are those whose values can equal "All"
     # (excludes geo columns like state_fips, county_name, etc.)
-    demo_cols = [col for col in base_cols if (df[col] == ALL_VALUE).any()]
+    demo_cols = [col for col in id_cols if (df[col] == ALL_VALUE).any()]
     if not demo_cols:
         return newest_year
 
@@ -601,90 +601,74 @@ def _most_recent_complete_year(df: pd.DataFrame, primary_col: str, base_cols: Li
     return newest_year
 
 
-def preserve_most_recent_year_rows_per_topic(df: pd.DataFrame, topic_prefixes: List[str]) -> pd.DataFrame:
-    """Takes a dataframe with a 'time_period' col of string dates like 'YYYY' or 'YYYY-MM',
-    and returns a new dataframe that contains only rows with the most recent 'time_period'
-    for each topic's rate column.
+TopicTimePeriods = Dict[str, Dict[str, str]]
+
+
+def build_current_table(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[pd.DataFrame, TopicTimePeriods]:
+    """Builds a current table from a frame holding every year, the one way every source does it.
+
+    Each topic keeps its own most recent year (see `_most_recent_complete_year`), so a topic
+    whose data lags the others still shows its latest values. The result has one row per place
+    and group and no `time_period` column; each topic's year is returned instead.
 
     Parameters:
-        df: dataframe with a 'time_period' col of string dates like 'YYYY' or 'YYYY-MM'
-        topic_prefixes: list of topic prefixes, used to identify the rate cols for determining
-            the most recent 'time_period' per topic, and also to identify all metric cols
-            for time view sorting
+        df: frame with a `time_period` col of string dates like 'YYYY' or 'YYYY-MM'
+        topic_prefixes: every topic in the table. A column belongs to the topic whose prefix
+            it starts with. Columns that belong to no topic are the place and group ids.
 
     Returns:
-        new dataframe with only each topic's most recent rows; the time_period col is dropped
+        the current frame, and {topic_prefix: {"min": year, "max": year}} for each topic
 
+    Raises:
+        ValueError: when one topic prefix starts another, so a column could belong to both,
+            or when a numeric column belongs to no topic
     """
+    overlapping = [(a, b) for a in topic_prefixes for b in topic_prefixes if a != b and b.startswith(a)]
+    if overlapping:
+        raise ValueError(f"Topic prefixes must not start one another: {overlapping}")
 
-    # collect base_cols (non-metric id columns like state_name, race_and_ethnicity, etc.).
-    # Suppression flags belong to their topic, not the id, or rows from different years would
-    # fail to merge whenever topics differ in their most recent year.
-    base_cols = [
-        col
-        for col in df.columns
-        if not std_col.ends_with_suffix_from_list(col, std_col.SUFFIXES + [std_col.IS_SUPPRESSED_SUFFIX])
-        and col != std_col.TIME_PERIOD_COL
+    topic_cols = {
+        prefix: [col for col in df.columns if col.startswith(prefix) and col != std_col.TIME_PERIOD_COL]
+        for prefix in topic_prefixes
+    }
+    claimed = {col for cols in topic_cols.values() for col in cols}
+    id_cols = [col for col in df.columns if col not in claimed and col != std_col.TIME_PERIOD_COL]
+    unclaimed_metrics = [col for col in id_cols if pd.api.types.is_numeric_dtype(df[col])]
+    if unclaimed_metrics:
+        raise ValueError(f"Numeric columns must belong to a topic: {unclaimed_metrics}")
+
+    cols_by_year: Dict[str, List[str]] = {}
+    time_periods: TopicTimePeriods = {}
+    for prefix, cols in topic_cols.items():
+        year = _most_recent_complete_year(df, _topic_has_value(df, cols), id_cols)
+        cols_by_year.setdefault(year, []).extend(cols)
+        time_periods[prefix] = {"min": year, "max": year}
+
+    slices = [
+        df.loc[df[std_col.TIME_PERIOD_COL] == year, id_cols + cols].reset_index(drop=True)
+        for year, cols in cols_by_year.items()
     ]
+    current_df = merge_dfs_list(slices, id_cols)
 
-    # split df based on data recency
-    recent_year_to_rate_col_map: Dict[str, List[str]] = {}
-
-    # handle topic prefixes that are shared between cols like topic_pct_share and topic_per_100k
-    for topic_prefix in topic_prefixes:
-        topic_primary_col = get_topic_primary_col(topic_prefix, df)
-        most_recent_time_period = _most_recent_complete_year(df, topic_primary_col, base_cols)
-        col_list = list(df.columns[df.columns.str.startswith(topic_prefix)])
-
-        # build the mapping of string year to list of topics where that year is the most recent
-        if most_recent_time_period in recent_year_to_rate_col_map:
-            recent_year_to_rate_col_map[most_recent_time_period].extend(col_list)
-        else:
-            recent_year_to_rate_col_map[most_recent_time_period] = col_list
-
-    # iterate over the recent_year_to_rate_col_map and extract the most recent year rows data per rate_col
-    dfs_by_recent_year: List[pd.DataFrame] = []
-    for year, topic_cols in recent_year_to_rate_col_map.items():
-        keep_cols = list(dict.fromkeys(base_cols + topic_cols))
-
-        # get a subset df with the keep_cols and only the rows where time_period == year
-        df_for_year = df[df[std_col.TIME_PERIOD_COL] == year][keep_cols]
-        dfs_by_recent_year.append(df_for_year)
-
-    # merge all subset dfs
-    merged_df = merge_dfs_list(dfs_by_recent_year, base_cols)
-    return merged_df.reset_index(drop=True)
+    return current_df.reset_index(drop=True), time_periods
 
 
-def get_topic_primary_col(topic_prefix: str, df: pd.DataFrame) -> str:
-    """Given a topic prefix, returns the 'primary' col for that topic;
-    typically the primary col will be a rate like 'per_100k' or 'pct_rate'
-    but could also be a population like 'ahr_population_pct'. We consider these
-    columns 'primary' because they are more likely to have solid data than the
-    other suffixes like 'pct_relative_inequity' or 'pct_share'
-
-    Parameters:
-        topic_prefix: str topic prefix
-        df: dataframe
-
-    Returns:
-        the primary col for that topic
-    """
-    for primary_col_suffix in [
-        std_col.PER_100K_SUFFIX,
-        std_col.PCT_RATE_SUFFIX,
-        std_col.INDEX_SUFFIX,
-        std_col.POP_PCT_SUFFIX,
-        std_col.RAW_SUFFIX,
-    ]:
-        possible_primary_col = f"{topic_prefix}_{primary_col_suffix}"
-        if possible_primary_col in df.columns:
-            return possible_primary_col
-
-    raise ValueError(f"Could not find primary column (e.g. rate or pop. share) for topic prefix: {topic_prefix}")
+def _topic_has_value(df: pd.DataFrame, topic_cols: List[str]) -> pd.Series:
+    """Marks the rows with data for the topic: a value, or a value the source withheld
+    (suppression flag True). Population columns don't count, unless the topic is nothing
+    but population."""
+    flag_cols = [col for col in topic_cols if col.endswith(std_col.IS_SUPPRESSED_SUFFIX)]
+    value_cols = [col for col in topic_cols if col not in flag_cols and not _is_population_col(col)]
+    if not value_cols and not flag_cols:
+        value_cols = topic_cols
+    return df[value_cols].notna().any(axis=1) | df[flag_cols].eq(True).any(axis=1)
 
 
-# TODO(#3471): Remove this in favor of preserve_most_recent_year_rows_per_topic above
+def _is_population_col(col: str) -> bool:
+    return "population" in col
+
+
+# TODO(#5426): Remove once every source builds its current table with build_current_table above
 def preserve_only_current_time_period_rows(
     df: pd.DataFrame, time_period_col: str = std_col.TIME_PERIOD_COL, keep_time_period_col: bool = True
 ):
@@ -857,7 +841,7 @@ def get_timeview_df_and_cols(
 
     # remove unneeded rows
     if time_view == "current":
-        df = preserve_most_recent_year_rows_per_topic(df, topic_prefixes)
+        df, _ = build_current_table(df, topic_prefixes)
 
     bq_col_types = build_bq_col_types(df)
 
