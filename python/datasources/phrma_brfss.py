@@ -59,7 +59,8 @@ class PhrmaBrfssData(DataSource):
         if demo_type == std_col.RACE_OR_HISPANIC_COL:
             df = df.drop(columns=[std_col.RACE_CATEGORY_ID_COL])
         bq_col_types = build_bq_col_types(df)
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=bq_col_types)
+        # TODO(#5426): give this source topic prefixes and pass its table metadata
+        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=bq_col_types, table_meta=None)
 
     def generate_breakdown_df(
         self,

@@ -42,7 +42,15 @@ Every `_current` table is built with `dataset_utils.build_current_table(df, topi
 
 - **Topics.** A column belongs to the topic whose prefix it starts with; columns that belong to no topic are the place and group ids. Name metric columns topic-first (`hiv_prep_pct_share`, not `pct_share_of_hiv_prep`). The builder raises if one prefix starts another in the same table, or if a numeric column belongs to no topic, so list population columns as a topic too (e.g. `hiv_population`).
 - **Years.** Each topic keeps its own most recent year with data: a value, or a value the source withheld (suppression flag `True`). Population doesn't decide the year. A newest year with only "All" rows steps back to the latest year with group data. A population topic picks its own year as well, so a shared population share or rate denominator can sit a year off from a lagging topic. This is accepted (#5446): population changes little year to year, and `pct_relative_inequity` is computed within one year.
-- **Shape.** One row per place and group, no `time_period` column. The builder returns each topic's year instead; #5426 publishes it as table metadata for the card footers. Until then, footers for these tables use the hand-maintained `original_data_sourced` label.
+- **Shape.** One row per place and group, no `time_period` column. The builder returns each topic's year instead; #5426 publishes it as table metadata in each source's manifest (#4931) for the card footers. Until then, footers for these tables use the hand-maintained `original_data_sourced` label.
+
+## Table metadata
+
+`gcs_to_bq_util.add_df_to_bq` requires a `table_meta` keyword: each topic's years (`{"topics": {prefix: {"min", "max"}}}`, built with `table_metadata.make_table_meta`), stored as the BigQuery table description. #5426 publishes it in each source's manifest (#4931) as the only source of card footer years.
+
+- **Current tables** pass the years `build_current_table` returns. `get_timeview_df_and_cols` and `generate_time_df_with_cols_and_types` return the metadata as their third value.
+- **Historical tables** pass `dataset_utils.topic_time_periods(df, topic_prefixes)`: each topic's first and last year with data.
+- **`table_meta=None`** only for a table the frontend never reads, or a source not yet given topic prefixes (marked `TODO(#5426)`). #5426's last step gives every source prefixes and makes an exported table without metadata fail the export.
 
 ## Regenerating golden test data
 

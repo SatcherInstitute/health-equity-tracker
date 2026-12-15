@@ -15,6 +15,7 @@ from ingestion.dataset_utils import (
     generate_pct_share_col_without_unknowns,
 )
 from ingestion import gcs_to_bq_util, standardized_columns as std_col
+from ingestion.table_metadata import make_table_meta
 from ingestion.merge_utils import merge_county_names, merge_state_ids
 from ingestion.het_types import (
     GEO_TYPE,
@@ -38,7 +39,6 @@ from ingestion.phrma_utils import (
     PHRMA_MEDICARE,
     PHRMA_YEAR,
 )
-
 
 """
 NOTE: Phrma data comes in .xlsx files, with breakdowns by sheet.
@@ -106,13 +106,15 @@ class PhrmaData(DataSource):
             df = df.drop(columns=[std_col.RACE_CATEGORY_ID_COL])
 
         df[std_col.TIME_PERIOD_COL] = PHRMA_YEAR
-        df, _ = build_current_table(
+        df, time_periods = build_current_table(
             df, [*PHRMA_MEDICARE_CONDITIONS, f"{std_col.MEDICARE_PREFIX}_{std_col.POPULATION_COL}"]
         )
 
         col_types = gcs_to_bq_util.get_bq_column_types(df, float_cols)
 
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types)
+        gcs_to_bq_util.add_df_to_bq(
+            df, dataset, table_id, column_types=col_types, table_meta=make_table_meta(time_periods)
+        )
 
     def generate_breakdown_df(
         self,

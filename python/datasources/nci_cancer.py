@@ -80,7 +80,8 @@ class NciCancerData(DataSource):
         col_types = build_bq_col_types(df)
 
         table_id = gcs_to_bq_util.make_bq_table_id(demo_type, geo_level, CURRENT)
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types)
+        # TODO(#5426): give this source topic prefixes and pass its table metadata
+        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=None)
 
     def generate_breakdown_df(self) -> pd.DataFrame:
         """Loads and combines all race files into a single HET-style dataframe

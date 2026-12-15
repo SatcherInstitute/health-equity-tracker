@@ -16,6 +16,7 @@ from ingestion.dataset_utils import (
     generate_pct_share_col_of_summed_alls,
     build_current_table,
     get_timeview_df_and_cols,
+    topic_time_periods,
 )
 from io import StringIO
 
@@ -623,7 +624,7 @@ def test_generate_time_df_with_cols_and_types():
         "topic_pct_share": "FLOAT64",
     }
 
-    current_df, current_col_types = generate_time_df_with_cols_and_types(
+    current_df, current_col_types, current_meta = generate_time_df_with_cols_and_types(
         test_data,
         [
             "topic_estimated_total",
@@ -636,7 +637,7 @@ def test_generate_time_df_with_cols_and_types():
         ["topic"],  # topic_prefixes
     )
 
-    historical_df, historical_col_types = generate_time_df_with_cols_and_types(
+    historical_df, historical_col_types, historical_meta = generate_time_df_with_cols_and_types(
         test_data,
         ["topic_per_100k", "topic_pct_relative_inequity", "topic_pct_share"],  # numerical_cols_to_keep
         "historical",  # table_type
@@ -651,6 +652,8 @@ def test_generate_time_df_with_cols_and_types():
 
     assert current_col_types == expected_current_col_types
     assert expected_historical_col_types == historical_col_types
+    assert current_meta == {"topics": {"topic": {"min": "2021", "max": "2021"}}}
+    assert historical_meta == {"topics": {"topic": {"min": "2020", "max": "2021"}}}
 
 
 # # STATE BY SEX DATA
@@ -1006,10 +1009,17 @@ def test_current_time_view():
         "some_population_pct": BQ_FLOAT,
     }
 
-    result_current_df, result_bq_col_types = get_timeview_df_and_cols(df, "current", topic_prefixes)
+    result_current_df, result_bq_col_types, result_meta = get_timeview_df_and_cols(df, "current", topic_prefixes)
 
     pd.testing.assert_frame_equal(result_current_df, expected_current_df)
     assert result_bq_col_types == expected_current_bq_col_types
+    assert result_meta == {
+        "topics": {
+            "example": {"min": "2022", "max": "2022"},
+            "other": {"min": "2022", "max": "2022"},
+            "some": {"min": "2022", "max": "2022"},
+        }
+    }
 
 
 def test_historical_time_view():
@@ -1032,9 +1042,31 @@ def test_historical_time_view():
         "other_pct_rate": BQ_FLOAT,
     }
 
-    result_df, result_bq_col_types = get_timeview_df_and_cols(df, "historical", topic_prefixes)
+    result_df, result_bq_col_types, result_meta = get_timeview_df_and_cols(df, "historical", topic_prefixes)
     pd.testing.assert_frame_equal(result_df, expected_historical_df)
     assert result_bq_col_types == expected_bq_col_types
+    # the historical view drops some_population_pct, so that topic has no columns left
+    assert result_meta == {
+        "topics": {"example": {"min": "2020", "max": "2022"}, "other": {"min": "2020", "max": "2022"}}
+    }
+
+
+def test_topic_time_periods_spans_each_topics_years_with_data():
+    test_df = pd.DataFrame(
+        {
+            "time_period": ["2016", "2017", "2018", "2019"],
+            "state_fips": ["01", "01", "01", "01"],
+            "early_per_100k": [1.0, 2.0, None, None],
+            "late_per_100k": [None, None, 3.0, None],
+            "late_per_100k_is_suppressed": [None, None, None, True],
+            "empty_per_100k": [None, None, None, None],
+        }
+    )
+
+    assert topic_time_periods(test_df, ["early", "late", "empty"]) == {
+        "early": {"min": "2016", "max": "2017"},
+        "late": {"min": "2018", "max": "2019"},
+    }
 
 
 def test_invalid_time_view():

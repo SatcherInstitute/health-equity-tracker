@@ -62,7 +62,9 @@ class AgeAdjustCDCRestricted(DataSource):
                 column_types[std_col.COVID_DEATH_RATIO_AGE_ADJUSTED] = "FLOAT"
                 self.clean_frame_column_names(df)
 
-                gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types)
+                # TODO(#5426): give this source topic prefixes and pass its table metadata
+
+                gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types, table_meta=None)
 
     def generate_age_adjustment(self, geo, time_series):
         print(f"age adjusting {geo} with time_series= {time_series}")

@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 from datasources.data_source import DataSource
 from ingestion import dataset_utils, gcs_to_bq_util, merge_utils
+from ingestion.table_metadata import make_table_meta
 from ingestion import standardized_columns as std_col
 from ingestion.constants import CURRENT, HISTORICAL, NATIONAL_LEVEL, STATE_LEVEL, US_FIPS, Sex
 
@@ -131,8 +132,10 @@ class CDCCdiData(DataSource):
         for time_view in (CURRENT, HISTORICAL):
             if time_view == CURRENT:
                 df_for_bq, col_types = get_most_recent_by_place_df_and_cols(df, prefixes)
+                # places keep different years, so each topic reports the range they span
+                table_meta = make_table_meta(dataset_utils.topic_time_periods(df_for_bq, prefixes))
             else:
-                df_for_bq, col_types = dataset_utils.get_timeview_df_and_cols(df, time_view, prefixes)
+                df_for_bq, col_types, table_meta = dataset_utils.get_timeview_df_and_cols(df, time_view, prefixes)
             df_for_bq = self.sort_df(df_for_bq, demo_type)
             if is_race:
                 df_for_bq = df_for_bq.drop(columns=[std_col.RACE_CATEGORY_ID_COL])
@@ -141,7 +144,7 @@ class CDCCdiData(DataSource):
             table_id = gcs_to_bq_util.make_bq_table_id(
                 demo_type, geo_level, time_view, has_age_adjust_suffix=(is_race and time_view == CURRENT)
             )
-            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
+            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types, table_meta=table_meta)
 
     def load_source_df(self) -> pd.DataFrame:
         df = gcs_to_bq_util.load_csv_as_df_from_data_dir(

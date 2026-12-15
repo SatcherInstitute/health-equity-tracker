@@ -87,7 +87,9 @@ class CDCMIOVDData(DataSource):
         ttm_df = df[df["is_ttm"]].copy().drop(columns=["is_ttm"])  # Only TTM rows
 
         for time_view, df_for_bq in [(CURRENT, ttm_df), (HISTORICAL, annual_df)]:
-            df_for_bq, col_types = dataset_utils.get_timeview_df_and_cols(df_for_bq, time_view, self.CONDITIONS)
+            df_for_bq, col_types, table_meta = dataset_utils.get_timeview_df_and_cols(
+                df_for_bq, time_view, self.CONDITIONS
+            )
 
             if time_view == CURRENT:
                 for col in df_for_bq.columns:
@@ -97,7 +99,7 @@ class CDCMIOVDData(DataSource):
             df_for_bq = self._reorder_and_sort_dataframe(df_for_bq)
 
             table_id = gcs_to_bq_util.make_bq_table_id(demo_type, geo_level, time_view)
-            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
+            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types, table_meta=table_meta)
 
     def load_condition_data(self, condition: str) -> pd.DataFrame:
         file_name = self.FILE_NAME_MAP[condition]
