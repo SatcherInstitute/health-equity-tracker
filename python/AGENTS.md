@@ -46,7 +46,7 @@ Every `_current` table is built with `dataset_utils.build_current_table(df, topi
 
 ## Table metadata
 
-`gcs_to_bq_util.add_df_to_bq` requires a `table_meta` keyword: each topic's years (`{"topics": {prefix: {"min", "max"}}}`, built with `table_metadata.make_table_meta`), stored as the BigQuery table description. Each DAG's final `publish-manifest` job (`.github/actions/publishSourceManifest`, the exporter's `/publish`) reads the descriptions into the source's manifest, `<dataset>-manifest.json`, the only source of card footer years. An `alls_` id gets the span of the demographic tables it comes from.
+`gcs_to_bq_util.add_df_to_bq` requires a `table_meta` keyword: each topic's years (`{"topics": {prefix: {"min", "max"}}}`, built with `table_metadata.make_table_meta`), stored as the BigQuery table description. Each DAG's final `publish-manifest` job (`.github/actions/publishSourceManifest`, the exporter's `/publish`) reads the descriptions into the source's manifest, `<dataset>-manifest.json`, the only source of card footer years. An `alls_` file gets the years of the table it was exported from, which the exporter records in the file's GCS metadata.
 
 - **Current tables** pass the years `build_current_table` returns. `get_timeview_df_and_cols` and `generate_time_df_with_cols_and_types` return the metadata as their third value.
 - **Historical tables** pass `dataset_utils.topic_time_periods(df, topic_prefixes)`: each topic's first and last year with data.

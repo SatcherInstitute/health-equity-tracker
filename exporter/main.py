@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import re
 from flask import Flask, request
 from google.cloud import bigquery, storage  # type: ignore
 
@@ -92,6 +91,8 @@ def export_dataset_tables():
 
 
 MANIFEST_FILE_ID = "manifest"
+# GCS object metadata on each alls file naming the table it came from, for the manifest
+ALLS_SOURCE_TABLE_KEY = "source_table"
 
 
 @app.route("/publish", methods=["POST"])
@@ -121,11 +122,12 @@ def publish_manifest():
                 table_topics[table.table_id] = topics
 
         bucket = prepare_bucket(export_bucket)
-        exported_ids = {
-            name.removeprefix(f"{dataset_name}-").removesuffix(".json")
-            for name in (blob.name for blob in bucket.list_blobs(prefix=f"{dataset_name}-"))
+        alls_sources = {
+            blob.name.removeprefix(f"{dataset_name}-").removesuffix(".json"): blob.metadata[ALLS_SOURCE_TABLE_KEY]
+            for blob in bucket.list_blobs(prefix=f"{dataset_name}-")
+            if (blob.metadata or {}).get(ALLS_SOURCE_TABLE_KEY)
         }
-        manifest = build_manifest(dataset_name, table_topics, exported_ids)
+        manifest = build_manifest(dataset_name, table_topics, alls_sources)
 
         blob = prepare_blob(bucket, f"{dataset_name}-{MANIFEST_FILE_ID}.json")
         export_nd_json_to_blob(blob, "\n".join(json.dumps(row, sort_keys=True) for row in manifest))
@@ -149,41 +151,17 @@ def parse_table_topics(description):
     return topics if isinstance(topics, dict) and topics else None
 
 
-def build_manifest(dataset_name, table_topics, exported_ids):
-    """Manifest rows for each table with metadata, and for each exported `alls` id.
+def build_manifest(dataset_name, table_topics, alls_sources):
+    """Manifest rows for each table with metadata, and for each exported `alls` file.
 
-    An `alls` file holds a demographic table's "All" rows, so it gets that table's years.
-    Several demographic tables can produce the same `alls` id; it gets the span of all of them.
+    An `alls` file holds the "All" rows of the one table it was exported from
+    (`alls_sources`, alls id to table id), so it gets that table's years.
     """
     rows = dict(table_topics)
-
-    for alls_id in exported_ids:
-        if "alls" not in alls_id or alls_id in rows:
-            continue
-        # The exporter names an alls file by swapping the demographic in its table's id for "alls"
-        pattern = ".+".join(re.escape(part) for part in alls_id.split("alls"))
-        sources = [
-            topics
-            for table_id, topics in table_topics.items()
-            if not has_multi_demographics(table_id) and re.fullmatch(pattern, table_id)
-        ]
-        if sources:
-            rows[alls_id] = merge_topic_years(sources)
-
+    for alls_id, table_id in alls_sources.items():
+        if table_id in table_topics:
+            rows[alls_id] = table_topics[table_id]
     return [{"id": f"{dataset_name}-{dataset_id}", "topics": rows[dataset_id]} for dataset_id in sorted(rows)]
-
-
-def merge_topic_years(topics_list):
-    """Each topic's earliest min and latest max across several tables."""
-    merged = {}
-    for topics in topics_list:
-        for prefix, years in topics.items():
-            if prefix not in merged:
-                merged[prefix] = dict(years)
-            else:
-                merged[prefix]["min"] = min(merged[prefix]["min"], years["min"])
-                merged[prefix]["max"] = max(merged[prefix]["max"], years["max"])
-    return merged
 
 
 def export_table(bq_client, table_ref, dest_uri, dest_fmt):
@@ -293,6 +271,7 @@ def export_alls(bq_client: bigquery.Client, table: bigquery.Table, export_bucket
     try:
         bucket = prepare_bucket(export_bucket)
         blob = prepare_blob(bucket, alls_file_name)
+        blob.metadata = {ALLS_SOURCE_TABLE_KEY: table.table_id}
         alls_df = get_query_results_as_df(bq_client, query)
         alls_df.drop(columns=demo_cols, inplace=True)
         nd_json = alls_df.to_json(orient="records", lines=True)

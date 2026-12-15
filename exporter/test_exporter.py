@@ -247,6 +247,8 @@ def testExportAllsBacktickQuotesHyphenatedTable(
 
     generated_query_string = mock_query_df.call_args[0][1]
     assert f"FROM `{get_table_name(table)}`" in generated_query_string
+    # The manifest gives the alls file its source table's years
+    assert mock_prepare_blob.return_value.metadata == {"source_table": table.table_id}
 
 
 # TEST THAT SWALLOWED FAILURES NOW SURFACE AS 500
@@ -309,23 +311,18 @@ RACE_YEARS = {"hiv_prep": {"min": "2017", "max": "2021"}}
 SEX_YEARS = {"hiv_prep": {"min": "2018", "max": "2022"}}
 
 
-def testBuildManifestGivesAllsIdsTheSpanOfTheirTables():
+def testBuildManifestGivesAllsIdsTheirSourceTablesYears():
     table_topics = {
         "race_and_ethnicity_national_current": RACE_YEARS,
         "sex_national_current": SEX_YEARS,
-        "multi_race_age_national": {"hiv_prep": {"min": "1990", "max": "1990"}},
     }
-    exported_ids = {
-        "race_and_ethnicity_national_current",
-        "sex_national_current",
-        "alls_national_current",
-        "alls_county_current-06",
-        "manifest",
+    alls_sources = {
+        "alls_national_current": "sex_national_current",
+        "alls_state_current": "sex_state_current",  # source table has no metadata
     }
 
-    assert build_manifest("cdc_hiv_data", table_topics, exported_ids) == [
-        {"id": "cdc_hiv_data-alls_national_current", "topics": {"hiv_prep": {"min": "2017", "max": "2022"}}},
-        {"id": "cdc_hiv_data-multi_race_age_national", "topics": {"hiv_prep": {"min": "1990", "max": "1990"}}},
+    assert build_manifest("cdc_hiv_data", table_topics, alls_sources) == [
+        {"id": "cdc_hiv_data-alls_national_current", "topics": SEX_YEARS},
         {"id": "cdc_hiv_data-race_and_ethnicity_national_current", "topics": RACE_YEARS},
         {"id": "cdc_hiv_data-sex_national_current", "topics": SEX_YEARS},
     ]
@@ -352,10 +349,16 @@ def testPublishManifestReadsTableDescriptions(
         bigquery.Table(f"my-project.my-dataset.{table_id}") for table_id in tables
     ]
     mock_bq_instance.get_table.side_effect = lambda ref: Mock(description=tables[ref.table_id])
-    blob_names = ["my-dataset-race_and_ethnicity_national_current.json", "my-dataset-alls_national_current.json"]
-    blobs = [Mock() for _ in blob_names]
-    for blob, name in zip(blobs, blob_names):
+    blob_metadata = {
+        "my-dataset-race_and_ethnicity_national_current.json": None,
+        "my-dataset-alls_national_current.json": {"source_table": "race_and_ethnicity_national_current"},
+        "my-dataset-alls_county_current-06.json": None,
+    }
+    blobs = []
+    for name, metadata in blob_metadata.items():
+        blob = Mock(metadata=metadata)
         blob.name = name  # Mock(name=...) names the mock itself, not the attribute
+        blobs.append(blob)
     mock_prepare_bucket.return_value.list_blobs.return_value = blobs
 
     response = client.post("/publish", json={"dataset_name": "my-dataset"})
