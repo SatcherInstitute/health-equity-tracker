@@ -138,11 +138,9 @@ class GcsToBqTest(TestCase):
             mock_instance = mock_client.return_value
             gcs_to_bq_util.add_df_to_bq(test_frame.copy(deep=True), "test-dataset", "table", table_meta=table_meta)
 
-            job_config = mock_instance.load_table_from_json.call_args.kwargs["job_config"]
-            self.assertEqual(
-                json.loads(job_config.destination_table_description),
-                {"topics": {"topic": {"min": "2019", "max": "2022"}}},
-            )
+            table = mock_instance.get_table.return_value
+            mock_instance.update_table.assert_called_once_with(table, ["description"])
+            self.assertEqual(json.loads(table.description), {"topics": {"topic": {"min": "2019", "max": "2022"}}})
 
             frame = test_frame.copy(deep=True)
             with self.assertRaises(TypeError):

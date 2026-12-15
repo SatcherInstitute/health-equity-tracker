@@ -29,7 +29,7 @@ def __convert_frame_to_json(frame):
     return json_data
 
 
-def __create_bq_load_job_config(frame, column_types, col_modes, overwrite, table_meta=None):
+def __create_bq_load_job_config(frame, column_types, col_modes, overwrite):
     """
     Creates a job to write the given data frame into BigQuery.
 
@@ -38,7 +38,6 @@ def __create_bq_load_job_config(frame, column_types, col_modes, overwrite, table
         column_types: Optional dict of column name to BigQuery data type.
         col_modes: Optional dict of modes for each field.
         overwrite: Boolean indicating whether we want to overwrite or append.
-        table_meta: Optional table metadata, stored as the table description.
 
     Returns:
         job_config: The BigQuery write job to add the given frame to a table.
@@ -47,7 +46,6 @@ def __create_bq_load_job_config(frame, column_types, col_modes, overwrite, table
     if overwrite:
         write_disposition = bigquery.WriteDisposition.WRITE_TRUNCATE
     job_config = bigquery.LoadJobConfig(write_disposition=write_disposition)
-    job_config.destination_table_description = to_table_description(table_meta)
 
     if column_types is None:
         job_config.autodetect = True
@@ -60,13 +58,19 @@ def __create_bq_load_job_config(frame, column_types, col_modes, overwrite, table
 def __dataframe_to_bq(
     frame, dataset, table_name, column_types, col_modes, project, json_data, overwrite, table_meta=None
 ):
-    job_config = __create_bq_load_job_config(frame, column_types, col_modes, overwrite, table_meta)
+    job_config = __create_bq_load_job_config(frame, column_types, col_modes, overwrite)
 
     client = bigquery.Client(project)
     table_id = client.dataset(dataset).table(table_name)
 
     load_job = client.load_table_from_json(json_data, table_id, job_config=job_config)
     load_job.result()  # Wait for table load to complete.
+
+    # A load job sets a description only on a table it creates, and fails on an existing table
+    # whose description differs, so write it afterwards. Writing None clears a stale one.
+    table = client.get_table(table_id)
+    table.description = to_table_description(table_meta)
+    client.update_table(table, ["description"])
 
 
 def add_df_to_bq_as_str_values(
