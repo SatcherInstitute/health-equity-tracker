@@ -135,9 +135,11 @@ class CHRData(DataSource):
             topic_prefixes = get_all_topic_prefixes()
             topic_prefixes.append("chr_population")  # preserves chr_population_pct and chr_population_estimated_total
 
-            df_for_bq, col_types = dataset_utils.get_timeview_df_and_cols(df_for_bq, timeview, topic_prefixes)
+            df_for_bq, col_types, table_meta = dataset_utils.get_timeview_df_and_cols(
+                df_for_bq, timeview, topic_prefixes
+            )
 
-            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
+            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types, table_meta=table_meta)
 
 
 def get_source_usecols(year: str, sheet_name: str) -> List[str]:

@@ -68,7 +68,9 @@ class CensusPopEstimates(DataSource):
 
         col_types = gcs_to_bq_util.get_bq_column_types(state_df, [])
 
-        gcs_to_bq_util.add_df_to_bq(state_df, dataset, "race_and_ethnicity", column_types=col_types)
+        # TODO(#5426): give this source topic prefixes and pass its table metadata
+
+        gcs_to_bq_util.add_df_to_bq(state_df, dataset, "race_and_ethnicity", column_types=col_types, table_meta=None)
 
 
 def generate_state_pop_data(df):

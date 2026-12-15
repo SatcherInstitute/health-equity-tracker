@@ -17,7 +17,6 @@ from ingestion.dataset_utils import (
 )
 from ingestion.merge_utils import ACS_EARLIEST_YEAR, ACS_CURRENT_YEAR
 
-
 ACS_URLS_MAP = {
     ACS_EARLIEST_YEAR: "https://api.census.gov/data/2009/acs/acs5",
     "2010": "https://api.census.gov/data/2010/acs/acs5",
@@ -433,7 +432,10 @@ class ACSPopulationIngester:
 
                 # write the default single year table without a time_period col
                 # to maintain existing merge_util functionality
-                gcs_to_bq_util.add_df_to_bq(df_single_year, dataset, f"{table_name}_current", column_types=column_types)
+                # TODO(#5426): give this source topic prefixes and pass its table metadata
+                gcs_to_bq_util.add_df_to_bq(
+                    df_single_year, dataset, f"{table_name}_current", column_types=column_types, table_meta=None
+                )
 
             # TIME SERIES TABLE
             df_for_time_series = df.copy()
@@ -446,12 +448,14 @@ class ACSPopulationIngester:
             if std_col.POPULATION_PCT_COL in df_for_time_series.columns:
                 float_cols.append(std_col.POPULATION_PCT_COL)
             column_types = gcs_to_bq_util.get_bq_column_types(df_for_time_series, float_cols=float_cols)
+            # TODO(#5426): give this source topic prefixes and pass its table metadata
             gcs_to_bq_util.add_df_to_bq(
                 df_for_time_series,
                 dataset,
                 f"{table_name}_historical",
                 column_types=column_types,
                 overwrite=overwrite,
+                table_meta=None,
             )
 
     def build_frames_for_this_year(self, gcs_bucket: str):

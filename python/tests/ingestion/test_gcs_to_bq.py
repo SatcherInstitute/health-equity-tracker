@@ -2,6 +2,7 @@ import json
 from textwrap import dedent
 from unittest import TestCase
 from unittest.mock import MagicMock, Mock, patch
+from ingestion.table_metadata import make_table_meta
 import pandas as pd
 import numpy as np
 from freezegun import freeze_time  # type: ignore
@@ -55,7 +56,7 @@ class GcsToBqTest(TestCase):
             mock_instance.dataset.return_value = mock_table
             mock_table.table.return_value = "test-project.test-dataset.table"
 
-            gcs_to_bq_util.add_df_to_bq(test_frame.copy(deep=True), "test-dataset", "table")
+            gcs_to_bq_util.add_df_to_bq(test_frame.copy(deep=True), "test-dataset", "table", table_meta=None)
 
             mock_instance.load_table_from_json.assert_called()
             call_args = mock_instance.load_table_from_json.call_args
@@ -81,6 +82,7 @@ class GcsToBqTest(TestCase):
                 "test-dataset",
                 "table",
                 col_modes={"label1": "REPEATED", "label2": "REQUIRED"},
+                table_meta=None,
             )
 
             mock_instance.load_table_from_json.assert_called()
@@ -105,7 +107,12 @@ class GcsToBqTest(TestCase):
             column_types = {label: BQ_STRING for label in test_frame.columns}
             col_modes = {"label1": "REPEATED", "label2": "REQUIRED"}
             gcs_to_bq_util.add_df_to_bq(
-                test_frame.copy(deep=True), "test-dataset", "table", column_types=column_types, col_modes=col_modes
+                test_frame.copy(deep=True),
+                "test-dataset",
+                "table",
+                column_types=column_types,
+                col_modes=col_modes,
+                table_meta=None,
             )
 
             mock_instance.load_table_from_json.assert_called()
@@ -120,6 +127,26 @@ class GcsToBqTest(TestCase):
             self.assertListEqual([field.name for field in job_config.schema], expected_cols)
             self.assertListEqual([field.field_type for field in job_config.schema], expected_types)
             self.assertListEqual([field.mode for field in job_config.schema], expected_modes)
+
+    def testAddDataframeToBq_StoresTableMetaAsDescription(self):
+        """Tests that the table metadata is written as the table description, and that a
+        call without it fails, so no table can skip it by accident."""
+        test_frame = DataFrame(data=self._test_data[1:], columns=self._test_data[0], index=[1, 2])
+        table_meta = make_table_meta({"topic": {"min": "2019", "max": "2022"}})
+
+        with patch("ingestion.gcs_to_bq_util.bigquery.Client") as mock_client:
+            mock_instance = mock_client.return_value
+            gcs_to_bq_util.add_df_to_bq(test_frame.copy(deep=True), "test-dataset", "table", table_meta=table_meta)
+
+            job_config = mock_instance.load_table_from_json.call_args.kwargs["job_config"]
+            self.assertEqual(
+                json.loads(job_config.destination_table_description),
+                {"topics": {"topic": {"min": "2019", "max": "2022"}}},
+            )
+
+            frame = test_frame.copy(deep=True)
+            with self.assertRaises(TypeError):
+                gcs_to_bq_util.add_df_to_bq(frame, "test-dataset", "table")  # pylint: disable=missing-kwoa
 
     @patch("ingestion.gcs_to_bq_util.storage.Client")
     def testLoadCsvAsDataFrame_ParseTypes(self, mock_bq: MagicMock):

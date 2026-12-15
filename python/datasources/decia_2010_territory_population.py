@@ -63,4 +63,5 @@ class Decia2010TerritoryPopulationData(DataSource):
             column_types = gcs_to_bq_util.get_bq_column_types(
                 df, float_cols=[std_col.POPULATION_COL, std_col.POPULATION_PCT_COL]
             )
-            gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=column_types)
+            # TODO(#5426): give this source topic prefixes and pass its table metadata
+            gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=column_types, table_meta=None)

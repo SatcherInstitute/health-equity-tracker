@@ -78,7 +78,8 @@ class CDCPlacesData(DataSource):
         col_types = dataset_utils.build_bq_col_types(df)
 
         table_id = gcs_to_bq_util.make_bq_table_id(demo_type, geo_level, CURRENT)
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types)
+        # TODO(#5426): give this source topic prefixes and pass its table metadata
+        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=None)
 
     def load_release_df(self, file_name: str) -> pd.DataFrame:
         """Returns one release's county crude-prevalence rows."""

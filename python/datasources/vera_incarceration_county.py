@@ -203,13 +203,15 @@ class VeraIncarcerationCounty(DataSource):
 
         for timeview in [CURRENT, HISTORICAL]:
             timeview_df = df.copy()
-            timeview_df, column_types = get_timeview_df_and_cols(
+            timeview_df, column_types, table_meta = get_timeview_df_and_cols(
                 timeview_df,
                 timeview,
                 [std_col.PRISON_PREFIX, std_col.JAIL_PREFIX, std_col.INCARCERATION_PREFIX, std_col.CHILDREN_PREFIX],
             )
             table_id = gcs_to_bq_util.make_bq_table_id(demo_type, COUNTY_LEVEL, timeview)
-            gcs_to_bq_util.add_df_to_bq(timeview_df, dataset, table_id, column_types=column_types)
+            gcs_to_bq_util.add_df_to_bq(
+                timeview_df, dataset, table_id, column_types=column_types, table_meta=table_meta
+            )
 
     def generate_for_bq(self, df: pd.DataFrame, demo_type: SEX_RACE_ETH_AGE_TYPE):
         """Creates the specific breakdown df needed for bigquery by iterating over needed columns

@@ -99,7 +99,8 @@ class CDCRestrictedData(DataSource):
                 table_name += "_historical"
             else:
                 table_name += "_cumulative"
-            gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types)
+            # TODO(#5426): give this source topic prefixes and pass its table metadata
+            gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types, table_meta=None)
 
         # Only do this once, open to a less weird way of doing this
         if demo == std_col.RACE_OR_HISPANIC_COL:
@@ -132,7 +133,8 @@ class CDCRestrictedData(DataSource):
                         column_types[col] = "FLOAT"
 
                 print(f"uploading {table_name}")
-                gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types)
+                # TODO(#5426): give this source topic prefixes and pass its table metadata
+                gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types, table_meta=None)
 
     def generate_breakdown(self, df, demo, geo, time_series):
         print(f"processing {demo} {geo} time_series = {time_series}")

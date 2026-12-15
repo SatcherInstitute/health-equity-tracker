@@ -54,7 +54,9 @@ class CDCVaccinationCounty(DataSource):
 
         table_id = gcs_to_bq_util.make_bq_table_id("alls", COUNTY_LEVEL, CURRENT)
 
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types)
+        # TODO(#5426): give this source topic prefixes and pass its table metadata
+
+        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=None)
 
 
 def generate_breakdown(df):

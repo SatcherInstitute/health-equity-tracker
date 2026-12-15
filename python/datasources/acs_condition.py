@@ -2,6 +2,7 @@ import os
 import pandas as pd
 from datasources.data_source import DataSource
 from ingestion import url_file_to_gcs, gcs_to_bq_util, census
+from ingestion.table_metadata import make_table_meta
 import ingestion.standardized_columns as std_col
 from ingestion.constants import HISTORICAL, CURRENT
 
@@ -595,12 +596,15 @@ class AcsCondition(DataSource):
             table_demo = std_col.RACE_OR_HISPANIC_COL if demo == RACE else demo
             table_id_historical = gcs_to_bq_util.make_bq_table_id(table_demo, geo, HISTORICAL)
             logger.info("Writing time series data to BigQuery table: %s", table_id_historical)
+            # each year's run appends one year, so the table spans every year written so far
+            historical_years = {"min": EARLIEST_ACS_CONDITION_YEAR, "max": year}
             gcs_to_bq_util.add_df_to_bq(
                 df_time_series,
                 dataset,
                 table_id_historical,
                 column_types=col_types,
                 overwrite=overwrite,
+                table_meta=make_table_meta({item.bq_prefix: historical_years for item in acs_items.values()}),
             )
             logger.info("Successfully wrote time series data to BigQuery table: %s", table_id_historical)
 
@@ -612,7 +616,9 @@ class AcsCondition(DataSource):
                 )
                 df_current = df.copy()
                 df_current[std_col.TIME_PERIOD_COL] = year
-                df_current, _ = build_current_table(df_current, [item.bq_prefix for item in acs_items.values()])
+                df_current, time_periods = build_current_table(
+                    df_current, [item.bq_prefix for item in acs_items.values()]
+                )
                 logger.info("Built current dataframe")
 
                 # DROP THE "TIME SERIES" COLUMNS WE DON'T NEED
@@ -637,7 +643,13 @@ class AcsCondition(DataSource):
 
                 table_id_current = gcs_to_bq_util.make_bq_table_id(table_demo, geo, CURRENT)
                 logger.info("Writing current data to BigQuery table: %s", table_id_current)
-                gcs_to_bq_util.add_df_to_bq(df_current, dataset, table_id_current, column_types=col_types)
+                gcs_to_bq_util.add_df_to_bq(
+                    df_current,
+                    dataset,
+                    table_id_current,
+                    column_types=col_types,
+                    table_meta=make_table_meta(time_periods),
+                )
                 logger.info("Successfully wrote current data to BigQuery table: %s", table_id_current)
             else:
                 logger.info(

@@ -5,8 +5,9 @@ import pandas as pd
 from google.cloud import bigquery, storage  # type: ignore
 from zipfile import ZipFile
 from io import BytesIO, StringIO
-from typing import List
+from typing import List, Optional
 from ingestion.constants import BQ_STRING, BQ_FLOAT
+from ingestion.table_metadata import TableMeta, to_table_description
 import numpy as np
 from ingestion.het_types import (
     TIME_VIEW_TYPE,
@@ -14,7 +15,6 @@ from ingestion.het_types import (
     TOPIC_CATEGORY_TYPE,
     GEO_TYPE,
 )  # pylint: disable=no-name-in-module
-
 
 DATA_DIR = os.path.join(os.sep, "app", "data")
 
@@ -29,7 +29,7 @@ def __convert_frame_to_json(frame):
     return json_data
 
 
-def __create_bq_load_job_config(frame, column_types, col_modes, overwrite):
+def __create_bq_load_job_config(frame, column_types, col_modes, overwrite, table_meta=None):
     """
     Creates a job to write the given data frame into BigQuery.
 
@@ -38,6 +38,7 @@ def __create_bq_load_job_config(frame, column_types, col_modes, overwrite):
         column_types: Optional dict of column name to BigQuery data type.
         col_modes: Optional dict of modes for each field.
         overwrite: Boolean indicating whether we want to overwrite or append.
+        table_meta: Optional table metadata, stored as the table description.
 
     Returns:
         job_config: The BigQuery write job to add the given frame to a table.
@@ -46,6 +47,7 @@ def __create_bq_load_job_config(frame, column_types, col_modes, overwrite):
     if overwrite:
         write_disposition = bigquery.WriteDisposition.WRITE_TRUNCATE
     job_config = bigquery.LoadJobConfig(write_disposition=write_disposition)
+    job_config.destination_table_description = to_table_description(table_meta)
 
     if column_types is None:
         job_config.autodetect = True
@@ -55,8 +57,10 @@ def __create_bq_load_job_config(frame, column_types, col_modes, overwrite):
     return job_config
 
 
-def __dataframe_to_bq(frame, dataset, table_name, column_types, col_modes, project, json_data, overwrite):
-    job_config = __create_bq_load_job_config(frame, column_types, col_modes, overwrite)
+def __dataframe_to_bq(
+    frame, dataset, table_name, column_types, col_modes, project, json_data, overwrite, table_meta=None
+):
+    job_config = __create_bq_load_job_config(frame, column_types, col_modes, overwrite, table_meta)
 
     client = bigquery.Client(project)
     table_id = client.dataset(dataset).table(table_name)
@@ -89,7 +93,17 @@ def add_df_to_bq_as_str_values(
     __dataframe_to_bq(frame, dataset, table_name, column_types, col_modes, project, json_data, overwrite)
 
 
-def add_df_to_bq(frame, dataset, table_name, column_types=None, col_modes=None, project=None, overwrite=True):
+def add_df_to_bq(
+    frame,
+    dataset,
+    table_name,
+    column_types=None,
+    col_modes=None,
+    project=None,
+    overwrite=True,
+    *,
+    table_meta: Optional[TableMeta],
+):
     """Adds (either overwrites or appends) the provided DataFrame to the table
     specified by `dataset.table_name`.
 
@@ -102,9 +116,13 @@ def add_df_to_bq(frame, dataset, table_name, column_types=None, col_modes=None, 
     col_modes: Optional dict of modes for each field. Possible values include
                NULLABLE, REQUIRED, and REPEATED. Must also specify
                column_types to specify col_modes.
-    overwrite: Whether to overwrite or append to the BigQuery table."""
+    overwrite: Whether to overwrite or append to the BigQuery table.
+    table_meta: Required. The table's metadata (each topic's years), stored as the table
+                description for the per-source manifest; see `ingestion.table_metadata`.
+                Pass None only for tables the frontend never reads, or sources not yet
+                given topic prefixes (#5426 2c)."""
     json_data = __convert_frame_to_json(frame)
-    __dataframe_to_bq(frame, dataset, table_name, column_types, col_modes, project, json_data, overwrite)
+    __dataframe_to_bq(frame, dataset, table_name, column_types, col_modes, project, json_data, overwrite, table_meta)
 
 
 def get_schema(frame, column_types, col_modes):

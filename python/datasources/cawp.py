@@ -69,7 +69,9 @@ from ingestion.dataset_utils import (
     generate_pct_rel_inequity_col,
     zero_out_pct_rel_inequity,
     build_current_table,
+    topic_time_periods,
 )
+from ingestion.table_metadata import make_table_meta
 from ingestion import gcs_to_bq_util, merge_utils
 import ingestion.standardized_columns as std_col
 from datasources.data_source import DataSource
@@ -368,6 +370,7 @@ class CAWPData(DataSource):
             dataset,
             "race_and_ethnicity_state_historical_names",
             column_types=column_types,
+            table_meta=make_table_meta(topic_time_periods(df_names, CAWP_TOPIC_PREFIXES)),
         )
 
         for geo_level in [STATE_LEVEL, NATIONAL_LEVEL]:
@@ -418,6 +421,7 @@ class CAWPData(DataSource):
                 dataset,
                 gcs_to_bq_util.make_bq_table_id(std_col.RACE_OR_HISPANIC_COL, geo_level, HISTORICAL),
                 column_types=column_types,
+                table_meta=make_table_meta(topic_time_periods(df_historical, CAWP_TOPIC_PREFIXES)),
             )
 
             # make _current table with limited rows
@@ -432,7 +436,7 @@ class CAWPData(DataSource):
                 ]
             )
             # drop unneeded rows from current
-            df_current, _ = build_current_table(df_current, CAWP_TOPIC_PREFIXES)
+            df_current, time_periods = build_current_table(df_current, CAWP_TOPIC_PREFIXES)
 
             float_cols = [
                 std_col.CONGRESS_COUNT,
@@ -466,6 +470,7 @@ class CAWPData(DataSource):
                 dataset,
                 gcs_to_bq_util.make_bq_table_id(std_col.RACE_OR_HISPANIC_COL, geo_level, CURRENT),
                 column_types=column_types,
+                table_meta=make_table_meta(time_periods),
             )
 
         # --- county-level tables (Congress only) ---
@@ -491,10 +496,11 @@ class CAWPData(DataSource):
             dataset,
             gcs_to_bq_util.make_bq_table_id(std_col.RACE_OR_HISPANIC_COL, COUNTY_LEVEL, HISTORICAL),
             column_types=column_types,
+            table_meta=make_table_meta(topic_time_periods(county_historical, CAWP_TOPIC_PREFIXES)),
         )
 
         county_current = county_df.drop(columns=[std_col.W_CONGRESS_PCT_INEQUITY])
-        county_current, _ = build_current_table(county_current, CAWP_TOPIC_PREFIXES)
+        county_current, time_periods = build_current_table(county_current, CAWP_TOPIC_PREFIXES)
         float_cols = [
             std_col.CONGRESS_COUNT,
             std_col.W_THIS_RACE_CONGRESS_COUNT,
@@ -510,6 +516,7 @@ class CAWPData(DataSource):
             dataset,
             gcs_to_bq_util.make_bq_table_id(std_col.RACE_OR_HISPANIC_COL, COUNTY_LEVEL, CURRENT),
             column_types=column_types,
+            table_meta=make_table_meta(time_periods),
         )
 
     # CLASS METHODS

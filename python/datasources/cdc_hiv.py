@@ -10,11 +10,13 @@ from ingestion.constants import (
     HISTORICAL,
 )
 from ingestion.dataset_utils import (
+    topic_time_periods,
     generate_pct_share_col_without_unknowns,
     generate_pct_rel_inequity_col,
     build_current_table,
 )
 from ingestion import gcs_to_bq_util, standardized_columns as std_col
+from ingestion.table_metadata import make_table_meta
 from ingestion.merge_utils import merge_county_names
 from ingestion.het_types import HIV_BREAKDOWN_TYPE
 from typing import cast
@@ -65,7 +67,10 @@ class CDCHIVData(DataSource):
             race_age_df = self.generate_race_age_deaths_df(geo_level)
             float_cols = [TOTAL_DEATHS, std_col.POPULATION_COL]
             col_types = gcs_to_bq_util.get_bq_column_types(race_age_df, float_cols)
-            gcs_to_bq_util.add_df_to_bq(race_age_df, dataset, race_age_table_id, column_types=col_types)
+            # an age-adjustment input the frontend never reads
+            gcs_to_bq_util.add_df_to_bq(
+                race_age_df, dataset, race_age_table_id, column_types=col_types, table_meta=None
+            )
 
         alls_df = load_atlas_df_from_data_dir(geo_level, "all", detect_suppression=True)
         df = self.generate_breakdown_df(demographic, geo_level, alls_df)
@@ -82,12 +87,17 @@ class CDCHIVData(DataSource):
 
             if time_view == CURRENT:
                 df_for_bq = df_for_bq[[std_col.TIME_PERIOD_COL, *col_types]]
-                df_for_bq, _ = build_current_table(df_for_bq, HIV_TOPIC_PREFIXES)
+                df_for_bq, time_periods = build_current_table(df_for_bq, HIV_TOPIC_PREFIXES)
+            else:
+                df_for_bq = df_for_bq[list(col_types)]
+                time_periods = topic_time_periods(df_for_bq, HIV_TOPIC_PREFIXES)
 
             # drop unneeded columns to reduce file size
             df_for_bq = df_for_bq[list(col_types)]
 
-            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
+            gcs_to_bq_util.add_df_to_bq(
+                df_for_bq, dataset, table_id, column_types=col_types, table_meta=make_table_meta(time_periods)
+            )
 
     def generate_breakdown_df(self, breakdown: str, geo_level: str, alls_df: pd.DataFrame):
         """generate_breakdown_df generates a HIV data frame by breakdown and geo_level

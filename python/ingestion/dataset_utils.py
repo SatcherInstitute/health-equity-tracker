@@ -4,6 +4,7 @@ import numpy as np  # type: ignore
 import ingestion.standardized_columns as std_col
 from ingestion.standardized_columns import Race
 from ingestion.merge_utils import merge_dfs_list
+from ingestion.table_metadata import TableMeta, TopicTimePeriods, make_table_meta
 from ingestion.constants import (
     NATIONAL_LEVEL,
     STATE_LEVEL,
@@ -601,9 +602,6 @@ def _most_recent_complete_year(df: pd.DataFrame, has_value: pd.Series, id_cols: 
     return newest_year
 
 
-TopicTimePeriods = Dict[str, Dict[str, str]]
-
-
 def build_current_table(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[pd.DataFrame, TopicTimePeriods]:
     """Builds a current table from a frame holding every year, the one way every source does it.
 
@@ -629,28 +627,11 @@ def build_current_table(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[pd
         ValueError: when one topic prefix starts another, so a column could belong to both,
             or when a numeric column or suppression flag belongs to no topic
     """
-    overlapping = [(a, b) for a in topic_prefixes for b in topic_prefixes if a != b and b.startswith(a)]
-    if overlapping:
-        raise ValueError(f"Topic prefixes must not start one another: {overlapping}")
-
-    topic_cols = {
-        prefix: [col for col in df.columns if col.startswith(prefix) and col != std_col.TIME_PERIOD_COL]
-        for prefix in topic_prefixes
-    }
-    claimed = {col for cols in topic_cols.values() for col in cols}
-    id_cols = [col for col in df.columns if col not in claimed and col != std_col.TIME_PERIOD_COL]
-    # suppression flags hold None/True, so they aren't numeric; check them by name
-    unclaimed_metrics = [
-        col for col in id_cols if pd.api.types.is_numeric_dtype(df[col]) or col.endswith(std_col.IS_SUPPRESSED_SUFFIX)
-    ]
-    if unclaimed_metrics:
-        raise ValueError(f"Numeric columns and suppression flags must belong to a topic: {unclaimed_metrics}")
+    topic_cols, id_cols = _split_topic_columns(df, topic_prefixes)
 
     cols_by_year: Dict[str, List[str]] = {}
     time_periods: TopicTimePeriods = {}
     for prefix, cols in topic_cols.items():
-        if not cols:
-            continue
         year = _most_recent_complete_year(df, _topic_has_value(df, cols), id_cols)
         cols_by_year.setdefault(year, []).extend(cols)
         time_periods[prefix] = {"min": year, "max": year}
@@ -662,6 +643,57 @@ def build_current_table(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[pd
     current_df = merge_dfs_list(slices, id_cols)
 
     return current_df.reset_index(drop=True), time_periods
+
+
+def topic_time_periods(df: pd.DataFrame, topic_prefixes: List[str]) -> TopicTimePeriods:
+    """Returns each topic's first and last year with data in a frame holding every year, the
+    table metadata for a historical table (e.g. `hiv_prep` 2017-2022). Topics are claimed and
+    checked the same way as in `build_current_table`.
+
+    Parameters:
+        df: frame with a `time_period` col of string dates like 'YYYY' or 'YYYY-MM'
+        topic_prefixes: every topic in the table
+
+    Returns:
+        {topic_prefix: {"min": year, "max": year}} for each topic with data in the frame
+    """
+    topic_cols, _ = _split_topic_columns(df, topic_prefixes)
+    time_periods: TopicTimePeriods = {}
+    for prefix, cols in topic_cols.items():
+        years = df.loc[_topic_has_value(df, cols), std_col.TIME_PERIOD_COL]
+        if years.empty:
+            continue
+        time_periods[prefix] = {"min": years.min(), "max": years.max()}
+    return time_periods
+
+
+def _split_topic_columns(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[Dict[str, List[str]], List[str]]:
+    """Assigns each column to the topic whose prefix it starts with. Returns the columns of each
+    topic present in the frame, and the remaining columns (the place and group ids).
+
+    Raises:
+        ValueError: when one topic prefix starts another, so a column could belong to both,
+            or when a numeric column or suppression flag belongs to no topic
+    """
+    overlapping = [(a, b) for a in topic_prefixes for b in topic_prefixes if a != b and b.startswith(a)]
+    if overlapping:
+        raise ValueError(f"Topic prefixes must not start one another: {overlapping}")
+
+    topic_cols = {
+        prefix: [col for col in df.columns if col.startswith(prefix) and col != std_col.TIME_PERIOD_COL]
+        for prefix in topic_prefixes
+    }
+    topic_cols = {prefix: cols for prefix, cols in topic_cols.items() if cols}
+    claimed = {col for cols in topic_cols.values() for col in cols}
+    id_cols = [col for col in df.columns if col not in claimed and col != std_col.TIME_PERIOD_COL]
+    # suppression flags hold None/True, so they aren't numeric; check them by name
+    unclaimed_metrics = [
+        col for col in id_cols if pd.api.types.is_numeric_dtype(df[col]) or col.endswith(std_col.IS_SUPPRESSED_SUFFIX)
+    ]
+    if unclaimed_metrics:
+        raise ValueError(f"Numeric columns and suppression flags must belong to a topic: {unclaimed_metrics}")
+
+    return topic_cols, id_cols
 
 
 def _topic_has_value(df: pd.DataFrame, topic_cols: List[str]) -> pd.Series:
@@ -788,7 +820,7 @@ def combine_race_ethnicity(
 
 def get_timeview_df_and_cols(
     df: pd.DataFrame, time_view: TIME_VIEW_TYPE, topic_prefixes: List[str]
-) -> Tuple[pd.DataFrame, Dict[str, str]]:
+) -> Tuple[pd.DataFrame, Dict[str, str], TableMeta]:
     """Returns a dataframe with only the rows and columns that are needed for the given time view.
 
     Parameters:
@@ -797,7 +829,8 @@ def get_timeview_df_and_cols(
     - topic_prefixes: The list of str topic prefixes e.g. ['covid', 'diabetes', 'population_pct]
 
     Returns:
-    - A tuple containing the processed DataFrame and a dict mapping column names needed by BigQuery
+    - A tuple containing the processed DataFrame, a dict mapping column names needed by BigQuery,
+      and the table metadata (each topic's years)
     """
 
     if time_view not in ["current", "historical"]:
@@ -816,11 +849,13 @@ def get_timeview_df_and_cols(
 
     # remove unneeded rows
     if time_view == "current":
-        df, _ = build_current_table(df, topic_prefixes)
+        df, time_periods = build_current_table(df, topic_prefixes)
+    else:
+        time_periods = topic_time_periods(df, topic_prefixes)
 
     bq_col_types = build_bq_col_types(df)
 
-    return (df, bq_col_types)
+    return (df, bq_col_types, make_table_meta(time_periods))
 
 
 def build_bq_col_types(df: pd.DataFrame) -> Dict[str, str]:
@@ -842,7 +877,7 @@ def generate_time_df_with_cols_and_types(
     table_type: Literal["current", "historical"],
     dem_col: Literal["age", "race", "race_and_ethnicity", "sex"],
     topic_prefixes: List[str],
-) -> tuple[pd.DataFrame, Dict[str, str]]:  # pylint: disable=unsubscriptable-object
+) -> tuple[pd.DataFrame, Dict[str, str], TableMeta]:  # pylint: disable=unsubscriptable-object
     """
     Accepts a DataFrame along with list of column names for either current or
     historical data and generates the appropriate BQ types for each column.
@@ -860,8 +895,8 @@ def generate_time_df_with_cols_and_types(
     - topic_prefixes: every topic in the table, passed to `build_current_table` for current tables.
 
     Returns:
-    - A tuple containing the processed DataFrame and a dict mapping column names
-      to their BQ data types ('STRING' or 'FLOAT64').
+    - A tuple containing the processed DataFrame, a dict mapping column names
+      to their BQ data types ('STRING' or 'FLOAT64'), and the table metadata (each topic's years).
 
     Note: This function aligns with the specific front-end table requirements,
     The rate map, rate chart, unknown demographic map, pop vs dist, and data table use
@@ -880,10 +915,11 @@ def generate_time_df_with_cols_and_types(
     df = df[all_cols]
 
     if table_type == CURRENT:
-        df, _ = build_current_table(df, topic_prefixes)
+        df, time_periods = build_current_table(df, topic_prefixes)
     elif table_type == HISTORICAL:
         df = df[[col for col in df.columns if std_col.POP_PCT_SUFFIX not in col]]
         df = df[[col for col in df.columns if std_col.RAW_SUFFIX not in col]]
+        time_periods = topic_time_periods(df, topic_prefixes)
 
     # `_is_suppressed` columns are tri-state booleans (True/False/NaN), not floats
     numerical_cols_to_keep = list(dict.fromkeys([col for col in numerical_cols_to_keep if col in df.columns]))
@@ -902,7 +938,7 @@ def generate_time_df_with_cols_and_types(
         c: (BQ_FLOAT if c in float_cols else BQ_BOOLEAN if c in bool_cols else BQ_STRING) for c in df.columns
     }
 
-    return df, column_types
+    return df, column_types, make_table_meta(time_periods)
 
 
 def generate_estimated_total_col(

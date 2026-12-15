@@ -66,9 +66,15 @@ def test_write_to_bq_race_national(
         check_like=True,
     )
 
+    assert mock_bq_race_age_national.kwargs["table_meta"] is None
+
     # BY RACE NATIONAL CURRENT
     (race_national_current_df, _dataset, table_name), _col_types = mock_bq_race_national_current
     assert table_name == "race_and_ethnicity_national_current"
+    # PrEP's newest year has only "All" rows, so its current year steps back to 2021
+    current_topics = mock_bq_race_national_current.kwargs["table_meta"]["topics"]
+    assert current_topics["hiv_prep"] == {"min": "2021", "max": "2021"}
+    assert current_topics["hiv_deaths"] == {"min": "2022", "max": "2022"}
 
     assert_frame_equal(
         race_national_current_df.sort_values(by=["race_and_ethnicity"]).reset_index(drop=True),
@@ -79,6 +85,9 @@ def test_write_to_bq_race_national(
     # BY RACE NATIONAL HISTORICAL
     (race_national_historical_df, _dataset, table_name), _col_types = mock_bq_race_national_historical
     assert table_name == "race_and_ethnicity_national_historical"
+    historical_topics = mock_bq_race_national_historical.kwargs["table_meta"]["topics"]
+    assert historical_topics["hiv_prep"] == {"min": "2017", "max": "2022"}
+    assert historical_topics["hiv_deaths"] == {"min": "2008", "max": "2022"}
 
     assert_frame_equal(
         race_national_historical_df.sort_values(by=["time_period", "race_and_ethnicity"]).reset_index(drop=True),

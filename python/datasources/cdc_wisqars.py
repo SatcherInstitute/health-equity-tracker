@@ -271,11 +271,11 @@ class CDCWisqarsData(DataSource):
             time_cols = [col.replace("gun_violence_all_intents", GUN_DEATHS_OVERALL) for col in time_cols]
             df.columns = [col.replace("gun_violence_all_intents", GUN_DEATHS_OVERALL) for col in df.columns]
 
-            df_for_bq, col_types = generate_time_df_with_cols_and_types(
+            df_for_bq, col_types, table_meta = generate_time_df_with_cols_and_types(
                 df, time_cols, time_view, demographic, TOPIC_PREFIXES
             )
 
-            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
+            gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types, table_meta=table_meta)
 
     def generate_breakdown_df(self, demographic: WISQARS_DEMO_TYPE, geo_level: GEO_TYPE, alls_df: pd.DataFrame):
         """generate_breakdown_df generates a gun violence data frame by demographic and geo_level

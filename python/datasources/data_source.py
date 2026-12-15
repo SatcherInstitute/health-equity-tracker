@@ -80,7 +80,10 @@ class DataSource(ABC):
         overwrite = True
         for chunk in chunked_frame:
             self.clean_frame_column_names(chunk)
-            gcs_to_bq_util.add_df_to_bq(chunk, dataset, table_name, project=project, overwrite=overwrite)
+            # a raw upload with no topics; sources the frontend reads override write_to_bq
+            gcs_to_bq_util.add_df_to_bq(
+                chunk, dataset, table_name, project=project, overwrite=overwrite, table_meta=None
+            )
             overwrite = False
 
     def clean_frame_column_names(self, frame: pd.DataFrame) -> None:

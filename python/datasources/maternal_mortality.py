@@ -1,5 +1,6 @@
 #
 from ingestion import gcs_to_bq_util
+from ingestion.table_metadata import make_table_meta
 from datasources.data_source import DataSource
 import ingestion.standardized_columns as std_col
 from ingestion.merge_utils import merge_state_ids, merge_pop_numbers
@@ -131,9 +132,13 @@ class MaternalMortalityData(DataSource):
                 float_cols = get_float_cols(time_type, geo_level)
                 df_for_bq = df.copy()[keep_string_cols + float_cols]
                 if time_type == CURRENT:
-                    df_for_bq, _ = dataset_utils.build_current_table(df_for_bq, MM_TOPIC_PREFIXES)
+                    df_for_bq, time_periods = dataset_utils.build_current_table(df_for_bq, MM_TOPIC_PREFIXES)
+                else:
+                    time_periods = dataset_utils.topic_time_periods(df_for_bq, MM_TOPIC_PREFIXES)
                 col_types = gcs_to_bq_util.get_bq_column_types(df_for_bq, float_cols)
-                gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
+                gcs_to_bq_util.add_df_to_bq(
+                    df_for_bq, dataset, table_id, column_types=col_types, table_meta=make_table_meta(time_periods)
+                )
 
 
 def preprocess_source_rates() -> pd.DataFrame:

@@ -92,7 +92,8 @@ class CDCVaccinationNational(DataSource):
             float_cols = [std_col.VACCINATED_PCT_RATE, std_col.VACCINATED_PCT_SHARE, std_col.VACCINATED_POP_PCT]
             col_types = gcs_to_bq_util.get_bq_column_types(breakdown_df, float_cols)
             table_id = gcs_to_bq_util.make_bq_table_id(demographic, NATIONAL_LEVEL, CURRENT)
-            gcs_to_bq_util.add_df_to_bq(breakdown_df, dataset, table_id, column_types=col_types)
+            # TODO(#5426): give this source topic prefixes and pass its table metadata
+            gcs_to_bq_util.add_df_to_bq(breakdown_df, dataset, table_id, column_types=col_types, table_meta=None)
 
     def generate_breakdown(self, demographic, df):
         demo_col = std_col.RACE_CATEGORY_ID_COL if demographic == std_col.RACE_OR_HISPANIC_COL else demographic
