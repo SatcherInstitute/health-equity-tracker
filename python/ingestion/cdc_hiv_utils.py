@@ -44,7 +44,7 @@ HIV_METRICS = {
 }
 BW_HIV_METRICS = {k: HIV_METRICS[k] for k in ["deaths", "diagnoses", "prevalence"]}
 # hiv_population and black_women_population pick their own year, so deaths, diagnoses, prevalence
-# and stigma can sit a year off from the population they are compared against (#5446)
+# and stigma can sit a year off from the population they are compared against; accepted (#5446)
 HIV_TOPIC_PREFIXES = [*HIV_METRICS.values(), "hiv_population"]
 BW_HIV_TOPIC_PREFIXES = [f"{prefix}_{std_col.BLACK_WOMEN}" for prefix in BW_HIV_METRICS.values()] + [
     "black_women_population"

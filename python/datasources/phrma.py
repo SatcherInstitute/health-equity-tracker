@@ -10,6 +10,7 @@ from ingestion.constants import (
     UNKNOWN,
 )
 from ingestion.dataset_utils import (
+    build_current_table,
     generate_pct_share_col_with_unknowns,
     generate_pct_share_col_without_unknowns,
 )
@@ -35,6 +36,7 @@ from ingestion.phrma_utils import (
     load_phrma_df_from_data_dir,
     PHRMA_MEDICARE_CONDITIONS,
     PHRMA_MEDICARE,
+    PHRMA_YEAR,
 )
 
 
@@ -102,6 +104,11 @@ class PhrmaData(DataSource):
 
         if demo_type == std_col.RACE_OR_HISPANIC_COL:
             df = df.drop(columns=[std_col.RACE_CATEGORY_ID_COL])
+
+        df[std_col.TIME_PERIOD_COL] = PHRMA_YEAR
+        df, _ = build_current_table(
+            df, [*PHRMA_MEDICARE_CONDITIONS, f"{std_col.MEDICARE_PREFIX}_{std_col.POPULATION_COL}"]
+        )
 
         col_types = gcs_to_bq_util.get_bq_column_types(df, float_cols)
 

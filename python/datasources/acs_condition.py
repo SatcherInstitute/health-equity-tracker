@@ -17,6 +17,7 @@ from ingestion.census import (
 from ingestion.merge_utils import merge_state_ids, merge_county_names
 
 from ingestion.dataset_utils import (
+    build_current_table,
     generate_pct_rate_col,
     generate_pct_share_col_without_unknowns,
     add_sum_of_rows,
@@ -610,7 +611,9 @@ class AcsCondition(DataSource):
                     CURRENT_ACS_CONDITION_YEAR,
                 )
                 df_current = df.copy()
-                logger.info("Created current dataframe copy")
+                df_current[std_col.TIME_PERIOD_COL] = year
+                df_current, _ = build_current_table(df_current, [item.bq_prefix for item in acs_items.values()])
+                logger.info("Built current dataframe")
 
                 # DROP THE "TIME SERIES" COLUMNS WE DON'T NEED
                 float_cols_to_drop = []

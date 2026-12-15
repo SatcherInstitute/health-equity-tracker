@@ -11,6 +11,8 @@ PHRMA_BRFSS: PHRMA_DATASET_TYPE = "brfss"
 PHRMA_MEDICARE: PHRMA_DATASET_TYPE = "medicare"
 
 TMP_ALL: PHRMA_BREAKDOWN_TYPE_OR_ALL = "all"
+# the Medicare claims year every PhRMA file covers
+PHRMA_YEAR = "2020"
 PHRMA_DIR = "phrma"
 
 ADHERENCE = "adherence"

@@ -17,6 +17,7 @@ from typing import List
 
 JAMA_NATIONAL = "National"
 JAMA_CURRENT_YEAR = "2019"
+MM_TOPIC_PREFIXES = ["maternal_mortality", "maternal_deaths", "live_births"]
 
 JAMA_RACE_GROUPS_TO_STANDARD = {
     "Non-Hispanic American Indian and Alaska Native": std_col.Race.AIAN_NH.value,
@@ -130,7 +131,7 @@ class MaternalMortalityData(DataSource):
                 float_cols = get_float_cols(time_type, geo_level)
                 df_for_bq = df.copy()[keep_string_cols + float_cols]
                 if time_type == CURRENT:
-                    df_for_bq = dataset_utils.preserve_only_current_time_period_rows(df_for_bq, std_col.TIME_PERIOD_COL)
+                    df_for_bq, _ = dataset_utils.build_current_table(df_for_bq, MM_TOPIC_PREFIXES)
                 col_types = gcs_to_bq_util.get_bq_column_types(df_for_bq, float_cols)
                 gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
 
