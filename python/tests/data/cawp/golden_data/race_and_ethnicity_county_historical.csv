@@ -1,4 +1,4 @@
-county_fips,time_period,state_name,state_postal,county_name,race_and_ethnicity,pct_share_of_us_congress,women_us_congress_pct_relative_inequity
+county_fips,time_period,state_name,state_postal,county_name,race_and_ethnicity,us_congress_pct_share,us_congress_women_pct_relative_inequity
 01003,2018,Alabama,AL,Baldwin County,"Native American, Alaska Native, & Native Hawaiian",0.0,
 01003,2018,Alabama,AL,Baldwin County,All,0.0,0.0
 01003,2018,Alabama,AL,Baldwin County,Asian American & Pacific Islander,0.0,

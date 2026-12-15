@@ -23,7 +23,7 @@ export default function CAWPCountyMultiDistrictAlert({
     queryResponse && demographicType
       ? queryResponse.data.find((row) => row[demographicType] === ALL)
       : null
-  const rawDistricts: string | undefined = allRow?.congressional_districts
+  const rawDistricts: string | undefined = allRow?.us_congress_districts
   const districtLabel = rawDistricts ? formatDistricts(rawDistricts) : null
 
   return (

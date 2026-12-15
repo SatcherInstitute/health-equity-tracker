@@ -37,22 +37,22 @@ import type { DataTypeConfig, DataTypeId, MetricId } from './MetricConfigTypes'
 // CAWP (Center for American Women and Politics) — political determinants of health
 export const CAWP_METRICS: MetricId[] = [
   'cawp_population_pct',
-  'congressional_districts',
-  'pct_share_of_state_leg',
-  'pct_share_of_women_state_leg',
-  'women_state_leg_pct_relative_inequity',
-  'pct_share_of_us_congress',
-  'pct_share_of_women_us_congress',
-  'women_us_congress_pct_relative_inequity',
-  'women_this_race_us_congress_count',
-  'total_us_congress_count',
-  'women_this_race_state_leg_count',
-  'total_state_leg_count',
-  'pct_share_of_executive',
-  'pct_share_of_women_executive',
-  'women_executive_pct_relative_inequity',
-  'women_this_race_executive_count',
-  'total_executive_count',
+  'us_congress_districts',
+  'state_leg_pct_share',
+  'state_leg_women_pct_share',
+  'state_leg_women_pct_relative_inequity',
+  'us_congress_pct_share',
+  'us_congress_women_pct_share',
+  'us_congress_women_pct_relative_inequity',
+  'us_congress_women_this_race_count',
+  'us_congress_total_count',
+  'state_leg_women_this_race_count',
+  'state_leg_total_count',
+  'executive_pct_share',
+  'executive_women_pct_share',
+  'executive_women_pct_relative_inequity',
+  'executive_women_this_race_count',
+  'executive_total_count',
 ]
 
 export const CAWP_DATA_TYPES: DataTypeId[] = [
@@ -120,31 +120,31 @@ export type PDOHMetricId =
   | 'jail_pct_relative_inequity'
   | 'jail_pct_share'
   | 'jail_per_100k'
-  | 'pct_share_of_executive'
-  | 'pct_share_of_state_leg'
-  | 'pct_share_of_us_congress'
-  | 'pct_share_of_women_executive'
-  | 'pct_share_of_women_state_leg'
-  | 'pct_share_of_women_us_congress'
+  | 'executive_pct_share'
+  | 'state_leg_pct_share'
+  | 'us_congress_pct_share'
+  | 'executive_women_pct_share'
+  | 'state_leg_women_pct_share'
+  | 'us_congress_women_pct_share'
   | 'prison_estimated_total'
   | 'prison_pct_relative_inequity'
   | 'prison_pct_share'
   | 'prison_per_100k'
   | 'confined_children_estimated_total'
-  | 'total_executive_count'
-  | 'total_state_leg_count'
-  | 'total_us_congress_count'
-  | 'total_us_congress_names'
+  | 'executive_total_count'
+  | 'state_leg_total_count'
+  | 'us_congress_total_count'
+  | 'us_congress_total_names'
   | 'voter_participation_pct_rate'
   | 'voter_participation_pct_rate_is_suppressed'
-  | 'women_executive_pct_relative_inequity'
-  | 'women_state_leg_pct_relative_inequity'
-  | 'women_this_race_executive_count'
-  | 'women_this_race_state_leg_count'
-  | 'congressional_districts'
-  | 'women_this_race_us_congress_count'
-  | 'women_this_race_us_congress_names'
-  | 'women_us_congress_pct_relative_inequity'
+  | 'executive_women_pct_relative_inequity'
+  | 'state_leg_women_pct_relative_inequity'
+  | 'executive_women_this_race_count'
+  | 'state_leg_women_this_race_count'
+  | 'us_congress_districts'
+  | 'us_congress_women_this_race_count'
+  | 'us_congress_women_this_race_names'
+  | 'us_congress_women_pct_relative_inequity'
   | 'women_us_congress_ratio_age_adjusted'
 
 export const VOTER_PARTICIPATION_METRICS: DataTypeConfig[] = [
@@ -223,7 +223,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
     metrics: {
       pct_rate: {
         timeSeriesCadence: 'yearly',
-        metricId: 'pct_share_of_us_congress',
+        metricId: 'us_congress_pct_share',
         trendsCardTitleName:
           'Yearly rates of US Congress members identifying as women',
         columnTitleHeader: 'Share of Congress for women of each race',
@@ -231,13 +231,13 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
         shortLabel: '% women in Congress',
         type: 'pct_rate',
         rateNumeratorMetric: {
-          metricId: 'women_this_race_us_congress_count',
+          metricId: 'us_congress_women_this_race_count',
           shortLabel: 'members',
           chartTitle: '',
           type: 'count',
         },
         rateDenominatorMetric: {
-          metricId: 'total_us_congress_count',
+          metricId: 'us_congress_total_count',
           shortLabel: 'Total members',
           chartTitle: '',
           type: 'count',
@@ -245,7 +245,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
       },
       pct_share: {
         chartTitle: 'Percent share of women US Congress members',
-        metricId: 'pct_share_of_women_us_congress',
+        metricId: 'us_congress_women_pct_share',
         trendsCardTitleName:
           'Inequitable share of women in U.S. Congress over time',
         columnTitleHeader: 'Percent share of women US Congress members',
@@ -264,7 +264,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
         timeSeriesCadence: 'yearly',
         chartTitle:
           'Relative racial inequity of women in US Congress over time',
-        metricId: 'women_us_congress_pct_relative_inequity',
+        metricId: 'us_congress_women_pct_relative_inequity',
         shortLabel: '% relative inequity',
         type: 'pct_relative_inequity',
       },
@@ -286,7 +286,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
     metrics: {
       pct_rate: {
         timeSeriesCadence: 'yearly',
-        metricId: 'pct_share_of_state_leg',
+        metricId: 'state_leg_pct_share',
         chartTitle: 'Percentage of state legislators identifying as women',
         // MAP CARD HEADING, SIMPLE BAR TITLE, MAP INFO ALERT, TABLE COL HEADER, HI/LOW DROPDOWN FOOTNOTE
         trendsCardTitleName: 'Rates of women in state legislatures over time',
@@ -294,13 +294,13 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
         shortLabel: '% women in state legislature', // SIMPLE BAR LEGEND, MAP LEGEND, INFO BOX IN MAP CARD
         type: 'pct_rate',
         rateNumeratorMetric: {
-          metricId: 'women_this_race_state_leg_count',
+          metricId: 'state_leg_women_this_race_count',
           shortLabel: 'legislators',
           chartTitle: '',
           type: 'count',
         },
         rateDenominatorMetric: {
-          metricId: 'total_state_leg_count',
+          metricId: 'state_leg_total_count',
           shortLabel: 'Total legislators',
           chartTitle: '',
           type: 'count',
@@ -308,7 +308,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
       },
       pct_share: {
         chartTitle: 'Percent share of women state legislators', // UNKNOWNS MAP TITLE, DISPARITY BAR TITLE
-        metricId: 'pct_share_of_women_state_leg',
+        metricId: 'state_leg_women_pct_share',
         trendsCardTitleName:
           'Inequitable share of women in state legislatures over time',
         columnTitleHeader: 'Percent share of women state legislators',
@@ -328,7 +328,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
         timeSeriesCadence: 'yearly',
         chartTitle:
           'Relative racial inequity of women state legislators over time',
-        metricId: 'women_state_leg_pct_relative_inequity',
+        metricId: 'state_leg_women_pct_relative_inequity',
         shortLabel: '% relative inequity',
         type: 'pct_relative_inequity',
       },
@@ -349,7 +349,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
     metrics: {
       pct_rate: {
         timeSeriesCadence: 'yearly',
-        metricId: 'pct_share_of_executive',
+        metricId: 'executive_pct_share',
         chartTitle:
           'Percentage of governors and lieutenant governors identifying as women',
         trendsCardTitleName:
@@ -358,13 +358,13 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
         shortLabel: '% women governors & lt. governors',
         type: 'pct_rate',
         rateNumeratorMetric: {
-          metricId: 'women_this_race_executive_count',
+          metricId: 'executive_women_this_race_count',
           shortLabel: 'governors & lt. governors',
           chartTitle: '',
           type: 'count',
         },
         rateDenominatorMetric: {
-          metricId: 'total_executive_count',
+          metricId: 'executive_total_count',
           shortLabel: 'Total governors & lt. governors',
           chartTitle: '',
           type: 'count',
@@ -372,7 +372,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
       },
       pct_share: {
         chartTitle: 'Percent share of women governors and lieutenant governors',
-        metricId: 'pct_share_of_women_executive',
+        metricId: 'executive_women_pct_share',
         trendsCardTitleName:
           'Inequitable share of women governors and lieutenant governors over time',
         columnTitleHeader: 'Percent share of women governors and lt. governors',
@@ -391,7 +391,7 @@ export const WOMEN_IN_GOV_METRICS: DataTypeConfig[] = [
         timeSeriesCadence: 'yearly',
         chartTitle:
           'Relative racial inequity of women governors and lieutenant governors over time',
-        metricId: 'women_executive_pct_relative_inequity',
+        metricId: 'executive_women_pct_relative_inequity',
         shortLabel: '% relative inequity',
         type: 'pct_relative_inequity',
       },

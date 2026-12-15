@@ -549,7 +549,7 @@ def test_get_governor_totals():
             # DC: no governor; HI 1958: before statehood; AS 1977: before first elected governor
             "state_fips": ["02", "04", "06", "60", "11", "15", "60"],
             "time_period": ["2020", "2020", "2020", "2020", "2020", "1958", "1977"],
-            "women_all_races_governor_count": [0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 0.0],
+            std_col.W_ALL_RACES_GOV_COUNT: [0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 0.0],
         }
     )
     result = get_governor_totals(df)
@@ -575,7 +575,7 @@ def test_get_lt_governor_totals(_mock_load):
             # statewide-elected office; PR: territory, not tracked
             "state_fips": ["06", "06", "34", "34", "02", "23", "47", "72"],
             "time_period": ["1915", "2020", "2009", "2010", "1969", "2020", "2020", "2020"],
-            "women_all_races_lt_governor_count": [0.0, 2.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+            std_col.W_ALL_RACES_LT_GOV_COUNT: [0.0, 2.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
         }
     )
     result = get_lt_governor_totals(df).tolist()
@@ -615,7 +615,7 @@ def test_get_data_recent_year(_mock_load):
         {
             "state_fips": ["02", "02", "60", "60"],
             "time_period": ["2024", "2023", "2025", "2024"],
-            "total_state_leg_count": [60, 60, 39, 39],
+            std_col.STLEG_COUNT: [60, 60, 39, 39],
         }
     )
     result = get_data_recent_year(state_leg_df)

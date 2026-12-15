@@ -1,4 +1,4 @@
-state_fips,time_period,state_name,state_postal,race_and_ethnicity,pct_share_of_us_congress,pct_share_of_state_leg,pct_share_of_governor,pct_share_of_executive,pct_share_of_lt_governor,women_us_congress_pct_relative_inequity,women_state_leg_pct_relative_inequity,women_governor_pct_relative_inequity,women_lt_governor_pct_relative_inequity,women_executive_pct_relative_inequity
+state_fips,time_period,state_name,state_postal,race_and_ethnicity,us_congress_pct_share,state_leg_pct_share,governor_pct_share,executive_pct_share,lt_governor_pct_share,us_congress_women_pct_relative_inequity,state_leg_women_pct_relative_inequity,governor_women_pct_relative_inequity,lt_governor_women_pct_relative_inequity,executive_women_pct_relative_inequity
 02,2018,Alaska,AK,"Native American, Alaska Native, & Native Hawaiian",0.0,3.3,0.0,50.0,100.0,,,,,
 02,2018,Alaska,AK,"American Indian, Alaska Native, Asian & Pacific Islander",,,,,,-100.0,-52.1,0.0,356.6,356.6
 02,2018,Alaska,AK,All,33.3,31.7,0.0,50.0,100.0,0.0,0.0,0.0,0.0,0.0

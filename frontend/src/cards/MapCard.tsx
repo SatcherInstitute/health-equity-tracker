@@ -279,7 +279,7 @@ function MapCardWithKey(props: MapCardProps) {
       props.dataTypeConfig.dataTypeId === 'women_in_us_congress' &&
       !props.fips.isUsa()
     ) {
-      ids.push('congressional_districts')
+      ids.push('us_congress_districts')
     }
     return ids
   }

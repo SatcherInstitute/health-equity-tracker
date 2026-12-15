@@ -500,7 +500,7 @@ def zero_out_pct_rel_inequity(
         rate_cols: dict mapping condition rates (usually but not always `per_100k`)
            to the corresponding`pct_rel_inequity`s. Example map below:
             {"something_per_100k": "something_pct_relative_inequity",
-            "pct_share_of_us_congress": "women_us_congress_pct_relative_inequity"}
+            "us_congress_pct_share": "us_congress_women_pct_relative_inequity"}
         pop_pct_col: optional string column name that contains the population pct share,
             used to preserve the null `pct_rel_inequity` values on rows with no pop. data
 
@@ -677,42 +677,6 @@ def _topic_has_value(df: pd.DataFrame, topic_cols: List[str]) -> pd.Series:
 
 def _is_population_col(col: str) -> bool:
     return "population" in col
-
-
-# TODO(#5426): Remove once every source builds its current table with build_current_table above
-def preserve_only_current_time_period_rows(
-    df: pd.DataFrame, time_period_col: str = std_col.TIME_PERIOD_COL, keep_time_period_col: bool = True
-):
-    """Takes a dataframe with a time col (default `time_period`) that contains datatime strings
-    in formats like `YYYY` or `YYYY-MM`,
-    calculates the most recent time_period value,
-    removes all rows that contain older time_periods,
-    and keeps (or optionally removes) the original string time_period col.
-    The col is kept by default so the frontend can derive each card's data year
-    from the rows it renders instead of a hand-maintained label."""
-
-    if time_period_col not in df.columns:
-        raise ValueError(f"df does not contain column: {time_period_col}.")
-
-    # Convert time_period to datetime-like object
-    df["time_period_dt"] = pd.to_datetime(df[time_period_col], errors="coerce", format="%Y-%m")
-    # For rows that failed to convert (NaT), try again assuming just a year is provided
-    df.loc[df["time_period_dt"].isna(), "time_period_dt"] = pd.to_datetime(
-        df[time_period_col], format="%Y", errors="coerce"
-    )
-
-    # Filter the DataFrame to keep only the rows with the most recent rows
-    most_recent = df["time_period_dt"].max()
-    filtered_df = df[df["time_period_dt"] == most_recent]
-
-    # optionally keep the original string "time_period" col
-    drop_cols = ["time_period_dt"]
-    if not keep_time_period_col:
-        drop_cols.append(time_period_col)
-
-    filtered_df = filtered_df.drop(columns=drop_cols)
-
-    return filtered_df.reset_index(drop=True)
 
 
 def combine_race_ethnicity(
