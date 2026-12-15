@@ -93,5 +93,6 @@ export default class FakeDataFetcher implements DataFetcher {
     this.metadataRejecter = undefined
     this.numLoadDatasetCalls = 0
     this.numGetMetadataCalls = 0
+    this.loadedManifests = {}
   }
 }

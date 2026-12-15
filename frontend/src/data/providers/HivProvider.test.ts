@@ -113,3 +113,56 @@ describe('HivProvider Integration Tests', () => {
     })
   })
 })
+
+describe('HivProvider manifest years', () => {
+  const datasetId = 'cdc_hiv_data-race_and_ethnicity_state_current'
+  const breakdowns = Breakdowns.forFips(new Fips('06')).addBreakdown(RACE)
+  const query = new MetricQuery(
+    ['hiv_prep_coverage'],
+    breakdowns,
+    'hiv_prep',
+    'current',
+  )
+
+  beforeEach(() => {
+    resetCacheDebug()
+    dataFetcher.resetState()
+    dataFetcher.setFakeMetadataLoaded(DatasetMetadataMap)
+    dataFetcher.setFakeDatasetLoaded(datasetId, [
+      {
+        state_fips: '06',
+        state_name: 'California',
+        race_and_ethnicity: 'All',
+        hiv_prep_coverage: 20,
+      },
+    ])
+  })
+
+  test('sets the requested topic years from the source manifest', async () => {
+    dataFetcher.setFakeManifestLoaded('cdc_hiv_data', {
+      [datasetId]: {
+        hiv_prep: { min: '2021', max: '2021' },
+        hiv_deaths: { min: '2022', max: '2022' },
+      },
+    })
+    const hivProvider = new VariableProviderMap().getProviderById(
+      'hiv_provider',
+    )
+
+    const response = await hivProvider.getData(query)
+
+    expect(response.loadedDatasetId).toBe(datasetId)
+    expect(response.dataYears).toEqual({ min: '2021', max: '2021' })
+  })
+
+  test('leaves years unset when the source has no manifest', async () => {
+    const hivProvider = new VariableProviderMap().getProviderById(
+      'hiv_provider',
+    )
+
+    const response = await hivProvider.getData(query)
+
+    expect(response.data).toHaveLength(1)
+    expect(response.dataYears).toBeUndefined()
+  })
+})

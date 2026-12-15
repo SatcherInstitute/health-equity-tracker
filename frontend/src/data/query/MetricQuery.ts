@@ -85,7 +85,7 @@ export class MetricQueryResponse {
   // context at state/national lists only the ACS population dataset.
   readonly loadedDatasetId: DatasetId | undefined
   // The years the requested metrics cover in loadedDatasetId, from its
-  // source's manifest. The card footer shows them.
+  // source's manifest (set by UniversalProvider). The card footer shows them.
   readonly dataYears: TimePeriodRange | undefined
 
   constructor(

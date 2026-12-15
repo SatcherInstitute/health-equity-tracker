@@ -7,11 +7,7 @@ import type {
 import { type MetricQuery, MetricQueryResponse } from '../query/MetricQuery'
 import { DatasetOrganizer } from '../sorting/DatasetOrganizer'
 import { Dataset, type MapOfDatasetMetadata } from '../utils/DatasetTypes'
-import {
-  getDatasetName,
-  getDataYears,
-  type SourceManifest,
-} from './SourceManifest'
+import type { SourceManifest } from './SourceManifest'
 import VariableProviderMap from './VariableProviderMap'
 
 // Max size for the dataset and query cache is measured by number of rows in the
@@ -226,19 +222,13 @@ class MetricQueryCache extends ResourceCache<MetricQuery, MetricQueryResponse> {
     const queryResponse = await provider.getData(query)
     if (queryResponse.dataIsMissing()) return queryResponse
 
-    const { loadedDatasetId } = queryResponse
-    const manifest = loadedDatasetId
-      ? await getDataManager().loadManifest(getDatasetName(loadedDatasetId))
-      : undefined
     const resp = new MetricQueryResponse(
       queryResponse.data,
       Array.from(new Set(queryResponse.consumedDatasetIds)),
       undefined,
       queryResponse.usedAllsFallback,
-      loadedDatasetId,
-      loadedDatasetId
-        ? getDataYears(manifest?.[loadedDatasetId], query.metricIds)
-        : undefined,
+      queryResponse.loadedDatasetId,
+      queryResponse.dataYears,
     )
 
     new DatasetOrganizer(resp.data, query.breakdowns).organize()

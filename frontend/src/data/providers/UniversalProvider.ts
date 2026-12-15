@@ -5,6 +5,7 @@ import type {
   IslandAreaPopulation,
 } from '../loading/DataSourceConfigs'
 import { getDataManagerRef } from '../loading/dataManagerRef'
+import { getDatasetName, getDataYears } from '../loading/SourceManifest'
 import type { ProviderId } from '../loading/VariableProviderMap'
 import type { Breakdowns } from '../query/Breakdowns'
 import {
@@ -89,9 +90,12 @@ class UniversalProvider extends VariableProvider {
     if (!datasetId) return new MetricQueryResponse([], [])
 
     const specificDatasetId = appendFipsIfNeeded(datasetId, breakdowns)
-    const dataset = await getDataManagerRef(this.providerId).loadDataset(
-      specificDatasetId,
-    )
+    const dataManager = getDataManagerRef(this.providerId)
+    // The source's manifest holds the footer years; fetch it alongside the data
+    const [dataset, manifest] = await Promise.all([
+      dataManager.loadDataset(specificDatasetId),
+      dataManager.loadManifest(getDatasetName(datasetId)),
+    ])
     let df: HetRow[] = dataset.rows as HetRow[]
 
     const consumedDatasetIds = [
@@ -127,6 +131,7 @@ class UniversalProvider extends VariableProvider {
       undefined,
       !!isFallbackId,
       datasetId,
+      getDataYears(manifest[datasetId], metricQuery.metricIds),
     )
   }
 }
