@@ -1,11 +1,11 @@
 ---
 name: tackle
-description: "Start work on a GitHub issue: assign it, branch from a clean main, find related issues, PRs and sibling code to follow, then go straight into implementation with no confirmation gate. Use when the user says \"work on #NNNN\", \"tackle #NNNN\", \"let's do issue NNNN\", or runs /tackle."
+description: "Start work on a GitHub issue: assign it, branch from a clean main, find related issues, PRs and sibling code to follow, then go straight into implementation with no confirmation gate, and hand off to /pr once the work is verified, unless the user may not want it pushed yet. Use when the user says \"work on #NNNN\", \"tackle #NNNN\", \"let's do issue NNNN\", or runs /tackle."
 ---
 
 # /tackle
 
-Take an issue from open to in-progress code: assign it, branch, gather context, implement. There is no pause for plan approval.
+Take an issue from open to a polished PR: assign it, branch, gather context, implement, then hand off to `/pr`. There is no pause for plan approval.
 
 The user passes an issue number (`/tackle 5124`). If none is given, ask which issue.
 
@@ -26,7 +26,7 @@ gh api "repos/{owner}/{repo}/issues/$N/comments" -q '.[] | {user: .user.login, b
 
 - A dirty working tree: stop and ask whether to commit or stash. Never discard work.
 - The current branch has an open PR: mention it, since the user may want to finish it first, but carry on.
-- The issue isn't open: say so and stop.
+- The issue isn't open: say so and stop, before assigning it or moving the board. Read its comments for why it was closed.
 
 Read the whole body and every comment. Scope and constraints often live in the thread.
 
@@ -81,4 +81,19 @@ Summarize what you found in two or three sentences.
 
 Go straight into the work. Track it with tasks if it has more than a couple of parts. Record real design decisions in the issue or PR, not in local memory.
 
-Don't open a PR here; `/pr` does that when the work is ready.
+---
+
+## Step 5: Hand off to /pr
+
+When the work is done and the tests for the area it touches pass, invoke `/pr` yourself. This is the one place the skill moves on without a separate request, because `/pr` is how the work gets reviewed. Say in one sentence that you're doing it.
+
+Ask first, with `AskUserQuestion`, when pushing now may not be what the user wants. Signs:
+
+- The issue is a spike, an investigation or a "revisit later" note, or its body leaves a design question open.
+- You made a judgment call the user hasn't seen, or deviated from what the issue asked.
+- The change alters pipeline output, a data contract, auth, secrets, Terraform or workflow files, so a push could reach shared infrastructure.
+- A check you couldn't run or a test you couldn't make pass.
+- The issue says to wait for another PR, a release or a decision.
+- The diff is much larger than the issue implies.
+
+Ask one short question that names the specific concern and offers "Open the PR now" and "Hold, I'll review first". If the user holds, stop with the work committed locally.
