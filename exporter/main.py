@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from flask import Flask, request
@@ -87,6 +88,80 @@ def export_dataset_tables():
                 return error
 
     return ("", 204)
+
+
+MANIFEST_FILE_ID = "manifest"
+# GCS object metadata on each alls file naming the table it came from, for the manifest
+ALLS_SOURCE_TABLE_KEY = "source_table"
+
+
+@app.route("/publish", methods=["POST"])
+def publish_manifest():
+    """Writes the dataset's manifest: the table metadata of each exported dataset id.
+
+    The metadata comes from the BigQuery table descriptions the pipeline writes
+    (`python/ingestion/table_metadata.py`). Each DAG calls this in a final job after every
+    export job, so the manifest is complete, and a failed run publishes nothing. Written as
+    NDJSON, one `{"id", "topics"}` row per dataset id, so it is served like any dataset."""
+    data = request.get_json()
+
+    if data.get("dataset_name") is None:
+        return ("Request must include dataset name.", 400)
+
+    dataset_name = data["dataset_name"]
+    project_id = os.environ.get("PROJECT_ID")
+    export_bucket = os.environ.get("EXPORT_BUCKET")
+    bq_client = bigquery.Client()
+
+    try:
+        table_topics = {}
+        for table in bq_client.list_tables(f"{project_id}.{dataset_name}"):
+            # Listing tables doesn't return descriptions
+            topics = parse_table_topics(bq_client.get_table(table.reference).description)
+            if topics is not None:
+                table_topics[table.table_id] = topics
+
+        bucket = prepare_bucket(export_bucket)
+        alls_sources = {
+            blob.name.removeprefix(f"{dataset_name}-").removesuffix(".json"): blob.metadata[ALLS_SOURCE_TABLE_KEY]
+            for blob in bucket.list_blobs(prefix=f"{dataset_name}-")
+            if (blob.metadata or {}).get(ALLS_SOURCE_TABLE_KEY)
+        }
+        manifest = build_manifest(dataset_name, table_topics, alls_sources)
+
+        blob = prepare_blob(bucket, f"{dataset_name}-{MANIFEST_FILE_ID}.json")
+        export_nd_json_to_blob(blob, "\n".join(json.dumps(row, sort_keys=True) for row in manifest))
+    except Exception as err:
+        message = f"Error publishing the {dataset_name} manifest:\n{err}"
+        logging.error(message)
+        return (message, 500)
+
+    logging.info(f"Published the {dataset_name} manifest with {len(manifest)} dataset ids.")
+    return ("", 204)
+
+
+def parse_table_topics(description):
+    """Each topic's years from a table description, or None for a table without metadata."""
+    if not description:
+        return None
+    try:
+        topics = json.loads(description).get("topics")
+    except (ValueError, AttributeError):
+        return None
+    return topics if isinstance(topics, dict) and topics else None
+
+
+def build_manifest(dataset_name, table_topics, alls_sources):
+    """Manifest rows for each table with metadata, and for each exported `alls` file.
+
+    An `alls` file holds the "All" rows of the one table it was exported from
+    (`alls_sources`, alls id to table id), so it gets that table's years.
+    """
+    rows = dict(table_topics)
+    for alls_id, table_id in alls_sources.items():
+        if table_id in table_topics:
+            rows[alls_id] = table_topics[table_id]
+    return [{"id": f"{dataset_name}-{dataset_id}", "topics": rows[dataset_id]} for dataset_id in sorted(rows)]
 
 
 def export_table(bq_client, table_ref, dest_uri, dest_fmt):
@@ -196,6 +271,7 @@ def export_alls(bq_client: bigquery.Client, table: bigquery.Table, export_bucket
     try:
         bucket = prepare_bucket(export_bucket)
         blob = prepare_blob(bucket, alls_file_name)
+        blob.metadata = {ALLS_SOURCE_TABLE_KEY: table.table_id}
         alls_df = get_query_results_as_df(bq_client, query)
         alls_df.drop(columns=demo_cols, inplace=True)
         nd_json = alls_df.to_json(orient="records", lines=True)

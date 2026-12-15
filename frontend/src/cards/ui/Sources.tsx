@@ -21,7 +21,7 @@ import {
 import {
   getDataSourceMapFromDatasetIds,
   getDatasetIdsFromResponses,
-  getDerivedSourceYears,
+  getManifestSourceYears,
   stripCountyFips,
 } from './SourcesHelpers'
 import SourcesInfo from './SourcesInfo'
@@ -56,7 +56,7 @@ export function Sources(props: SourcesProps) {
   const dataSourceMap = getDataSourceMapFromDatasetIds(
     datasetIds,
     props.metadata,
-    getDerivedSourceYears(props.queryResponses),
+    getManifestSourceYears(props.queryResponses),
   )
 
   const selectedDataTypeConfigAtom = props.isCompareCard

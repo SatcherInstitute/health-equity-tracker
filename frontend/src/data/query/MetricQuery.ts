@@ -11,6 +11,7 @@ import type {
   DataTypeId,
   MetricId,
 } from '../config/MetricConfigTypes'
+import type { TimePeriodRange } from '../loading/SourceManifest'
 import type { DemographicGroup } from '../utils/Constants'
 import type { FieldRange, HetRow } from '../utils/DatasetTypes'
 import type {
@@ -83,6 +84,9 @@ export class MetricQueryResponse {
   // The dataset `data` was read from. Not always consumedDatasetIds[0]: geo
   // context at state/national lists only the ACS population dataset.
   readonly loadedDatasetId: DatasetId | undefined
+  // The years the requested metrics cover in loadedDatasetId, from its
+  // source's manifest (set by UniversalProvider). The card footer shows them.
+  readonly dataYears: TimePeriodRange | undefined
 
   constructor(
     data: readonly HetRow[],
@@ -90,10 +94,12 @@ export class MetricQueryResponse {
     missingDataMessage: string | undefined = undefined,
     usedAllsFallback = false,
     loadedDatasetId: DatasetId | undefined = undefined,
+    dataYears: TimePeriodRange | undefined = undefined,
   ) {
     this.data = Array.from(data)
     this.consumedDatasetIds = consumedDatasetIds
     this.loadedDatasetId = loadedDatasetId
+    this.dataYears = dataYears
     this.invalidValues = getInvalidValues(this.data)
     this.usedAllsFallback = usedAllsFallback
     this.missingDataMessage = missingDataMessage // possibly undefined

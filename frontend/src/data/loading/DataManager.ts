@@ -7,6 +7,7 @@ import type {
 import { type MetricQuery, MetricQueryResponse } from '../query/MetricQuery'
 import { DatasetOrganizer } from '../sorting/DatasetOrganizer'
 import { Dataset, type MapOfDatasetMetadata } from '../utils/DatasetTypes'
+import type { SourceManifest } from './SourceManifest'
 import VariableProviderMap from './VariableProviderMap'
 
 // Max size for the dataset and query cache is measured by number of rows in the
@@ -22,6 +23,9 @@ const MAX_CACHE_SIZE_QUERIES = 50_000
 
 // We only expect one metadata entry so we can set cache size to 1.
 const MAX_CACHE_SIZE_METADATA = 1
+
+// Manifests are small, one per source
+const MAX_CACHE_SIZE_MANIFESTS = 100
 
 abstract class ResourceCache<K, R extends {}> {
   private readonly lruCache: LRUCache<string, R>
@@ -151,6 +155,22 @@ export class MetadataCache extends ResourceCache<string, MapOfDatasetMetadata> {
   }
 }
 
+class ManifestCache extends ResourceCache<string, SourceManifest> {
+  protected async loadResourceInternal(
+    datasetName: string,
+  ): Promise<SourceManifest> {
+    return await getDataFetcher().loadManifest(datasetName)
+  }
+
+  getResourceId(datasetName: string): string {
+    return datasetName
+  }
+
+  getResourceSize(_resource: SourceManifest, _id: string): number {
+    return 1
+  }
+}
+
 class DatasetCache extends ResourceCache<string, Dataset> {
   protected async loadResourceInternal(
     datasetId: DatasetId | DatasetIdWithStateFIPSCode,
@@ -208,6 +228,7 @@ class MetricQueryCache extends ResourceCache<MetricQuery, MetricQueryResponse> {
       undefined,
       queryResponse.usedAllsFallback,
       queryResponse.loadedDatasetId,
+      queryResponse.dataYears,
     )
 
     new DatasetOrganizer(resp.data, query.breakdowns).organize()
@@ -239,6 +260,7 @@ export default class DataManager {
   private readonly datasetCache: DatasetCache
   private readonly metricQueryCache: MetricQueryCache
   private readonly metadataCache: MetadataCache
+  private readonly manifestCache: ManifestCache
 
   constructor() {
     this.datasetCache = new DatasetCache(MAX_CACHE_SIZE_DATASETS)
@@ -247,6 +269,7 @@ export default class DataManager {
       MAX_CACHE_SIZE_QUERIES,
     )
     this.metadataCache = new MetadataCache(MAX_CACHE_SIZE_METADATA)
+    this.manifestCache = new ManifestCache(MAX_CACHE_SIZE_MANIFESTS)
   }
 
   async loadDataset(
@@ -263,6 +286,10 @@ export default class DataManager {
     return await this.metadataCache.loadResource(MetadataCache.METADATA_KEY)
   }
 
+  async loadManifest(datasetName: string): Promise<SourceManifest> {
+    return await this.manifestCache.loadResource(datasetName)
+  }
+
   addQueryToCache(query: MetricQuery, response: MetricQueryResponse) {
     this.metricQueryCache.addResourceToCache(query, response)
   }
@@ -271,5 +298,6 @@ export default class DataManager {
     this.datasetCache.resetCache()
     this.metricQueryCache.resetCache()
     this.metadataCache.resetCache()
+    this.manifestCache.resetCache()
   }
 }

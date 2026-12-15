@@ -189,7 +189,7 @@ Both frontend and backend changes are required.
 
 1. Create `python/datasources/<source>.py` — extends `DataSource`, implements `write_to_bq()`
 2. Register in `python/datasources/data_sources.py`
-3. Add a DAG GitHub Actions workflow `.github/workflows/dag<Source>.yml`
+3. Add a DAG GitHub Actions workflow `.github/workflows/dag<Source>.yml`, ending with the `publish-manifest` job every DAG has
 4. Export an `alls_<geo>_<time_view>` table (overall rows only) at every geography the source covers; the frontend falls back to it when a demographic table is missing. See `python/AGENTS.md` → Adding a new data source.
 
 ## Pre-Commit Hooks

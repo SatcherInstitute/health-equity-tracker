@@ -29,3 +29,15 @@ jobs:
           gcp_sa_key: ${{ secrets.DEPLOYER_SA_KEY }}
           dataset_name: ${{ env.DATASET_NAME }}
           demographic: ${{ env.ALLS }}
+
+  # Runs last: writes the source manifest from every table's metadata once all exports finish
+  publish-manifest:
+    needs: [trigger-data-pipeline]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the source manifest
+        uses: SatcherInstitute/health-equity-tracker/.github/actions/publishSourceManifest@main
+        with:
+          service_url: ${{ env.EXPORTER_SERVICE_URL }}
+          gcp_sa_key: ${{ secrets.DEPLOYER_SA_KEY }}
+          dataset_name: ${{ env.DATASET_NAME }}

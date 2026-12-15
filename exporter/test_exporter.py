@@ -8,7 +8,8 @@ from flask.testing import FlaskClient
 from google.cloud import bigquery  # type: ignore
 import pandas as pd
 
-from main import app, STATE_LEVEL_FIPS_LIST, export_alls, get_table_name, has_multi_demographics
+import json
+from main import app, STATE_LEVEL_FIPS_LIST, build_manifest, export_alls, get_table_name, has_multi_demographics
 
 # UNIT TESTS
 
@@ -246,6 +247,8 @@ def testExportAllsBacktickQuotesHyphenatedTable(
 
     generated_query_string = mock_query_df.call_args[0][1]
     assert f"FROM `{get_table_name(table)}`" in generated_query_string
+    # The manifest gives the alls file its source table's years
+    assert mock_prepare_blob.return_value.metadata == {"source_table": table.table_id}
 
 
 # TEST THAT SWALLOWED FAILURES NOW SURFACE AS 500
@@ -300,3 +303,88 @@ def testExportSplitCountyFailureReturns500(
 
     assert response.status_code == 500
     assert b"county" in response.data
+
+
+# TEST MANIFEST PUBLISH
+
+RACE_YEARS = {"hiv_prep": {"min": "2017", "max": "2021"}}
+SEX_YEARS = {"hiv_prep": {"min": "2018", "max": "2022"}}
+
+
+def testBuildManifestGivesAllsIdsTheirSourceTablesYears():
+    table_topics = {
+        "race_and_ethnicity_national_current": RACE_YEARS,
+        "sex_national_current": SEX_YEARS,
+    }
+    alls_sources = {
+        "alls_national_current": "sex_national_current",
+        "alls_state_current": "sex_state_current",  # source table has no metadata
+    }
+
+    assert build_manifest("cdc_hiv_data", table_topics, alls_sources) == [
+        {"id": "cdc_hiv_data-alls_national_current", "topics": SEX_YEARS},
+        {"id": "cdc_hiv_data-race_and_ethnicity_national_current", "topics": RACE_YEARS},
+        {"id": "cdc_hiv_data-sex_national_current", "topics": SEX_YEARS},
+    ]
+
+
+@mock.patch("main.export_nd_json_to_blob")
+@mock.patch("main.prepare_blob")
+@mock.patch("main.prepare_bucket")
+@mock.patch("google.cloud.bigquery.Client")
+def testPublishManifestReadsTableDescriptions(
+    mock_bq_client: mock.MagicMock,
+    mock_prepare_bucket: mock.MagicMock,
+    mock_prepare_blob: mock.MagicMock,
+    mock_export: mock.MagicMock,
+    client: FlaskClient,
+):
+    tables = {
+        "race_and_ethnicity_national_current": json.dumps({"topics": RACE_YEARS}),
+        "age_national_current": None,
+        "sex_national_current": "not json",
+    }
+    mock_bq_instance = mock_bq_client.return_value
+    mock_bq_instance.list_tables.return_value = [
+        bigquery.Table(f"my-project.my-dataset.{table_id}") for table_id in tables
+    ]
+    mock_bq_instance.get_table.side_effect = lambda ref: Mock(description=tables[ref.table_id])
+    blob_metadata = {
+        "my-dataset-race_and_ethnicity_national_current.json": None,
+        "my-dataset-alls_national_current.json": {"source_table": "race_and_ethnicity_national_current"},
+        "my-dataset-alls_county_current-06.json": None,
+    }
+    blobs = []
+    for name, metadata in blob_metadata.items():
+        blob = Mock(metadata=metadata)
+        blob.name = name  # Mock(name=...) names the mock itself, not the attribute
+        blobs.append(blob)
+    mock_prepare_bucket.return_value.list_blobs.return_value = blobs
+
+    response = client.post("/publish", json={"dataset_name": "my-dataset"})
+
+    assert response.status_code == 204
+    assert mock_prepare_blob.call_args.args[1] == "my-dataset-manifest.json"
+    rows = [json.loads(line) for line in mock_export.call_args.args[1].splitlines()]
+    assert rows == [
+        {"id": "my-dataset-alls_national_current", "topics": RACE_YEARS},
+        {"id": "my-dataset-race_and_ethnicity_national_current", "topics": RACE_YEARS},
+    ]
+
+
+@mock.patch("main.prepare_bucket", side_effect=Exception("boom"))
+@mock.patch("google.cloud.bigquery.Client")
+def testPublishManifestFailureReturns500(
+    mock_bq_client: mock.MagicMock, mock_prepare_bucket: mock.MagicMock, client: FlaskClient
+):
+    mock_bq_client.return_value.list_tables.return_value = []
+
+    response = client.post("/publish", json={"dataset_name": "my-dataset"})
+
+    assert response.status_code == 500
+    assert b"manifest" in response.data
+
+
+def testPublishManifestInvalidInput(client: FlaskClient):
+    response = client.post("/publish", json={})
+    assert response.status_code == 400

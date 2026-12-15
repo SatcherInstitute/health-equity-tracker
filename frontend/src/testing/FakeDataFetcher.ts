@@ -3,6 +3,7 @@ import type {
   DatasetIdWithStateFIPSCode,
 } from '../data/config/DatasetMetadata'
 import type { DataFetcher } from '../data/loading/DataFetcher'
+import type { SourceManifest } from '../data/loading/SourceManifest'
 import type { HetRow, MapOfDatasetMetadata } from '../data/utils/DatasetTypes'
 
 export default class FakeDataFetcher implements DataFetcher {
@@ -14,6 +15,7 @@ export default class FakeDataFetcher implements DataFetcher {
   private metadataRejecter?: (err: Error) => void
   private numLoadDatasetCalls: number = 0
   private numGetMetadataCalls: number = 0
+  private loadedManifests: Record<string, SourceManifest> = {}
 
   async loadDataset(
     datasetId: DatasetId | DatasetIdWithStateFIPSCode,
@@ -37,6 +39,14 @@ export default class FakeDataFetcher implements DataFetcher {
       this.metadataResolver = resolve
       this.metadataRejecter = reject
     })
+  }
+
+  async loadManifest(datasetName: string): Promise<SourceManifest> {
+    return this.loadedManifests[datasetName] ?? {}
+  }
+
+  setFakeManifestLoaded(datasetName: string, manifest: SourceManifest) {
+    this.loadedManifests[datasetName] = manifest
   }
 
   setFakeDatasetLoaded(
@@ -83,5 +93,6 @@ export default class FakeDataFetcher implements DataFetcher {
     this.metadataRejecter = undefined
     this.numLoadDatasetCalls = 0
     this.numGetMetadataCalls = 0
+    this.loadedManifests = {}
   }
 }
