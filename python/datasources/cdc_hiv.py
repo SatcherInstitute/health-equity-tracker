@@ -12,7 +12,6 @@ from ingestion.constants import (
 from ingestion.dataset_utils import (
     generate_pct_share_col_without_unknowns,
     generate_pct_rel_inequity_col,
-    preserve_only_current_time_period_rows,
     build_current_table,
 )
 from ingestion import gcs_to_bq_util, standardized_columns as std_col
@@ -188,7 +187,7 @@ class CDCHIVData(DataSource):
             thousands=",",
             dtype=DTYPE,
         )
-        alls_df = preserve_only_current_time_period_rows(alls_df, time_period_col=CDC_YEAR)
+        alls_df = latest_year_rows(alls_df)
         alls_df[std_col.RACE_CATEGORY_ID_COL] = std_col.Race.ALL.value
         alls_df[std_col.AGE_COL] = ALL_VALUE
         alls_df = alls_df[use_cols]
@@ -203,7 +202,7 @@ class CDCHIVData(DataSource):
             thousands=",",
             dtype=DTYPE,
         )
-        race_df = preserve_only_current_time_period_rows(race_df, time_period_col=CDC_YEAR)
+        race_df = latest_year_rows(race_df)
         race_df[std_col.AGE_COL] = ALL_VALUE
         race_df = race_df[use_cols]
 
@@ -217,7 +216,7 @@ class CDCHIVData(DataSource):
             thousands=",",
             dtype=DTYPE,
         )
-        age_df = preserve_only_current_time_period_rows(age_df, time_period_col=CDC_YEAR)
+        age_df = latest_year_rows(age_df)
         age_df[std_col.RACE_CATEGORY_ID_COL] = std_col.Race.ALL.value
         age_df = age_df[use_cols]
 
@@ -232,7 +231,7 @@ class CDCHIVData(DataSource):
             dtype=DTYPE,
         )
 
-        race_age_df = preserve_only_current_time_period_rows(race_age_df, time_period_col=CDC_YEAR)
+        race_age_df = latest_year_rows(race_age_df)
         # fix poorly formatted state names
         race_age_df[CDC_STATE_NAME] = race_age_df[CDC_STATE_NAME].str.replace("^", "", regex=False)
 
@@ -258,3 +257,8 @@ class CDCHIVData(DataSource):
 
         std_col.add_race_columns_from_category_id(df)
         return df
+
+
+def latest_year_rows(df: pd.DataFrame) -> pd.DataFrame:
+    """Keeps a raw Atlas file's latest year, the year the age-adjusted ratios are computed for."""
+    return df[df[CDC_YEAR] == df[CDC_YEAR].max()].reset_index(drop=True)

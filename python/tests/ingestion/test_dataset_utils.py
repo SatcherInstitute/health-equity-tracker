@@ -655,25 +655,24 @@ def test_generate_time_df_with_cols_and_types():
             "state_name": ["Alabama", "California"],
             "state_fips": ["01", "02"],
             "age": ["25-30", "31-36"],
-            "estimated_total": [100, 200],
-            "per_100k": [50, 75],
-            "pct_share": [0.5, 0.7],
-            "pct_relative_inequity": [0.1, 0.2],
+            "topic_estimated_total": [100, 200],
+            "topic_per_100k": [50, 75],
+            "topic_pct_share": [0.5, 0.7],
+            "topic_pct_relative_inequity": [0.1, 0.2],
             "population": [1351583, 5168831],
-            "population_pct": [0.2, 0.7],
+            "topic_population_pct": [0.2, 0.7],
         }
     )
 
     expected_current_df = pd.DataFrame(
         {
-            "time_period": ["2021"],
             "state_name": ["California"],
             "state_fips": ["02"],
             "age": ["31-36"],
-            "estimated_total": [200.0],
-            "per_100k": [75.0],
-            "pct_share": [0.7],
-            "population_pct": [0.7],
+            "topic_estimated_total": [200.0],
+            "topic_per_100k": [75.0],
+            "topic_pct_share": [0.7],
+            "topic_population_pct": [0.7],
         }
     )
     expected_current_df.reset_index(drop=True)
@@ -684,21 +683,20 @@ def test_generate_time_df_with_cols_and_types():
             "state_name": ["Alabama", "California"],
             "state_fips": ["01", "02"],
             "age": ["25-30", "31-36"],
-            "per_100k": [50.0, 75.0],
-            "pct_relative_inequity": [0.1, 0.2],
-            "pct_share": [0.5, 0.7],
+            "topic_per_100k": [50.0, 75.0],
+            "topic_pct_relative_inequity": [0.1, 0.2],
+            "topic_pct_share": [0.5, 0.7],
         }
     )
 
     expected_current_col_types = {
-        "time_period": "STRING",
         "state_name": "STRING",
         "state_fips": "STRING",
         "age": "STRING",
-        "estimated_total": "FLOAT64",
-        "per_100k": "FLOAT64",
-        "pct_share": "FLOAT64",
-        "population_pct": "FLOAT64",
+        "topic_estimated_total": "FLOAT64",
+        "topic_per_100k": "FLOAT64",
+        "topic_pct_share": "FLOAT64",
+        "topic_population_pct": "FLOAT64",
     }
 
     expected_historical_col_types = {
@@ -706,23 +704,30 @@ def test_generate_time_df_with_cols_and_types():
         "state_name": "STRING",
         "state_fips": "STRING",
         "age": "STRING",
-        "per_100k": "FLOAT64",
-        "pct_relative_inequity": "FLOAT64",
-        "pct_share": "FLOAT64",
+        "topic_per_100k": "FLOAT64",
+        "topic_pct_relative_inequity": "FLOAT64",
+        "topic_pct_share": "FLOAT64",
     }
 
     current_df, current_col_types = generate_time_df_with_cols_and_types(
         test_data,
-        ["estimated_total", "per_100k", "pct_share", "population_pct"],  # numerical_cols_to_keep
+        [
+            "topic_estimated_total",
+            "topic_per_100k",
+            "topic_pct_share",
+            "topic_population_pct",
+        ],  # numerical_cols_to_keep
         "current",  # table_type
         "age",  # dem_col
+        ["topic"],  # topic_prefixes
     )
 
     historical_df, historical_col_types = generate_time_df_with_cols_and_types(
         test_data,
-        ["per_100k", "pct_relative_inequity", "pct_share"],  # numerical_cols_to_keep
+        ["topic_per_100k", "topic_pct_relative_inequity", "topic_pct_share"],  # numerical_cols_to_keep
         "historical",  # table_type
         "age",  # dem_col
+        ["topic"],  # topic_prefixes
     )
 
     current_df.reset_index(drop=True)

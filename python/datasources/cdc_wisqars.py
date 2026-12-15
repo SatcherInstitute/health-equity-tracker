@@ -217,6 +217,13 @@ COL_DICTS: List[RATE_CALC_COLS_TYPE] = [
 
 GUN_DEATHS_BY_INTENT: WISQARS_VAR_TYPE = "gun_homicides_suicides"
 GUN_DEATHS_OVERALL: WISQARS_VAR_TYPE = "gun_deaths"
+# the current table names the all-intents topic gun_deaths; fatal_population holds the shared population
+TOPIC_PREFIXES = [
+    std_col.GUN_VIOLENCE_HOMICIDE_PREFIX,
+    std_col.GUN_VIOLENCE_SUICIDE_PREFIX,
+    GUN_DEATHS_OVERALL,
+    "fatal_population",
+]
 
 
 class CDCWisqarsData(DataSource):
@@ -264,7 +271,9 @@ class CDCWisqarsData(DataSource):
             time_cols = [col.replace("gun_violence_all_intents", GUN_DEATHS_OVERALL) for col in time_cols]
             df.columns = [col.replace("gun_violence_all_intents", GUN_DEATHS_OVERALL) for col in df.columns]
 
-            df_for_bq, col_types = generate_time_df_with_cols_and_types(df, time_cols, time_view, demographic)
+            df_for_bq, col_types = generate_time_df_with_cols_and_types(
+                df, time_cols, time_view, demographic, TOPIC_PREFIXES
+            )
 
             gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
 

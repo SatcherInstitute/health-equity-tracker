@@ -129,7 +129,9 @@ class CdcWonderData(DataSource):
             conditions = CANCERS_WITH_SEX_DEMOGRAPHIC if demo_type == std_col.SEX_COL else ALL_CANCER_CONDITIONS
             float_cols = get_float_cols(time_view, conditions)
 
-            df_for_bq, col_types = generate_time_df_with_cols_and_types(df, float_cols, time_view, demo_type)
+            df_for_bq, col_types = generate_time_df_with_cols_and_types(
+                df, float_cols, time_view, demo_type, [condition.lower() for condition in conditions]
+            )
             gcs_to_bq_util.add_df_to_bq(df_for_bq, dataset, table_id, column_types=col_types)
 
     def generate_breakdown_df(

@@ -612,8 +612,9 @@ def build_current_table(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[pd
     and group and no `time_period` column; each topic's year is returned instead.
 
     A population topic picks its own year too, so a topic compared against a shared population
-    column (share, or rate denominator) can sit a year off from it when the two lag differently
-    (#5446).
+    column (share, or rate denominator) can sit a year off from it when the two lag differently.
+    This is accepted: population changes little year to year, and `pct_relative_inequity` is
+    computed within one year before slicing (#5446).
 
     Parameters:
         df: frame with a `time_period` col of string dates like 'YYYY' or 'YYYY-MM'
@@ -871,12 +872,12 @@ def build_bq_col_types(df: pd.DataFrame) -> Dict[str, str]:
     return bq_col_types
 
 
-# TODO: Remove in favor of new function get_timeview_df_and_cols() above
 def generate_time_df_with_cols_and_types(
     df: pd.DataFrame,
     numerical_cols_to_keep: List[str],
     table_type: Literal["current", "historical"],
     dem_col: Literal["age", "race", "race_and_ethnicity", "sex"],
+    topic_prefixes: List[str],
 ) -> tuple[pd.DataFrame, Dict[str, str]]:  # pylint: disable=unsubscriptable-object
     """
     Accepts a DataFrame along with list of column names for either current or
@@ -892,6 +893,7 @@ def generate_time_df_with_cols_and_types(
         pct_relative_inequity
     - table_type: `current` or `historical`.
     - dem_col: The name of the demographic column to be included in the DataFrame.
+    - topic_prefixes: every topic in the table, passed to `build_current_table` for current tables.
 
     Returns:
     - A tuple containing the processed DataFrame and a dict mapping column names
@@ -910,17 +912,14 @@ def generate_time_df_with_cols_and_types(
     if std_col.COUNTY_FIPS_COL in df.columns:
         str_cols_to_keep.append(std_col.COUNTY_FIPS_COL)
 
-    all_cols = str_cols_to_keep + numerical_cols_to_keep
+    all_cols = list(dict.fromkeys(str_cols_to_keep + numerical_cols_to_keep))
     df = df[all_cols]
 
     if table_type == CURRENT:
-        df = preserve_only_current_time_period_rows(df)
+        df, _ = build_current_table(df, topic_prefixes)
     elif table_type == HISTORICAL:
         df = df[[col for col in df.columns if std_col.POP_PCT_SUFFIX not in col]]
         df = df[[col for col in df.columns if std_col.RAW_SUFFIX not in col]]
-
-    # Remove duplicate columns in the DataFrame
-    df = df.loc[:, ~df.columns.duplicated()]
 
     # `_is_suppressed` columns are tri-state booleans (True/False/NaN), not floats
     numerical_cols_to_keep = list(dict.fromkeys([col for col in numerical_cols_to_keep if col in df.columns]))
