@@ -68,7 +68,7 @@ from ingestion.standardized_columns import Race
 from ingestion.dataset_utils import (
     generate_pct_rel_inequity_col,
     zero_out_pct_rel_inequity,
-    preserve_only_current_time_period_rows,
+    build_current_table,
 )
 from ingestion import gcs_to_bq_util, merge_utils
 import ingestion.standardized_columns as std_col
@@ -196,7 +196,11 @@ CENSUS_TERRITORY_ATLARGE_CODE = "98"  # Census crosswalk code for non-voting at-
 LEGISLATORS_ATLARGE_CODE = "00"  # unitedstates.io code for at-large territory delegates (district=0 → "00")
 CAWP_POP_PCT_COL = "cawp_population_pct"
 CAWP_POP_COL = "cawp_population"
-CONGRESSIONAL_DISTRICTS_COL = "congressional_districts"
+CONGRESSIONAL_DISTRICTS_COL = "us_congress_districts"
+STLEG_TOTALS_FILE_COUNT_COL = "total_state_leg_count"  # header in data/cawp/cawp_state_leg_{fips}.csv
+
+# every column of an office starts with its topic, so the frontend maps a metric to its topic by prefix
+CAWP_TOPIC_PREFIXES = ["us_congress", "state_leg", "governor", "lt_governor", "executive", CAWP_POP_COL]
 
 
 def get_stleg_url(id: str):
@@ -428,7 +432,7 @@ class CAWPData(DataSource):
                 ]
             )
             # drop unneeded rows from current
-            df_current = preserve_only_current_time_period_rows(df_current)
+            df_current, _ = build_current_table(df_current, CAWP_TOPIC_PREFIXES)
 
             float_cols = [
                 std_col.CONGRESS_COUNT,
@@ -490,7 +494,7 @@ class CAWPData(DataSource):
         )
 
         county_current = county_df.drop(columns=[std_col.W_CONGRESS_PCT_INEQUITY])
-        county_current = preserve_only_current_time_period_rows(county_current)
+        county_current, _ = build_current_table(county_current, CAWP_TOPIC_PREFIXES)
         float_cols = [
             std_col.CONGRESS_COUNT,
             std_col.W_THIS_RACE_CONGRESS_COUNT,
@@ -1157,7 +1161,7 @@ def generate_county_breakdown(members_df: pd.DataFrame, last_year: int) -> pd.Da
       merged with the most recent ACS population, as at state and national level.
 
     Returns df with one row per county x year (ACS_EARLIEST_YEAR through last_year) x race
-    with Congress metrics and a congressional_districts column (comma-separated district numbers)."""
+    with Congress metrics and a us_congress_districts column (comma-separated district numbers)."""
     crosswalk_df = load_county_crosswalk()
     # each crosswalk covers its Congress's two years; later years would silently reuse its boundaries
     newest_crosswalk_end_year = int(crosswalk_df[CROSSWALK_YEAR_COL].max()) + 1
@@ -1495,7 +1499,7 @@ def get_state_leg_totals_df():
     (data/cawp/cawp_state_leg_{fips}.csv). Files are maintained by
     frontend/scripts/refresh_cawp_data.ts and committed to the repo.
 
-    Returns: df with "time_period", "state_fips", and total_state_leg_count cols
+    Returns: df with "time_period", "state_fips", and state_leg_total_count cols
     """
     all_fips = list(FIPS_TO_STATE_TABLE_MAP.keys()) + list(TERRITORY_FIPS_LIST)
     dfs = []
@@ -1507,7 +1511,7 @@ def get_state_leg_totals_df():
         )
         dfs.append(df)
 
-    df = pd.concat(dfs)
+    df = pd.concat(dfs).rename(columns={STLEG_TOTALS_FILE_COUNT_COL: std_col.STLEG_COUNT})
     # Strip footnote markers (e.g. "1982*") so years join cleanly against the scaffold.
     df[std_col.TIME_PERIOD_COL] = df[std_col.TIME_PERIOD_COL].str.extract(r"(\d{4})")[0]
     df = df.dropna(subset=[std_col.TIME_PERIOD_COL])

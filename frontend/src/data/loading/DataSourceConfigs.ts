@@ -147,19 +147,19 @@ export const CAWP_CONFIG: DataSourceConfig = {
     if (
       (metricQuery.metricIds.includes('cawp_population_pct') ||
         metricQuery.metricIds.includes(
-          'women_us_congress_pct_relative_inequity',
+          'us_congress_women_pct_relative_inequity',
         ) ||
         metricQuery.metricIds.includes(
-          'women_state_leg_pct_relative_inequity',
+          'state_leg_women_pct_relative_inequity',
         ) ||
         metricQuery.metricIds.includes(
-          'women_executive_pct_relative_inequity',
+          'executive_women_pct_relative_inequity',
         )) &&
       !breakdowns.filterFips?.isIslandArea()
     ) {
       addAcsIdToConsumed(metricQuery, consumedDatasetIds)
     }
-    if (metricQuery.metricIds.includes('pct_share_of_us_congress')) {
+    if (metricQuery.metricIds.includes('us_congress_pct_share')) {
       consumedDatasetIds.push('the_unitedstates_project')
     }
     return consumedDatasetIds

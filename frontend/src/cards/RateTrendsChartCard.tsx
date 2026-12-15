@@ -165,7 +165,7 @@ export default function RateTrendsChartCard(props: RateTrendsChartCardProps) {
   )
 
   const isCawp = CAWP_METRICS.includes(metricConfigRates.metricId)
-  const isCawpStateLeg = metricConfigRates.metricId === 'pct_share_of_state_leg'
+  const isCawpStateLeg = metricConfigRates.metricId === 'state_leg_pct_share'
 
   const isHIV = HIV_METRICS.includes(metricConfigRates.metricId)
 

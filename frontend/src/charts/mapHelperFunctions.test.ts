@@ -44,13 +44,13 @@ describe('Test getMapGroupLabel()', () => {
 describe('Test getCawpMapGroupNumeratorLabel() and getCawpMapGroupLDenominatorLabel()', () => {
   const cawpCountColsMap: CountColsMap = {
     numeratorConfig: {
-      metricId: 'women_this_race_state_leg_count',
+      metricId: 'state_leg_women_this_race_count',
       shortLabel: 'legislators',
       chartTitle: '',
       type: 'count',
     },
     denominatorConfig: {
-      metricId: 'total_state_leg_count',
+      metricId: 'state_leg_total_count',
       shortLabel: 'Total legislators',
       chartTitle: '',
       type: 'count',

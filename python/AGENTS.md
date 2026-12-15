@@ -38,7 +38,7 @@ tests/         Integration tests — many load real fixture CSVs from repo-root 
 
 ## Building current tables
 
-Every `_current` table is built with `dataset_utils.build_current_table(df, topic_prefixes)`, directly or through `get_timeview_df_and_cols` or `generate_time_df_with_cols_and_types`. A single-year source sets `time_period` to its year before calling it, so it reports that year like every other source. CAWP is the last source on `preserve_only_current_time_period_rows` and moves over in #5426; don't add new callers.
+Every `_current` table is built with `dataset_utils.build_current_table(df, topic_prefixes)`, directly or through `get_timeview_df_and_cols` or `generate_time_df_with_cols_and_types`. A single-year source sets `time_period` to its year before calling it, so it reports that year like every other source.
 
 - **Topics.** A column belongs to the topic whose prefix it starts with; columns that belong to no topic are the place and group ids. Name metric columns topic-first (`hiv_prep_pct_share`, not `pct_share_of_hiv_prep`). The builder raises if one prefix starts another in the same table, or if a numeric column belongs to no topic, so list population columns as a topic too (e.g. `hiv_population`).
 - **Years.** Each topic keeps its own most recent year with data: a value, or a value the source withheld (suppression flag `True`). Population doesn't decide the year. A newest year with only "All" rows steps back to the latest year with group data. A population topic picks its own year as well, so a shared population share or rate denominator can sit a year off from a lagging topic. This is accepted (#5446): population changes little year to year, and `pct_relative_inequity` is computed within one year.

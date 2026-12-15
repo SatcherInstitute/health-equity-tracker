@@ -43,7 +43,7 @@ async function ensureCorrectDatasetsDownloaded(
   // Evaluate the response with requesting demographic breakdown
   const response = await cawpProvider.getData(
     new MetricQuery(
-      ['pct_share_of_us_congress'],
+      ['us_congress_pct_share'],
       baseBreakdown.addBreakdown(demographicType),
       'women_in_us_congress',
       'current',
@@ -111,7 +111,7 @@ describe('CAWP Unit Tests', () => {
     )
   })
 
-  test('congressional_districts flows through to query response when requested', async () => {
+  test('us_congress_districts flows through to query response when requested', async () => {
     const cawpProvider = new VariableProviderMap().getProviderById(
       'cawp_provider',
     )
@@ -127,8 +127,8 @@ describe('CAWP Unit Tests', () => {
         fips: '06001',
         fips_name: 'Alameda',
         race_and_ethnicity: 'All',
-        pct_share_of_us_congress: 10,
-        congressional_districts: '13,14',
+        us_congress_pct_share: 10,
+        us_congress_districts: '13,14',
       },
       {
         county_fips: '06003',
@@ -137,21 +137,21 @@ describe('CAWP Unit Tests', () => {
         fips: '06003',
         fips_name: 'Alpine',
         race_and_ethnicity: 'All',
-        pct_share_of_us_congress: 5,
-        congressional_districts: '4',
+        us_congress_pct_share: 5,
+        us_congress_districts: '4',
       },
     ])
 
     const response = await cawpProvider.getData(
       new MetricQuery(
-        ['pct_share_of_us_congress', 'congressional_districts'],
+        ['us_congress_pct_share', 'us_congress_districts'],
         breakdowns,
         'women_in_us_congress',
         'current',
       ),
     )
 
-    const districts = response.data.map((row) => row.congressional_districts)
+    const districts = response.data.map((row) => row.us_congress_districts)
     expect(districts).toEqual(['13,14', '4'])
   })
 })
