@@ -25,6 +25,10 @@ def test_is_backed_exact_table():
     assert is_backed("race_state_current", {"race_state_current"})
 
 
+def test_is_backed_manifest():
+    assert is_backed("manifest", set())
+
+
 def test_is_backed_alls_from_demographic_table():
     assert is_backed("alls_county_current", {"race_and_ethnicity_county_current"})
     assert is_backed("black_women_by_alls_national_current", {"black_women_by_age_national_current"})

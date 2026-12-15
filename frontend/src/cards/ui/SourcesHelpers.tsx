@@ -3,12 +3,9 @@ import type {
   DatasetIdWithStateFIPSCode,
 } from '../../data/config/DatasetMetadata'
 import { dataSourceMetadataMap } from '../../data/config/MetadataMap'
+import type { TimePeriodRange } from '../../data/loading/SourceManifest'
 import type { MetricQueryResponse } from '../../data/query/MetricQuery'
-import { TIME_PERIOD } from '../../data/utils/Constants'
-import type {
-  HetRow,
-  MapOfDatasetMetadata,
-} from '../../data/utils/DatasetTypes'
+import type { MapOfDatasetMetadata } from '../../data/utils/DatasetTypes'
 import { HET_URL } from '../../utils/internalRoutes'
 
 export const CITATION_APA = `Health Equity Tracker. (${currentYear()}). Satcher Health Leadership Institute. Morehouse School of Medicine. ${HET_URL}.`
@@ -56,11 +53,6 @@ export const stripCountyFips = (
   return strippedData as DatasetId[]
 }
 
-interface TimePeriodRange {
-  min: string
-  max: string
-}
-
 const MONTH_NAMES = [
   'January',
   'February',
@@ -93,55 +85,16 @@ function formatTimePeriodRange({ min, max }: TimePeriodRange): string {
   return `${formatTimePeriod(min)}${separator}${formatTimePeriod(max)}`
 }
 
-// A row counts toward the source years only if it holds a value for at least
-// one metric. Wide historical tables keep a row for every year even when the
-// requested metric starts later (HIV PrEP starts in 2017), so those empty rows
-// would otherwise stretch the range back to the table's first year.
-// Every number left in the row is a requested metric: removeUnrequestedColumns
-// has already stripped the rest, and fips and demographic values are strings.
-// A query for two metrics with different coverage gets the union, which is the
-// span the card actually draws.
-function rowHasMetricValue(row: HetRow): boolean {
-  return Object.entries(row).some(
-    ([key, value]) =>
-      key !== TIME_PERIOD && typeof value === 'number' && !Number.isNaN(value),
-  )
-}
-
-// Min and max time_period across rows that hold data. Returns undefined when
-// rows carry no time_period, or when they mix year and year-month values,
-// since those can't be ordered against each other.
-export function getTimePeriodRange(
-  rows: readonly HetRow[],
-): TimePeriodRange | undefined {
-  const timePeriods = rows
-    .filter(rowHasMetricValue)
-    .map((row) => row[TIME_PERIOD])
-    .filter((value) => value !== undefined && value !== null && value !== '')
-    .map(String)
-  if (timePeriods.length === 0) return undefined
-
-  const allYears = timePeriods.every((tp) => YEAR_PATTERN.test(tp))
-  const allYearMonths = timePeriods.every((tp) => YEAR_MONTH_PATTERN.test(tp))
-  if (!allYears && !allYearMonths) return undefined
-
-  // Fixed-width YYYY / YYYY-MM strings sort chronologically as text
-  const sorted = [...timePeriods].sort()
-  return { min: sorted[0], max: sorted[sorted.length - 1] }
-}
-
-// Labels derived from the rows each response renders, keyed by the dataset the
-// provider actually loaded those rows from. Other consumed datasets (e.g. ACS
+// Labels from each response's manifest years, keyed by the dataset the
+// provider actually loaded its rows from. Other consumed datasets (e.g. ACS
 // population) are not keyed, so they keep their metadata label.
-export function getDerivedSourceYears(
+export function getManifestSourceYears(
   queryResponses: MetricQueryResponse[],
 ): Record<string, string> {
   const ranges: Record<string, TimePeriodRange> = {}
   queryResponses.forEach((response) => {
-    const datasetId = response.loadedDatasetId
-    if (!datasetId) return
-    const range = getTimePeriodRange(response.data)
-    if (!range) return
+    const { loadedDatasetId: datasetId, dataYears: range } = response
+    if (!datasetId || !range) return
     const existing = ranges[datasetId]
     if (!existing) {
       ranges[datasetId] = range
@@ -163,7 +116,7 @@ export function getDerivedSourceYears(
 export function getDataSourceMapFromDatasetIds(
   datasetIds: string[],
   metadata: MapOfDatasetMetadata,
-  derivedSourceYears: Record<string, string> = {},
+  manifestSourceYears: Record<string, string> = {},
 ): Record<string, DataSourceInfo> {
   const dataSourceMap: Record<string, DataSourceInfo> = {}
   datasetIds.forEach((datasetId) => {
@@ -173,7 +126,8 @@ export function getDataSourceMapFromDatasetIds(
       return
     }
     const label =
-      derivedSourceYears[datasetId] ?? metadata[datasetId].original_data_sourced
+      manifestSourceYears[datasetId] ??
+      metadata[datasetId].original_data_sourced
     if (!dataSourceMap[dataSourceId]) {
       dataSourceMap[dataSourceId] = {
         name: dataSourceMetadataMap[dataSourceId]?.data_source_name || '',

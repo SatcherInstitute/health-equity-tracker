@@ -89,7 +89,7 @@ def is_backed(table: str, live: set[str]) -> bool:
     The exporter derives `alls` files by replacing the demographic in a table name
     (e.g. `black_women_by_age_*` -> `black_women_by_alls_*`), so match "alls" as a wildcard.
     """
-    if table in live:
+    if table in live or table == "manifest":  # each dataset's manifest, written by the DAG's publish job
         return True
     if "alls" not in table:
         return False

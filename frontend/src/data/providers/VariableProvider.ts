@@ -62,8 +62,7 @@ abstract class VariableProvider {
     rows: readonly HetRow[],
     metricQuery: MetricQuery,
   ): HetRow[] {
-    // time_period is kept for current queries too, when the table carries it,
-    // so the card footer can derive its source years from the rendered rows
+    // time_period is kept whenever the table carries it
     let requestedColumns = [
       'fips',
       'fips_name',

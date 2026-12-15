@@ -8,7 +8,8 @@ from flask.testing import FlaskClient
 from google.cloud import bigquery  # type: ignore
 import pandas as pd
 
-from main import app, STATE_LEVEL_FIPS_LIST, export_alls, get_table_name, has_multi_demographics
+import json
+from main import app, STATE_LEVEL_FIPS_LIST, build_manifest, export_alls, get_table_name, has_multi_demographics
 
 # UNIT TESTS
 
@@ -300,3 +301,87 @@ def testExportSplitCountyFailureReturns500(
 
     assert response.status_code == 500
     assert b"county" in response.data
+
+
+# TEST MANIFEST PUBLISH
+
+RACE_YEARS = {"hiv_prep": {"min": "2017", "max": "2021"}}
+SEX_YEARS = {"hiv_prep": {"min": "2018", "max": "2022"}}
+
+
+def testBuildManifestGivesAllsIdsTheSpanOfTheirTables():
+    table_topics = {
+        "race_and_ethnicity_national_current": RACE_YEARS,
+        "sex_national_current": SEX_YEARS,
+        "multi_race_age_national": {"hiv_prep": {"min": "1990", "max": "1990"}},
+    }
+    exported_ids = {
+        "race_and_ethnicity_national_current",
+        "sex_national_current",
+        "alls_national_current",
+        "alls_county_current-06",
+        "manifest",
+    }
+
+    assert build_manifest("cdc_hiv_data", table_topics, exported_ids) == [
+        {"id": "cdc_hiv_data-alls_national_current", "topics": {"hiv_prep": {"min": "2017", "max": "2022"}}},
+        {"id": "cdc_hiv_data-multi_race_age_national", "topics": {"hiv_prep": {"min": "1990", "max": "1990"}}},
+        {"id": "cdc_hiv_data-race_and_ethnicity_national_current", "topics": RACE_YEARS},
+        {"id": "cdc_hiv_data-sex_national_current", "topics": SEX_YEARS},
+    ]
+
+
+@mock.patch("main.export_nd_json_to_blob")
+@mock.patch("main.prepare_blob")
+@mock.patch("main.prepare_bucket")
+@mock.patch("google.cloud.bigquery.Client")
+def testPublishManifestReadsTableDescriptions(
+    mock_bq_client: mock.MagicMock,
+    mock_prepare_bucket: mock.MagicMock,
+    mock_prepare_blob: mock.MagicMock,
+    mock_export: mock.MagicMock,
+    client: FlaskClient,
+):
+    tables = {
+        "race_and_ethnicity_national_current": json.dumps({"topics": RACE_YEARS}),
+        "age_national_current": None,
+        "sex_national_current": "not json",
+    }
+    mock_bq_instance = mock_bq_client.return_value
+    mock_bq_instance.list_tables.return_value = [
+        bigquery.Table(f"my-project.my-dataset.{table_id}") for table_id in tables
+    ]
+    mock_bq_instance.get_table.side_effect = lambda ref: Mock(description=tables[ref.table_id])
+    blob_names = ["my-dataset-race_and_ethnicity_national_current.json", "my-dataset-alls_national_current.json"]
+    blobs = [Mock() for _ in blob_names]
+    for blob, name in zip(blobs, blob_names):
+        blob.name = name  # Mock(name=...) names the mock itself, not the attribute
+    mock_prepare_bucket.return_value.list_blobs.return_value = blobs
+
+    response = client.post("/publish", json={"dataset_name": "my-dataset"})
+
+    assert response.status_code == 204
+    assert mock_prepare_blob.call_args.args[1] == "my-dataset-manifest.json"
+    rows = [json.loads(line) for line in mock_export.call_args.args[1].splitlines()]
+    assert rows == [
+        {"id": "my-dataset-alls_national_current", "topics": RACE_YEARS},
+        {"id": "my-dataset-race_and_ethnicity_national_current", "topics": RACE_YEARS},
+    ]
+
+
+@mock.patch("main.prepare_bucket", side_effect=Exception("boom"))
+@mock.patch("google.cloud.bigquery.Client")
+def testPublishManifestFailureReturns500(
+    mock_bq_client: mock.MagicMock, mock_prepare_bucket: mock.MagicMock, client: FlaskClient
+):
+    mock_bq_client.return_value.list_tables.return_value = []
+
+    response = client.post("/publish", json={"dataset_name": "my-dataset"})
+
+    assert response.status_code == 500
+    assert b"manifest" in response.data
+
+
+def testPublishManifestInvalidInput(client: FlaskClient):
+    response = client.post("/publish", json={})
+    assert response.status_code == 400

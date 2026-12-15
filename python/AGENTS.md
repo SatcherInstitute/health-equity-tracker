@@ -31,7 +31,7 @@ tests/         Integration tests — many load real fixture CSVs from repo-root 
 
 1. Create `python/datasources/<source>.py` extending `DataSource`, implement `write_to_bq()`
 2. Register in `python/datasources/data_sources.py`
-3. Add DAG workflow `.github/workflows/dag<Source>.yml`
+3. Add DAG workflow `.github/workflows/dag<Source>.yml`, ending with a `publish-manifest` job that `needs:` every other job (copy it from any existing DAG)
 4. **Export `alls` tables at every geography the source covers.** For each `<demographic>_<geo>_<time_view>` table, also write `alls_<geo>_<time_view>` holding only the overall (All) rows, with no demographic group column. Give `write_to_bq()` an `alls` demographic, add a `demographic: alls` DAG step per geography, and add a golden test for each table. The frontend falls back to the `alls_` sibling whenever a demographic table is not registered (`resolveDatasetId` in `frontend/src/data/query/MetricQuery.ts`), and the nightly `frontend/playwright-tests/alls_fallback_contract.spec.ts` fails when a registered `alls_` id is not exported. Examples: `cdc_cdi.py` (state and national), `cdc_places.py` (county only, alls only).
 
 **Changing an existing data source's output?** Editing `write_to_bq()` or a shared `ingestion/` helper does not regenerate any data by itself — the matching `dag<Source>.yml` workflow must be run (`gh workflow run dag<Source>.yml --ref infra-test` for testing, or against `main` post-merge) before the change reaches BigQuery/GCS. See root `AGENTS.md` → Backend Data Pipeline.
@@ -42,11 +42,11 @@ Every `_current` table is built with `dataset_utils.build_current_table(df, topi
 
 - **Topics.** A column belongs to the topic whose prefix it starts with; columns that belong to no topic are the place and group ids. Name metric columns topic-first (`hiv_prep_pct_share`, not `pct_share_of_hiv_prep`). The builder raises if one prefix starts another in the same table, or if a numeric column belongs to no topic, so list population columns as a topic too (e.g. `hiv_population`).
 - **Years.** Each topic keeps its own most recent year with data: a value, or a value the source withheld (suppression flag `True`). Population doesn't decide the year. A newest year with only "All" rows steps back to the latest year with group data. A population topic picks its own year as well, so a shared population share or rate denominator can sit a year off from a lagging topic. This is accepted (#5446): population changes little year to year, and `pct_relative_inequity` is computed within one year.
-- **Shape.** One row per place and group, no `time_period` column. The builder returns each topic's year instead; #5426 publishes it as table metadata in each source's manifest (#4931) for the card footers. Until then, footers for these tables use the hand-maintained `original_data_sourced` label.
+- **Shape.** One row per place and group, no `time_period` column. The builder returns each topic's year instead, recorded as the table's metadata (below) and shown in card footers.
 
 ## Table metadata
 
-`gcs_to_bq_util.add_df_to_bq` requires a `table_meta` keyword: each topic's years (`{"topics": {prefix: {"min", "max"}}}`, built with `table_metadata.make_table_meta`), stored as the BigQuery table description. #5426 publishes it in each source's manifest (#4931) as the only source of card footer years.
+`gcs_to_bq_util.add_df_to_bq` requires a `table_meta` keyword: each topic's years (`{"topics": {prefix: {"min", "max"}}}`, built with `table_metadata.make_table_meta`), stored as the BigQuery table description. Each DAG's final `publish-manifest` job (`.github/actions/publishSourceManifest`, the exporter's `/publish`) reads the descriptions into the source's manifest, `<dataset>-manifest.json`, the only source of card footer years. An `alls_` id gets the span of the demographic tables it comes from.
 
 - **Current tables** pass the years `build_current_table` returns. `get_timeview_df_and_cols` and `generate_time_df_with_cols_and_types` return the metadata as their third value.
 - **Historical tables** pass `dataset_utils.topic_time_periods(df, topic_prefixes)`: each topic's first and last year with data.

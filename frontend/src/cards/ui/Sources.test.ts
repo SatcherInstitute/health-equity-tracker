@@ -6,8 +6,7 @@ import { MetricQueryResponse } from '../../data/query/MetricQuery'
 import type { MapOfDatasetMetadata } from '../../data/utils/DatasetTypes'
 import {
   getDataSourceMapFromDatasetIds,
-  getDerivedSourceYears,
-  getTimePeriodRange,
+  getManifestSourceYears,
   stripCountyFips,
 } from './SourcesHelpers'
 
@@ -44,59 +43,27 @@ describe('stripCountyFips', () => {
   })
 })
 
-describe('getTimePeriodRange', () => {
-  it('returns undefined when rows carry no time_period', () => {
-    expect(getTimePeriodRange([{ fips: '00', rate: 1 }])).toBeUndefined()
-  })
-  it('returns the min and max year', () => {
-    expect(
-      getTimePeriodRange([
-        { time_period: '2019', rate: 1 },
-        { time_period: '2017', rate: 1 },
-        { time_period: '2022', rate: 1 },
-      ]),
-    ).toEqual({ min: '2017', max: '2022' })
-  })
-  it('skips years whose rows hold no metric value', () => {
-    expect(
-      getTimePeriodRange([
-        { fips: '00', race_and_ethnicity: 'All', time_period: '2008' },
-        { fips: '00', time_period: '2012', hiv_prep_coverage: null },
-        { fips: '00', time_period: '2017', hiv_prep_coverage: 20 },
-        { fips: '00', time_period: '2022', hiv_prep_coverage: 30 },
-      ]),
-    ).toEqual({ min: '2017', max: '2022' })
-  })
-  it('ignores mixed year and year-month values', () => {
-    expect(
-      getTimePeriodRange([
-        { time_period: '2019', rate: 1 },
-        { time_period: '2020-01', rate: 1 },
-      ]),
-    ).toBeUndefined()
-  })
-})
-
-describe('getDerivedSourceYears', () => {
+describe('getManifestSourceYears', () => {
   const response = (
     loadedId: string | undefined,
-    periods: string[],
+    dataYears: { min: string; max: string } | undefined,
     consumedIds: string[] = loadedId ? [loadedId] : [],
   ) =>
     new MetricQueryResponse(
-      periods.map((time_period) => ({ fips: '00', time_period, rate: 1 })),
+      [{ fips: '00', rate: 1 }],
       consumedIds as DatasetId[],
       undefined,
       false,
       loadedId as DatasetId | undefined,
+      dataYears,
     )
 
-  it('labels only the loaded dataset with the rendered year range', () => {
+  it('labels only the loaded dataset with its manifest years', () => {
     expect(
-      getDerivedSourceYears([
+      getManifestSourceYears([
         response(
           'cdc_hiv_data-race_and_ethnicity_national_historical',
-          ['2017', '2022'],
+          { min: '2017', max: '2022' },
           ['cdc_hiv_data-race_and_ethnicity_national_historical', 'acs_x'],
         ),
       ]),
@@ -104,37 +71,37 @@ describe('getDerivedSourceYears', () => {
       'cdc_hiv_data-race_and_ethnicity_national_historical': '2017-2022',
     })
   })
-  it('does not label the first consumed dataset when the rows came from another', () => {
+  it('labels nothing without manifest years', () => {
     expect(
-      getDerivedSourceYears([
-        response(
-          'geo_context-alls_state_current',
-          ['2022', '2022'],
-          ['acs_population-race_and_ethnicity_state_current'],
-        ),
-      ]),
-    ).toEqual({ 'geo_context-alls_state_current': '2022' })
+      getManifestSourceYears([response('some_current', undefined)]),
+    ).toEqual({})
   })
-  it('derives nothing when the loaded dataset is unknown', () => {
+  it('labels nothing when the loaded dataset is unknown', () => {
     expect(
-      getDerivedSourceYears([response(undefined, ['2022'], ['some_current'])]),
+      getManifestSourceYears([
+        response(undefined, { min: '2022', max: '2022' }, ['some_current']),
+      ]),
     ).toEqual({})
   })
   it('gives a single year for current data', () => {
     expect(
-      getDerivedSourceYears([response('some_current', ['2022', '2022'])]),
+      getManifestSourceYears([
+        response('some_current', { min: '2022', max: '2022' }),
+      ]),
     ).toEqual({ some_current: '2022' })
   })
   it('formats monthly ranges like the hand-written labels', () => {
     expect(
-      getDerivedSourceYears([response('covid', ['2020-01', '2024-05'])]),
+      getManifestSourceYears([
+        response('covid', { min: '2020-01', max: '2024-05' }),
+      ]),
     ).toEqual({ covid: 'January 2020 - May 2024' })
   })
   it('merges ranges across responses for one dataset', () => {
     expect(
-      getDerivedSourceYears([
-        response('ds-county_historical', ['2010', '2015']),
-        response('ds-county_historical', ['2012', '2020']),
+      getManifestSourceYears([
+        response('ds-county_historical', { min: '2010', max: '2015' }),
+        response('ds-county_historical', { min: '2012', max: '2020' }),
       ]),
     ).toEqual({ 'ds-county_historical': '2010-2020' })
   })
@@ -148,7 +115,7 @@ describe('getDataSourceMapFromDatasetIds', () => {
     },
   } as unknown as MapOfDatasetMetadata
 
-  it('prefers the derived label over the metadata label', () => {
+  it('prefers the manifest label over the metadata label', () => {
     const map = getDataSourceMapFromDatasetIds(
       ['cdc_hiv_data-race_and_ethnicity_national_historical'],
       metadata,

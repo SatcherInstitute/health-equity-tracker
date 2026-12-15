@@ -1,5 +1,7 @@
+import json
 import logging
 import os
+import re
 from flask import Flask, request
 from google.cloud import bigquery, storage  # type: ignore
 
@@ -87,6 +89,101 @@ def export_dataset_tables():
                 return error
 
     return ("", 204)
+
+
+MANIFEST_FILE_ID = "manifest"
+
+
+@app.route("/publish", methods=["POST"])
+def publish_manifest():
+    """Writes the dataset's manifest: the table metadata of each exported dataset id.
+
+    The metadata comes from the BigQuery table descriptions the pipeline writes
+    (`python/ingestion/table_metadata.py`). Each DAG calls this in a final job after every
+    export job, so the manifest is complete, and a failed run publishes nothing. Written as
+    NDJSON, one `{"id", "topics"}` row per dataset id, so it is served like any dataset."""
+    data = request.get_json()
+
+    if data.get("dataset_name") is None:
+        return ("Request must include dataset name.", 400)
+
+    dataset_name = data["dataset_name"]
+    project_id = os.environ.get("PROJECT_ID")
+    export_bucket = os.environ.get("EXPORT_BUCKET")
+    bq_client = bigquery.Client()
+
+    try:
+        table_topics = {}
+        for table in bq_client.list_tables(f"{project_id}.{dataset_name}"):
+            # Listing tables doesn't return descriptions
+            topics = parse_table_topics(bq_client.get_table(table.reference).description)
+            if topics is not None:
+                table_topics[table.table_id] = topics
+
+        bucket = prepare_bucket(export_bucket)
+        exported_ids = {
+            name.removeprefix(f"{dataset_name}-").removesuffix(".json")
+            for name in (blob.name for blob in bucket.list_blobs(prefix=f"{dataset_name}-"))
+        }
+        manifest = build_manifest(dataset_name, table_topics, exported_ids)
+
+        blob = prepare_blob(bucket, f"{dataset_name}-{MANIFEST_FILE_ID}.json")
+        export_nd_json_to_blob(blob, "\n".join(json.dumps(row, sort_keys=True) for row in manifest))
+    except Exception as err:
+        message = f"Error publishing the {dataset_name} manifest:\n{err}"
+        logging.error(message)
+        return (message, 500)
+
+    logging.info(f"Published the {dataset_name} manifest with {len(manifest)} dataset ids.")
+    return ("", 204)
+
+
+def parse_table_topics(description):
+    """Each topic's years from a table description, or None for a table without metadata."""
+    if not description:
+        return None
+    try:
+        topics = json.loads(description).get("topics")
+    except (ValueError, AttributeError):
+        return None
+    return topics if isinstance(topics, dict) and topics else None
+
+
+def build_manifest(dataset_name, table_topics, exported_ids):
+    """Manifest rows for each table with metadata, and for each exported `alls` id.
+
+    An `alls` file holds a demographic table's "All" rows, so it gets that table's years.
+    Several demographic tables can produce the same `alls` id; it gets the span of all of them.
+    """
+    rows = dict(table_topics)
+
+    for alls_id in exported_ids:
+        if "alls" not in alls_id or alls_id in rows:
+            continue
+        # The exporter names an alls file by swapping the demographic in its table's id for "alls"
+        pattern = ".+".join(re.escape(part) for part in alls_id.split("alls"))
+        sources = [
+            topics
+            for table_id, topics in table_topics.items()
+            if not has_multi_demographics(table_id) and re.fullmatch(pattern, table_id)
+        ]
+        if sources:
+            rows[alls_id] = merge_topic_years(sources)
+
+    return [{"id": f"{dataset_name}-{dataset_id}", "topics": rows[dataset_id]} for dataset_id in sorted(rows)]
+
+
+def merge_topic_years(topics_list):
+    """Each topic's earliest min and latest max across several tables."""
+    merged = {}
+    for topics in topics_list:
+        for prefix, years in topics.items():
+            if prefix not in merged:
+                merged[prefix] = dict(years)
+            else:
+                merged[prefix]["min"] = min(merged[prefix]["min"], years["min"])
+                merged[prefix]["max"] = max(merged[prefix]["max"], years["max"])
+    return merged
 
 
 def export_table(bq_client, table_ref, dest_uri, dest_fmt):

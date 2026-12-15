@@ -9,6 +9,12 @@ import {
   DatasetMetadataMap,
 } from '../config/DatasetMetadata'
 import type { HetRow, MapOfDatasetMetadata } from '../utils/DatasetTypes'
+import {
+  MANIFEST_FILE_ID,
+  type ManifestRow,
+  type SourceManifest,
+  toSourceManifest,
+} from './SourceManifest'
 
 type FileFormat = 'json' | 'csv'
 
@@ -40,6 +46,13 @@ export interface DataFetcher {
 
   /** Fetches and returns the MetadataMap for all datasets. */
   getMetadata: () => Promise<MapOfDatasetMetadata>
+
+  /**
+   * Fetches a source's manifest. Resolves empty when the source has none, so
+   * footers fall back to the hand-maintained label.
+   * @param datasetName The source's dataset name, e.g. `cdc_hiv_data`.
+   */
+  loadManifest: (datasetName: string) => Promise<SourceManifest>
 }
 
 export class ApiDataFetcher implements DataFetcher {
@@ -118,5 +131,17 @@ export class ApiDataFetcher implements DataFetcher {
   async getMetadata(): Promise<MapOfDatasetMetadata> {
     // TODO: replace with real API call.
     return DatasetMetadataMap
+  }
+
+  async loadManifest(datasetName: string): Promise<SourceManifest> {
+    // Served like a dataset: one NDJSON row per dataset id
+    const manifestId = `${datasetName}-${MANIFEST_FILE_ID}` as DatasetId
+    try {
+      const rows: ManifestRow[] = await this.fetchDataset(manifestId)
+      return toSourceManifest(rows)
+    } catch {
+      // No manifest yet, e.g. before the source's DAG first publishes one
+      return {}
+    }
   }
 }
