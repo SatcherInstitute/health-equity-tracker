@@ -5,7 +5,7 @@ from ingestion import gcs_to_bq_util, dataset_utils
 import numpy as np
 import pandas as pd  # type: ignore
 from typing import Literal, cast
-from ingestion.merge_utils import merge_county_names, merge_state_ids, merge_pop_numbers
+from ingestion.merge_utils import ACS_CURRENT_YEAR, merge_county_names, merge_state_ids, merge_pop_numbers
 from ingestion.het_types import SEX_RACE_AGE_TYPE
 
 AGE = cast(SEX_RACE_AGE_TYPE, std_col.AGE_COL)
@@ -29,6 +29,13 @@ def format_svi(value: float) -> float:
     raise ValueError(f"The provided SVI: {value} is not an expected number between 0.0-1.0")
 
 
+# Population from the current ACS; SVI from CDC's 2022 release (data/cdc_svi_county)
+GEO_CONTEXT_TOPIC_YEARS = {
+    std_col.POPULATION_COL: {"min": ACS_CURRENT_YEAR, "max": ACS_CURRENT_YEAR},
+    std_col.SVI: {"min": "2022", "max": "2022"},
+}
+
+
 class GeoContext(DataSource):
     @staticmethod
     def get_id():
@@ -50,8 +57,8 @@ class GeoContext(DataSource):
                 float_cols.append(std_col.SVI)
             column_types = gcs_to_bq_util.get_bq_column_types(df, float_cols=float_cols)
             table_id = gcs_to_bq_util.make_bq_table_id("alls", geo_level, CURRENT)
-            # TODO(#5426): give this source topic prefixes and pass its table metadata
-            gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=column_types, table_meta=None)
+            table_meta = dataset_utils.declared_table_meta(df, GEO_CONTEXT_TOPIC_YEARS)
+            gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=column_types, table_meta=table_meta)
 
     def generate_breakdown(self, geo_level: Literal["national", "state", "county"]) -> pd.DataFrame:
 

@@ -1,7 +1,7 @@
 import ingestion.standardized_columns as std_col
 from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util, constants
-from ingestion.dataset_utils import generate_pct_share_col_without_unknowns
+from ingestion.dataset_utils import declared_table_meta, generate_pct_share_col_without_unknowns
 from ingestion.standardized_columns import Race
 
 # The 2010 ACS datasets for the smaller territories need to be manually downloaded as zip files
@@ -63,5 +63,6 @@ class Decia2010TerritoryPopulationData(DataSource):
             column_types = gcs_to_bq_util.get_bq_column_types(
                 df, float_cols=[std_col.POPULATION_COL, std_col.POPULATION_PCT_COL]
             )
-            # TODO(#5426): give this source topic prefixes and pass its table metadata
-            gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=column_types, table_meta=None)
+            # the 2010 Decennial Census of the Island Areas
+            table_meta = declared_table_meta(df, {std_col.POPULATION_COL: {"min": "2010", "max": "2010"}})
+            gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=column_types, table_meta=table_meta)

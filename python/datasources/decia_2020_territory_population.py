@@ -181,8 +181,9 @@ class Decia2020TerritoryPopulationData(DataSource):
         float_cols = [std_col.POPULATION_COL, std_col.POPULATION_PCT_COL]
         column_types = gcs_to_bq_util.get_bq_column_types(df, float_cols=float_cols)
         table_id = gcs_to_bq_util.make_bq_table_id(breakdown, geo_level, CURRENT)
-        # TODO(#5426): give this source topic prefixes and pass its table metadata
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=column_types, table_meta=None)
+        # the 2020 Decennial Census of the Island Areas
+        table_meta = dataset_utils.declared_table_meta(df, {std_col.POPULATION_COL: {"min": "2020", "max": "2020"}})
+        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=column_types, table_meta=table_meta)
 
     def generate_breakdown_df(
         self,

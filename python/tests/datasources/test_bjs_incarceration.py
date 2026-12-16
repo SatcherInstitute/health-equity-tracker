@@ -6,8 +6,10 @@ import os
 from io import StringIO
 import pandas as pd
 from pandas._testing import assert_frame_equal
-from datasources.bjs_incarceration import BJSIncarcerationData
+from datasources.bjs_incarceration import BJS_TOPIC_YEARS, BJSIncarcerationData
 from ingestion.bjs_utils import (
+    BJS_CENSUS_OF_JAILS_ZIP,
+    BJS_PRISONERS_ZIP,
     strip_footnote_refs_from_df,
     missing_data_to_nan,
     set_state_col,
@@ -334,6 +336,15 @@ def testWriteToBqNetworkCalls(
     assert mock_zip.call_count == 2
 
     (df_age_national, _, table_name_age_national) = mock_bq.call_args_list[0].args
+    # prison from Prisoners in 2020, jail from the 2019 Census of Jails, population from the current ACS
+    assert mock_bq.call_args_list[0].kwargs["table_meta"] == {
+        "topics": {
+            "confined_children": {"min": "2019", "max": "2020"},
+            "incarceration": {"min": "2024", "max": "2024"},
+            "jail": {"min": "2019", "max": "2019"},
+            "prison": {"min": "2020", "max": "2020"},
+        }
+    }
     assert df_age_national.shape == (14, 12)
     assert table_name_age_national == "age_national_current"
 
@@ -362,3 +373,11 @@ def testWriteToBqNetworkCalls(
     (df_sex_national, _, table_name_sex_national) = mock_bq.call_args_list[2].args
     assert df_sex_national.shape == (3, 12)
     assert table_name_sex_national == "sex_national_current"
+
+
+def testTopicYearsMatchTheSourceFiles():
+    # The declared years come from these releases; a new release must update them together
+    assert "p20st" in BJS_PRISONERS_ZIP
+    assert "cj0519st" in BJS_CENSUS_OF_JAILS_ZIP
+    assert BJS_TOPIC_YEARS["prison"] == {"min": "2020", "max": "2020"}
+    assert BJS_TOPIC_YEARS["jail"] == {"min": "2019", "max": "2019"}

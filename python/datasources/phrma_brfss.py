@@ -4,6 +4,7 @@ from ingestion.constants import NATIONAL_LEVEL, ALL_VALUE, US_NAME, UNKNOWN, CUR
 from ingestion import gcs_to_bq_util, standardized_columns as std_col
 from ingestion.merge_utils import merge_state_ids
 from ingestion.dataset_utils import (
+    declared_table_meta,
     generate_pct_share_col_without_unknowns,
     generate_pct_share_col_with_unknowns,
     build_bq_col_types,
@@ -35,6 +36,13 @@ using the `scripts/extract_excel_sheets_to_csvs` script.
 `./scripts/extract_excel_sheets_to_csvs --directory ../data/phrma/{SCREENED}`
 """
 
+# The 2022 BRFSS survey, per the source's "Cancer Screening Data Scope and Overview" documentation
+PHRMA_BRFSS_YEAR = "2022"
+PHRMA_BRFSS_TOPIC_YEARS = {
+    cancer: {"min": PHRMA_BRFSS_YEAR, "max": PHRMA_BRFSS_YEAR}
+    for cancer in ["breast", "cervical", "colorectal", "lung", "prostate"]
+}
+
 
 class PhrmaBrfssData(DataSource):
     @staticmethod
@@ -59,8 +67,8 @@ class PhrmaBrfssData(DataSource):
         if demo_type == std_col.RACE_OR_HISPANIC_COL:
             df = df.drop(columns=[std_col.RACE_CATEGORY_ID_COL])
         bq_col_types = build_bq_col_types(df)
-        # TODO(#5426): give this source topic prefixes and pass its table metadata
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=bq_col_types, table_meta=None)
+        table_meta = declared_table_meta(df, PHRMA_BRFSS_TOPIC_YEARS)
+        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=bq_col_types, table_meta=table_meta)
 
     def generate_breakdown_df(
         self,

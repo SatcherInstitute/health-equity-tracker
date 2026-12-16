@@ -26,6 +26,8 @@ def testBreakdownRaceNational(
 ):
     datasource = PhrmaBrfssData()
     datasource.write_to_bq("dataset", "gcs_bucket", demographic="race_and_ethnicity", geographic="national")
+    for topic_years in mock_bq_write.call_args_list[0][1]["table_meta"]["topics"].values():
+        assert topic_years == {"min": "2022", "max": "2022"}
 
     assert mock_data_dir.called
 

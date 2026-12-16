@@ -667,6 +667,20 @@ def topic_time_periods(df: pd.DataFrame, topic_prefixes: List[str]) -> TopicTime
     return time_periods
 
 
+def declared_table_meta(df: pd.DataFrame, topic_years: TopicTimePeriods) -> TableMeta:
+    """The table metadata for a table whose rows carry no year, from each topic's years as
+    stated by its source (e.g. a release covering one year or a five-year average). Only the
+    topics with columns in the frame are kept, and topics are claimed and checked the same way
+    as in `build_current_table`.
+
+    Parameters:
+        df: the table to write
+        topic_years: {topic_prefix: {"min": year, "max": year}} for every topic the source has
+    """
+    topic_cols, _ = _split_topic_columns(df, list(topic_years))
+    return make_table_meta({prefix: topic_years[prefix] for prefix in topic_cols})
+
+
 def _split_topic_columns(df: pd.DataFrame, topic_prefixes: List[str]) -> Tuple[Dict[str, List[str]], List[str]]:
     """Assigns each column to the topic whose prefix it starts with. Returns the columns of each
     topic present in the frame, and the remaining columns (the place and group ids).
@@ -920,6 +934,8 @@ def generate_time_df_with_cols_and_types(
         df = df[[col for col in df.columns if std_col.POP_PCT_SUFFIX not in col]]
         df = df[[col for col in df.columns if std_col.RAW_SUFFIX not in col]]
         time_periods = topic_time_periods(df, topic_prefixes)
+    else:
+        raise ValueError(f"Unknown table type: {table_type}")
 
     # `_is_suppressed` columns are tri-state booleans (True/False/NaN), not floats
     numerical_cols_to_keep = list(dict.fromkeys([col for col in numerical_cols_to_keep if col in df.columns]))

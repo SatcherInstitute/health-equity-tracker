@@ -4,8 +4,8 @@ from ingestion.standardized_columns import Race
 import ingestion.standardized_columns as std_col
 from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util, github_util
-from ingestion.dataset_utils import generate_pct_rate_col
-from ingestion.merge_utils import merge_state_ids, merge_pop_numbers
+from ingestion.dataset_utils import declared_table_meta, generate_pct_rate_col
+from ingestion.merge_utils import ACS_CURRENT_YEAR, merge_state_ids, merge_pop_numbers
 from ingestion.constants import STATE_LEVEL, RACE, CURRENT
 
 BASE_KFF_URL_TOTALS_STATE = (
@@ -71,6 +71,14 @@ AAPI_STATES = {
 
 KFF_TERRITORIES = ["Guam", "Puerto Rico", "Northern Mariana Islands"]
 VACCINATED_FIRST_DOSE = "one_dose"
+
+# KFF's last vaccination rate and share files are dated 2022-07-11; its population distribution
+# is from 2021-11, a population year that can differ from its topic's (#5446). The ACS population
+# share is its own topic.
+KFF_TOPIC_YEARS = {
+    "vaccinated": {"min": "2022-07", "max": "2022-07"},
+    std_col.ACS_VACCINATED_POP_PCT.removesuffix("_pop_pct"): {"min": ACS_CURRENT_YEAR, "max": ACS_CURRENT_YEAR},
+}
 
 
 def get_data_url(data_type):
@@ -314,8 +322,8 @@ class KFFVaccination(DataSource):
         std_col.swap_race_id_col_for_names_col(df)
         col_types = gcs_to_bq_util.get_bq_column_types(df, float_cols)
         table_id = gcs_to_bq_util.make_bq_table_id(std_col.RACE_OR_HISPANIC_COL, STATE_LEVEL, CURRENT)
-        # TODO(#5426): give this source topic prefixes and pass its table metadata
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=None)
+        table_meta = declared_table_meta(df, KFF_TOPIC_YEARS)
+        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=table_meta)
 
 
 def clean_row(df, column):
