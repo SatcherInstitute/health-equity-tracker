@@ -140,9 +140,16 @@ Ideas progress through GitHub tools in stages — don't skip them:
 
 - **Discussions** — unformed ideas; debate whether to build it and refine what it looks like
 - **Issues** — concrete work; problem and intended solution are known, timeline is open
-- **Milestones** — related issues grouped into a major prioritized push
+- **Milestones** — one discrete piece of work that spans more than one issue or PR
 
-Promote a discussion to issue(s) only once the solution is refined; create a milestone only when a group of issues becomes the team's next big push.
+Promote a discussion to issue(s) only once the solution is refined.
+
+Milestone rules:
+
+- Work that spans more than one issue or PR gets its own milestone, created as soon as the second issue or PR exists (a tracking issue split into batch PRs counts). A one-off issue gets none.
+- A milestone names what it delivers and has an end state ("Table years in metadata", not "Data Accuracy & Freshness"). Its description says when it's done. Close it when it is. Never create or file into a standing theme.
+- Every issue and PR of the work goes in its milestone: the tracking issue, each batch PR, and every follow-up filed from them.
+- An issue that fits no discrete milestone stays without one; don't park it in a near fit.
 
 The team board is an org-level GitHub Project with a Status field (Backlog, Up Next, In Progress, Done). Move issues with `scripts/board.sh set <issue> "<Status>"` (or `add <issue>`), which holds the project's IDs. It calls the board directly from a local session and through `.github/workflows/boardMove.yml` from a cloud one; that workflow's header lists the GitHub App it needs. Closing an issue moves it to Done through the project's "Item closed" workflow.
 

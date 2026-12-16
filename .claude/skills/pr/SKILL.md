@@ -204,6 +204,8 @@ echo "$out"
 
 **Linked issue.** Keep any closing keyword (`Closes #N`, `Fixes #N` and so on). If there is none, compare the user's open assigned issues (`gh api "repos/{owner}/{repo}/issues?assignee=$GH_USER&state=open"`) with the diff, and add `Closes #N` only when an issue's body clearly matches what the PR does.
 
+**Milestone.** Give the PR the linked issue's milestone (`gh api -X PATCH "repos/{owner}/{repo}/issues/$N" -F milestone=<number>`). If the issue has none and this PR is part of work that spans more than one issue or PR, create the milestone first, following the root `AGENTS.md` ("Work Tracking").
+
 **Preview link (frontend only; omit it otherwise).** Build one deep link on the PR's deploy preview that lands directly on the changed UI, including any param that opens the card, panel or modal the PR touches. `frontend/AGENTS.md` gives the preview URL pattern and where routes are defined. Save it at once so it can't drift:
 
 ```bash
