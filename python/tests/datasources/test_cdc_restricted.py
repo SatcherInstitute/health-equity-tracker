@@ -272,10 +272,10 @@ def testWriteToBqAgeNational(mock_bq: mock.MagicMock, mock_csv: mock.MagicMock):
     assert mock_bq.call_args_list[0].args[2] == "age_national_cumulative"
     assert mock_bq.call_args_list[1].args[2] == "age_national_historical"
 
-    # The cumulative table sums every month, the historical one drops the partial latest month
+    # Both tables end at the last complete month; the partial latest month isn't claimed
     covid_topics = ["covid_cases", "covid_deaths", "covid_hosp", "covid_population"]
     cumulative_meta = mock_bq.call_args_list[0].kwargs["table_meta"]
-    assert cumulative_meta == {"topics": {t: {"min": "2021-01", "max": "2024-05"} for t in covid_topics}}
+    assert cumulative_meta == {"topics": {t: {"min": "2021-01", "max": "2021-01"} for t in covid_topics}}
     historical_meta = mock_bq.call_args_list[1].kwargs["table_meta"]
     assert historical_meta == {"topics": {t: {"min": "2021-01", "max": "2021-01"} for t in covid_topics}}
 

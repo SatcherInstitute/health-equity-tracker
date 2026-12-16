@@ -262,10 +262,12 @@ class CDCRestrictedData(DataSource):
 
 
 def cumulative_time_periods(df_cumulative: pd.DataFrame, df_monthly: pd.DataFrame) -> TopicTimePeriods:
-    """Each topic's months for a cumulative table, which sums every month of the source rows,
-    so every topic in it spans the first to the last month of those rows."""
-    months = df_monthly[std_col.TIME_PERIOD_COL].dropna()
-    span = {"min": months.min(), "max": months.max()}
+    """Each topic's months for a cumulative table, which sums every month of the source rows.
+    The range ends at the last complete month: the latest month is partial, so the historical
+    tables drop it (see `generate_breakdown`) and the footer shouldn't claim it either."""
+    months = sorted(df_monthly[std_col.TIME_PERIOD_COL].dropna().unique())
+    complete_months = months[:-1] or months
+    span = {"min": complete_months[0], "max": complete_months[-1]}
     return {
         prefix: dict(span)
         for prefix in COVID_TOPIC_PREFIXES
