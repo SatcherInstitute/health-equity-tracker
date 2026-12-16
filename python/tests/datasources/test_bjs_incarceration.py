@@ -336,11 +336,11 @@ def testWriteToBqNetworkCalls(
     assert mock_zip.call_count == 2
 
     (df_age_national, _, table_name_age_national) = mock_bq.call_args_list[0].args
-    # prison from Prisoners in 2020, jail from the 2019 Census of Jails, population from the current ACS
+    # prison from Prisoners in 2020, jail from the 2019 Census of Jails; the population share carries their years
     assert mock_bq.call_args_list[0].kwargs["table_meta"] == {
         "topics": {
             "confined_children": {"min": "2019", "max": "2020"},
-            "incarceration": {"min": "2024", "max": "2024"},
+            "incarceration": {"min": "2019", "max": "2020"},
             "jail": {"min": "2019", "max": "2019"},
             "prison": {"min": "2020", "max": "2020"},
         }

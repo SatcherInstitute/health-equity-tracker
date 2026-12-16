@@ -101,7 +101,10 @@ def testWriteToBq(
     # Extract and assert table name from BQ call
     actual_df, _dataset, table_name = mock_bq.call_args_list[0].args
     assert mock_bq.call_args_list[0].kwargs["table_meta"] == {
-        "topics": {"acs_vaccinated": {"min": "2024", "max": "2024"}, "vaccinated": {"min": "2022-07", "max": "2022-07"}}
+        "topics": {
+            "acs_vaccinated": {"min": "2022-07", "max": "2022-07"},
+            "vaccinated": {"min": "2022-07", "max": "2022-07"},
+        }
     }
     assert table_name == "race_and_ethnicity_state_current"
 

@@ -9,7 +9,7 @@ from ingestion.dataset_utils import (
     generate_pct_share_col_with_unknowns,
     generate_pct_share_col_without_unknowns,
 )
-from ingestion.merge_utils import ACS_CURRENT_YEAR, merge_state_ids, merge_pop_numbers
+from ingestion.merge_utils import merge_state_ids, merge_pop_numbers
 from ingestion.bjs_utils import (
     standardize_table_2_df,
     standardize_table_10_df,
@@ -283,12 +283,14 @@ def post_process(df, breakdown, geo, children_tables):
 
 
 # Prisoners in 2020 (BJS_PRISONERS_ZIP) and the Census of Jails, midyear 2019 (BJS_CENSUS_OF_JAILS_ZIP).
-# Confined children sum both; the incarceration population share comes from the current ACS.
+# Confined children sum both. The incarceration population share (current ACS) is the comparison
+# for the prison and jail shares, so it carries their years: a footer dates the outcome data,
+# and the methodology notes the population year.
 BJS_TOPIC_YEARS = {
     std_col.PRISON_PREFIX: {"min": "2020", "max": "2020"},
     std_col.JAIL_PREFIX: {"min": "2019", "max": "2019"},
     std_col.CHILDREN_PREFIX: {"min": "2019", "max": "2020"},
-    std_col.INCARCERATION_PREFIX: {"min": ACS_CURRENT_YEAR, "max": ACS_CURRENT_YEAR},
+    std_col.INCARCERATION_PREFIX: {"min": "2019", "max": "2020"},
 }
 
 

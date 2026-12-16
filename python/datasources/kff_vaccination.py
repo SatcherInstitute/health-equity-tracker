@@ -5,7 +5,7 @@ import ingestion.standardized_columns as std_col
 from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util, github_util
 from ingestion.dataset_utils import declared_table_meta, generate_pct_rate_col
-from ingestion.merge_utils import ACS_CURRENT_YEAR, merge_state_ids, merge_pop_numbers
+from ingestion.merge_utils import merge_state_ids, merge_pop_numbers
 from ingestion.constants import STATE_LEVEL, RACE, CURRENT
 
 BASE_KFF_URL_TOTALS_STATE = (
@@ -72,12 +72,13 @@ AAPI_STATES = {
 KFF_TERRITORIES = ["Guam", "Puerto Rico", "Northern Mariana Islands"]
 VACCINATED_FIRST_DOSE = "one_dose"
 
-# KFF's last vaccination rate and share files are dated 2022-07-11; its population distribution
-# is from 2021-11, a population year that can differ from its topic's (#5446). The ACS population
-# share is its own topic.
+# KFF's last vaccination rate and share files are dated 2022-07-11. The population shares they
+# are compared against (KFF's from 2021-11, and the current ACS) carry the vaccination month:
+# a footer dates the outcome data, and the methodology notes the population year.
+KFF_VACCINATION_MONTH = {"min": "2022-07", "max": "2022-07"}
 KFF_TOPIC_YEARS = {
-    "vaccinated": {"min": "2022-07", "max": "2022-07"},
-    std_col.ACS_VACCINATED_POP_PCT.removesuffix("_pop_pct"): {"min": ACS_CURRENT_YEAR, "max": ACS_CURRENT_YEAR},
+    "vaccinated": KFF_VACCINATION_MONTH,
+    "acs_vaccinated": KFF_VACCINATION_MONTH,
 }
 
 
