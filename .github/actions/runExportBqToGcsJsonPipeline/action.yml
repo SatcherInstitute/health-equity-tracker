@@ -65,6 +65,10 @@ runs:
           if [ $HTTP_STATUS -lt 400 ]; then
             echo "Success: Service request completed with status code $HTTP_STATUS"
             cat response.txt
+            # A 200 body is a warning the export carried on past, e.g. a table without metadata
+            if [ -s response.txt ]; then
+              echo "::warning title=Exporter warning (${{ inputs.dataset_name }})::$(tr '\n' ' ' < response.txt)"
+            fi
             exit 0
           else
             # Check for scaling-related error messages in response
