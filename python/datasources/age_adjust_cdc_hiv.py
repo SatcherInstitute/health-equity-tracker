@@ -95,9 +95,10 @@ class AgeAdjustCDCHiv(DataSource):
             if std_col.TIME_PERIOD_COL in df.columns:
                 col_types[std_col.TIME_PERIOD_COL] = BQ_STRING
 
-            # TODO(#5426): give this source topic prefixes and pass its table metadata
+            # carries its source table's years; the age-adjusted ratio belongs to hiv_deaths
+            table_meta = gcs_to_bq_util.load_table_meta_from_bigquery("cdc_hiv_data", only_race_source)
 
-            gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=col_types, table_meta=None)
+            gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=col_types, table_meta=table_meta)
 
     def generate_age_adjustment(self, geo):
         race_age_df = gcs_to_bq_util.load_df_from_bigquery(

@@ -26,12 +26,17 @@ def _load_df_from_bigquery(*args, **kwargs):
     return race_age_df
 
 
+SOURCE_TABLE_META = {"topics": {"hiv_deaths": {"min": "2022", "max": "2022"}}}
+
+
 # Integration tests
+@mock.patch("ingestion.gcs_to_bq_util.load_table_meta_from_bigquery", return_value=SOURCE_TABLE_META)
 @mock.patch("ingestion.gcs_to_bq_util.add_df_to_bq", return_value=None)
 @mock.patch("ingestion.gcs_to_bq_util.load_df_from_bigquery", side_effect=_load_df_from_bigquery)
 def testWriteToBq(
     mock_race_age: mock.MagicMock,
     mock_bq: mock.MagicMock,
+    mock_meta: mock.MagicMock,
 ):
     adjust = AgeAdjustCDCHiv()
     kwargs = {
@@ -76,3 +81,11 @@ def testWriteToBq(
     # the current race tables carry time_period, so it must survive the merge and stay STRING
     for call in mock_bq.call_args_list:
         assert call[1]["column_types"]["time_period"] == "STRING"
+
+    # each age-adjusted table carries its source race table's years
+    assert [call.args for call in mock_meta.call_args_list] == [
+        ("cdc_hiv_data", "race_and_ethnicity_national_current"),
+        ("cdc_hiv_data", "race_and_ethnicity_state_current"),
+    ]
+    for call in mock_bq.call_args_list:
+        assert call.kwargs["table_meta"] == SOURCE_TABLE_META

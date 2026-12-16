@@ -7,9 +7,11 @@ from unittest import mock
 from pandas._testing import assert_frame_equal
 
 from datasources.acs_population import (  # type: ignore
+    ACS_URLS_MAP,
     ACSPopulationIngester,
     GENERATE_NATIONAL_DATASET,
 )
+from ingestion.merge_utils import ACS_CURRENT_YEAR, ACS_EARLIEST_YEAR
 from ingestion import gcs_to_bq_util
 from test_utils import get_acs_metadata_as_json
 
@@ -241,6 +243,10 @@ def testWriteToBqRaceAppend2024(mock_bq: mock.MagicMock, mock_cache: mock.MagicM
     expected_time_series_append_df = pd.read_csv(GOLDEN_DATA_RACE_TIME_SERIES_APPEND, dtype=DTYPE)
     assert_frame_equal(time_series_append_df, expected_time_series_append_df, check_like=True)
 
+    # The current year writes the current table's year and the historical table's full range
+    assert mock_bq.call_args_list[0][1]["table_meta"] == {"topics": {"population": {"min": "2024", "max": "2024"}}}
+    assert mock_bq.call_args_list[1][1]["table_meta"] == {"topics": {"population": {"min": "2009", "max": "2024"}}}
+
 
 @mock.patch("ingestion.census.fetch_acs_metadata", return_value=get_acs_metadata_as_json(2009))
 @mock.patch("ingestion.gcs_to_bq_util.load_values_as_df", side_effect=_load_values_as_df)
@@ -258,6 +264,10 @@ def testWriteToBqSexAgeRaceOverwrite2009(
     time_series_overwrite_df = mock_bq.call_args_list[1][0][0]
     expected_time_series_overwrite_df = pd.read_csv(GOLDEN_DATA_SEX_AGE_RACE_TIME_SERIES_OVERWRITES, dtype=DTYPE)
     assert_frame_equal(time_series_overwrite_df, expected_time_series_overwrite_df, check_like=True)
+
+    # Only the current year writes the historical table's years
+    for call in mock_bq.call_args_list:
+        assert call[1]["table_meta"] is None
 
 
 @mock.patch("ingestion.census.fetch_acs_metadata", return_value=get_acs_metadata_as_json(2024))
@@ -396,3 +406,10 @@ def testUploadToGcsRaisesOnPartialShortfall(mock_upload: mock.MagicMock, _mock_m
     with pytest.raises(RuntimeError, match=r"pre-cache wrote \d+/\d+"):
         ingester.upload_to_gcs("some-bucket")
     assert mock_upload.call_count > 1
+
+
+def testHistoricalRangeConstantsSpanEveryYear():
+    # The current year's run declares the historical range from these constants, so they
+    # must be the earliest and latest years the DAG writes
+    assert min(ACS_URLS_MAP) == ACS_EARLIEST_YEAR
+    assert max(ACS_URLS_MAP) == ACS_CURRENT_YEAR

@@ -2,10 +2,11 @@ import ingestion.standardized_columns as std_col
 from ingestion.standardized_columns import Race
 import pandas as pd  # type: ignore
 from datasources import census_pop_estimates, cdc_restricted_local
-from datasources.cdc_restricted import get_col_types
+from datasources.cdc_restricted import COVID_TOPIC_PREFIXES, get_col_types
 from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util
-from ingestion.dataset_utils import ratio_round_to_None
+from ingestion.dataset_utils import ratio_round_to_None, topic_time_periods
+from ingestion.table_metadata import make_table_meta
 
 from ingestion.constants import (
     NATIONAL_LEVEL,
@@ -24,6 +25,9 @@ AGE_ADJUST_RACES = {
     Race.NHPI_NH.value,
     Race.ASIAN_NH.value,
 }
+
+# Each age-adjusted ratio is its own topic, spanning the months of the topic it adjusts
+AGE_ADJUSTED_TOPIC_SOURCES = {"death_ratio": std_col.COVID_DEATH_PREFIX, "hosp_ratio": std_col.COVID_HOSP_PREFIX}
 
 EXPECTED_HOSPS = "expected_hosps"
 EXPECTED_DEATHS = "expected_deaths"
@@ -62,9 +66,19 @@ class AgeAdjustCDCRestricted(DataSource):
                 column_types[std_col.COVID_DEATH_RATIO_AGE_ADJUSTED] = "FLOAT"
                 self.clean_frame_column_names(df)
 
-                # TODO(#5426): give this source topic prefixes and pass its table metadata
+                if time_series:
+                    time_periods = topic_time_periods(df, COVID_TOPIC_PREFIXES + list(AGE_ADJUSTED_TOPIC_SOURCES))
+                else:
+                    # the cumulative table has no months, so it carries its source table's
+                    time_periods = gcs_to_bq_util.load_table_meta_from_bigquery("cdc_restricted_data", only_race)[
+                        "topics"
+                    ]
+                    for ratio_prefix, source_prefix in AGE_ADJUSTED_TOPIC_SOURCES.items():
+                        time_periods[ratio_prefix] = time_periods[source_prefix]
 
-                gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types, table_meta=None)
+                gcs_to_bq_util.add_df_to_bq(
+                    df, dataset, table_name, column_types=column_types, table_meta=make_table_meta(time_periods)
+                )
 
     def generate_age_adjustment(self, geo, time_series):
         print(f"age adjusting {geo} with time_series= {time_series}")

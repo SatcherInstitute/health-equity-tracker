@@ -34,3 +34,19 @@ def make_table_meta(topics: TopicTimePeriods) -> TableMeta:
 def to_table_description(table_meta: Optional[TableMeta]) -> Optional[str]:
     """Serializes table metadata for the BigQuery table description."""
     return None if table_meta is None else json.dumps(table_meta, sort_keys=True)
+
+
+def from_table_description(description: Optional[str]) -> TableMeta:
+    """Reads table metadata back from a BigQuery table description, for a table derived
+    from another one (e.g. an age-adjusted table carries its source table's years).
+
+    Raises:
+        ValueError: when the description holds no table metadata
+    """
+    try:
+        topics = json.loads(description or "").get("topics")
+    except (ValueError, AttributeError):
+        topics = None
+    if not topics:
+        raise ValueError(f"Table description holds no table metadata: {description!r}")
+    return make_table_meta(topics)

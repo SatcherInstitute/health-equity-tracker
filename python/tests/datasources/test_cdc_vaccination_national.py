@@ -46,6 +46,9 @@ def testWriteToBqRace(mock_bq: mock.MagicMock, mock_csv: mock.MagicMock):
     #
     df, _, table_name = mock_bq.call_args_list[0][0]
     assert table_name == "race_and_ethnicity_national_current"
+    assert mock_bq.call_args_list[0][1]["table_meta"] == {
+        "topics": {"vaccinated": {"min": "2021-12", "max": "2021-12"}}
+    }
 
     assert_frame_equal(
         df,

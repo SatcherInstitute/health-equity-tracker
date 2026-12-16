@@ -20,8 +20,10 @@ from ingestion.dataset_utils import (
     generate_per_100k_col,
     generate_pct_share_col_with_unknowns,
     generate_pct_rel_inequity_col,
+    topic_time_periods,
     zero_out_pct_rel_inequity,
 )
+from ingestion.table_metadata import TopicTimePeriods, make_table_meta
 
 DC_COUNTY_FIPS = "11001"
 
@@ -35,6 +37,9 @@ COVID_CONDITION_TO_PREFIX = {
     std_col.COVID_HOSP_Y: std_col.COVID_HOSP_PREFIX,
     std_col.COVID_DEATH_Y: std_col.COVID_DEATH_PREFIX,
 }
+
+# covid_population_pct is the population share the case, hosp and death shares compare against
+COVID_TOPIC_PREFIXES = list(COVID_CONDITION_TO_PREFIX.values()) + ["covid_population"]
 
 COVID_RATES_TO_PCT_REL_INEQUITY_MAP = {}
 for prefix in COVID_CONDITION_TO_PREFIX.values():
@@ -97,10 +102,13 @@ class CDCRestrictedData(DataSource):
             table_name = f"{demo}_{geo}"
             if time_series:
                 table_name += "_historical"
+                time_periods = topic_time_periods(df, COVID_TOPIC_PREFIXES)
             else:
                 table_name += "_cumulative"
-            # TODO(#5426): give this source topic prefixes and pass its table metadata
-            gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types, table_meta=None)
+                time_periods = cumulative_time_periods(df, df_from_gcs)
+            gcs_to_bq_util.add_df_to_bq(
+                df, dataset, table_name, column_types=column_types, table_meta=make_table_meta(time_periods)
+            )
 
         # Only do this once, open to a less weird way of doing this
         if demo == std_col.RACE_OR_HISPANIC_COL:
@@ -133,7 +141,7 @@ class CDCRestrictedData(DataSource):
                         column_types[col] = "FLOAT"
 
                 print(f"uploading {table_name}")
-                # TODO(#5426): give this source topic prefixes and pass its table metadata
+                # an age-adjustment input the frontend never reads
                 gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types, table_meta=None)
 
     def generate_breakdown(self, df, demo, geo, time_series):
@@ -251,6 +259,20 @@ class CDCRestrictedData(DataSource):
         end = time.time()
         print("took", round(end - start, 2), f"seconds to process {demo} {geo}")
         return df
+
+
+def cumulative_time_periods(df_cumulative: pd.DataFrame, df_monthly: pd.DataFrame) -> TopicTimePeriods:
+    """Each topic's months for a cumulative table, which sums every month of the source rows.
+    The range ends at the last complete month: the latest month is partial, so the historical
+    tables drop it (see `generate_breakdown`) and the footer shouldn't claim it either."""
+    months = sorted(df_monthly[std_col.TIME_PERIOD_COL].dropna().unique())
+    complete_months = months[:-1] or months
+    span = {"min": complete_months[0], "max": complete_months[-1]}
+    return {
+        prefix: dict(span)
+        for prefix in COVID_TOPIC_PREFIXES
+        if any(col.startswith(prefix) for col in df_cumulative.columns)
+    }
 
 
 def null_out_dc_county_rows(df):

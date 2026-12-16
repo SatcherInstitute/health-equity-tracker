@@ -50,6 +50,7 @@ Every `_current` table is built with `dataset_utils.build_current_table(df, topi
 
 - **Current tables** pass the years `build_current_table` returns. `get_timeview_df_and_cols` and `generate_time_df_with_cols_and_types` return the metadata as their third value.
 - **Historical tables** pass `dataset_utils.topic_time_periods(df, topic_prefixes)`: each topic's first and last year with data.
+- **Derived tables** without their own years (e.g. the age-adjusted tables) carry their source table's metadata, read back with `gcs_to_bq_util.load_table_meta_from_bigquery`.
 - **`table_meta=None`** only for a table the frontend never reads, or a source not yet given topic prefixes (marked `TODO(#5426)`). #5426's last step gives every source prefixes and makes an exported table without metadata fail the export.
 - **Parallel appends** (`overwrite=False`) to one table pass `table_meta=None`, which keeps the table's description, and the source's last writer sets the full range. Writing it from each parallel job fails with a BigQuery `412`. ACS condition's historical tables follow this: only the current year's run writes their years.
 

@@ -16,6 +16,7 @@ from ingestion.dataset_utils import (
     generate_pct_share_col_without_unknowns,
 )
 from ingestion.merge_utils import ACS_EARLIEST_YEAR, ACS_CURRENT_YEAR
+from ingestion.table_metadata import make_table_meta
 
 ACS_URLS_MAP = {
     ACS_EARLIEST_YEAR: "https://api.census.gov/data/2009/acs/acs5",
@@ -38,6 +39,9 @@ ACS_URLS_MAP = {
 # ACS_CURRENT_YEAR must resolve to an entry above — a dict key collision here (e.g. if
 # ACS_CURRENT_YEAR is bumped to "2023"/"2024" without checking) would silently point the
 # "current" write path at the wrong URL, since the string literal keys above always win.
+# Every population table has one topic: population and population_pct
+POPULATION_TOPIC = std_col.POPULATION_COL
+
 assert ACS_URLS_MAP.get(ACS_CURRENT_YEAR, "").endswith(
     f"{ACS_CURRENT_YEAR}/acs/acs5"
 ), f"ACS_CURRENT_YEAR={ACS_CURRENT_YEAR!r} has no matching entry in ACS_URLS_MAP"
@@ -432,9 +436,13 @@ class ACSPopulationIngester:
 
                 # write the default single year table without a time_period col
                 # to maintain existing merge_util functionality
-                # TODO(#5426): give this source topic prefixes and pass its table metadata
+                current_years = {"min": ACS_CURRENT_YEAR, "max": ACS_CURRENT_YEAR}
                 gcs_to_bq_util.add_df_to_bq(
-                    df_single_year, dataset, f"{table_name}_current", column_types=column_types, table_meta=None
+                    df_single_year,
+                    dataset,
+                    f"{table_name}_current",
+                    column_types=column_types,
+                    table_meta=make_table_meta({POPULATION_TOPIC: current_years}),
                 )
 
             # TIME SERIES TABLE
@@ -448,14 +456,19 @@ class ACSPopulationIngester:
             if std_col.POPULATION_PCT_COL in df_for_time_series.columns:
                 float_cols.append(std_col.POPULATION_PCT_COL)
             column_types = gcs_to_bq_util.get_bq_column_types(df_for_time_series, float_cols=float_cols)
-            # TODO(#5426): give this source topic prefixes and pass its table metadata
+            # The DAG appends years in parallel batches, so only the current year, which runs
+            # last and alone, writes the table's years; the other appends keep the description
+            historical_meta = None
+            if self.year == ACS_CURRENT_YEAR:
+                historical_years = {"min": ACS_EARLIEST_YEAR, "max": ACS_CURRENT_YEAR}
+                historical_meta = make_table_meta({POPULATION_TOPIC: historical_years})
             gcs_to_bq_util.add_df_to_bq(
                 df_for_time_series,
                 dataset,
                 f"{table_name}_historical",
                 column_types=column_types,
                 overwrite=overwrite,
-                table_meta=None,
+                table_meta=historical_meta,
             )
 
     def build_frames_for_this_year(self, gcs_bucket: str):

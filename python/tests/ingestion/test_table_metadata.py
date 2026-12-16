@@ -1,6 +1,6 @@
 import json
 import pytest
-from ingestion.table_metadata import make_table_meta, to_table_description
+from ingestion.table_metadata import from_table_description, make_table_meta, to_table_description
 
 
 def test_make_table_meta_sorts_topics():
@@ -26,3 +26,14 @@ def test_to_table_description():
     meta = make_table_meta({"topic": {"min": "2019", "max": "2022"}})
     assert json.loads(to_table_description(meta)) == meta
     assert to_table_description(None) is None
+
+
+def test_from_table_description_round_trips():
+    table_meta = make_table_meta({"covid_cases": {"min": "2020-01", "max": "2024-05"}})
+    assert from_table_description(to_table_description(table_meta)) == table_meta
+
+
+@pytest.mark.parametrize("description", [None, "", "a hand-written note", '{"topics": {}}'])
+def test_from_table_description_rejects_missing_metadata(description):
+    with pytest.raises(ValueError):
+        from_table_description(description)
