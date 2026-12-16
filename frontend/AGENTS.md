@@ -273,4 +273,5 @@ Flag params are **stripped from the URL** once read, because `setMadLibWithParam
 | Generated token files | `src/styles/tokens/` (gitignored) |
 | Geography topojson source + split script | `scripts/geo/` |
 | Generated geography files | `src/assets/geo/` (gitignored, except `place-index.json`) |
+| Display names the Go server uses for link previews (written to `build/share-meta.json` after `vite build`; see `server/AGENTS.md` → Link previews) | `scripts/share-meta/build-share-meta.ts` |
 | Committed place index + refresh script | `src/assets/geo/place-index.json`, `scripts/geo/build-place-index.ts` (`npm run places:refresh`) |
