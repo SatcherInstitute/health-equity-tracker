@@ -8,6 +8,9 @@ from ingestion import gcs_to_bq_util
 from datasources.acs_condition import (
     AcsCondition,
     ACS_ITEMS_2022_AND_LATER,
+    ACS_URLS_MAP,
+    CURRENT_ACS_CONDITION_YEAR,
+    EARLIEST_ACS_CONDITION_YEAR,
     HEALTH_INSURANCE_RACE_TO_CONCEPT_TITLE,
 )
 
@@ -425,3 +428,10 @@ def testUploadToGcsRaisesOnPartialShortfall(mock_upload: mock.MagicMock):
     with pytest.raises(RuntimeError, match=r"pre-cache wrote \d+/\d+"):
         condition.upload_to_gcs("some-bucket", year="2024")
     assert mock_upload.call_count > 1
+
+
+def testHistoricalRangeConstantsSpanEveryYear():
+    # The current year's run declares the historical range from these constants, so they
+    # must be the earliest and latest years the DAG writes
+    assert min(ACS_URLS_MAP) == EARLIEST_ACS_CONDITION_YEAR
+    assert max(ACS_URLS_MAP) == CURRENT_ACS_CONDITION_YEAR
