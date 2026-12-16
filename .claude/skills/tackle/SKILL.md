@@ -73,7 +73,14 @@ If the issue is a promised follow-up from an earlier PR, that PR is the pattern 
 - This repo is public. Describe security-related work as neutral hardening, not as a vulnerability.
 - Merging deploys to dev, not production (root `AGENTS.md`).
 
-Summarize what you found in two or three sentences.
+**Milestone.** Apply the milestone rules in the root `AGENTS.md` ("Work Tracking"). If the issue has no milestone and either the related issues and PRs you found are the same piece of work or the issue will ship as more than one PR, create the milestone now and file the issue, those related items and later PRs in it.
+
+```bash
+gh api 'repos/{owner}/{repo}/milestones' -f title='<what it delivers>' -f description='<what done means>' -q .number
+gh api -X PATCH "repos/{owner}/{repo}/issues/<n>" -F milestone=<milestone_number> > /dev/null
+```
+
+Summarize what you found in two or three sentences, including the milestone.
 
 ---
 

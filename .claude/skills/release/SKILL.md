@@ -1,7 +1,7 @@
 ---
 name: release
 model: sonnet
-description: Cut a production release. Runs pre-flight checks, picks the next tag, gets the user's go-ahead, publishes the GitHub release, watches the prod deploy, smoke-tests prod with Playwright, then starts the nightly E2E run. Use when the user wants to ship a release, or runs /release.
+description: Cut a production release. Runs pre-flight checks, picks the next tag, gets the user's go-ahead, publishes the GitHub release, watches the prod deploy, smoke-tests prod with Playwright, then starts the nightly E2E run and closes milestones the release finished. Use when the user wants to ship a release, or runs /release.
 ---
 
 # /release
@@ -122,13 +122,34 @@ gh run list --workflow e2eScheduled.yml --limit 1 --json url -q '.[0].url'
 
 ---
 
-## Step 8: Summary
+## Step 8: Close finished milestones
+
+A milestone is finished once its work is on production. Find the open milestones of the PRs this release shipped that have no open issues or PRs left:
+
+```bash
+git fetch --tags --quiet
+for pr in $(git log --format=%s "$DIFF_BASE..$NEW_TAG" | grep -oE '[(]#[0-9]+[)]$' | tr -d '(#)'); do
+  gh api "repos/{owner}/{repo}/issues/$pr" \
+    -q 'select(.milestone.state == "open" and .milestone.open_issues == 0) | "\(.milestone.number)\t\(.milestone.title)\t\(.milestone.description)"'
+done | sort -u
+```
+
+Close each one without asking, unless its description names an end state this release doesn't meet (a DAG rerun, a follow-up on another system); list those for the user instead.
+
+```bash
+gh api -X PATCH "repos/{owner}/{repo}/milestones/<number>" -f state=closed -q .title
+```
+
+---
+
+## Step 9: Summary
 
 ```
 Release: <tag> (<release URL>)
 Prod deploy: completed
 Prod smoke: <passed>/<total>
 Nightly E2E: <run URL>
+Milestones closed: <titles or none> (left open: <titles and why, or none>)
 
 What's Changed:
 <the release notes' list>

@@ -97,6 +97,8 @@ Look through the PR body, the diff and Step 4 for deferred work: "follow-up", "o
 gh api "repos/{owner}/{repo}/issues/<n>/assignees" -f "assignees[]=$GH_USER" > /dev/null && scripts/board.sh set <n> "Up Next"
 ```
 
+File each new follow-up issue in the merged PR's milestone. If the PR has none, a follow-up makes the work span more than one item, so create a milestone for the PR and its follow-ups following the root `AGENTS.md` ("Work Tracking").
+
 If nothing reads as a follow-up, say so in one line.
 
 ---

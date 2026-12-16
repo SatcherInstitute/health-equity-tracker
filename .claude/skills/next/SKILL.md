@@ -224,7 +224,7 @@ After the recommendation, scan for obvious cleanup. Do what is clearly correct w
 
 **Do without asking:**
 
-- Add a milestone to an issue when the fit is unambiguous from the title and the milestone description:
+- Add a milestone to an issue when the issue is clearly part of that milestone's work, as its description states. A milestone is a discrete piece of work, never a theme (root `AGENTS.md`, "Work Tracking"); an issue that fits none stays without one:
 
   ```bash
   gh api 'repos/{owner}/{repo}/issues/<number>' -X PATCH -F milestone=<milestone_number>
@@ -238,6 +238,7 @@ After the recommendation, scan for obvious cleanup. Do what is clearly correct w
 - An open issue filed under a closed milestone (move it to an open milestone, or clear it?).
 - A drifting issue that clearly belongs in an existing milestone, or that looks obsolete (close it?).
 - A stalled milestone whose remaining issues look blocked or obsolete (close or re-scope it?).
-- A pattern in drifting issues that suggests a missing milestone.
+- A pattern in drifting issues that suggests a missing milestone: issues that make up one discrete piece of work.
+- An open milestone that is a standing theme rather than one piece of work (close it and regroup its issues?).
 
 Do not mention cleanup if there is nothing to do.
