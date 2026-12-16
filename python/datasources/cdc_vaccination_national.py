@@ -1,6 +1,7 @@
 import pandas as pd  # type: ignore
 from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util
+from ingestion.table_metadata import make_table_meta
 from ingestion.standardized_columns import Race
 from ingestion import standardized_columns as std_col
 from ingestion.merge_utils import merge_pop_numbers
@@ -65,6 +66,9 @@ ALLS = {std_col.ALL_VALUE, Race.ALL.value}
 
 BASE_CDC_URL = "https://data.cdc.gov/resource/km4m-vcsb.json"
 
+# Every vaccination column starts with it: vaccinated_pct_rate, vaccinated_pct_share, ...
+VACCINATED_TOPIC = "vaccinated"
+
 
 class CDCVaccinationNational(DataSource):
     @staticmethod
@@ -92,8 +96,9 @@ class CDCVaccinationNational(DataSource):
             float_cols = [std_col.VACCINATED_PCT_RATE, std_col.VACCINATED_PCT_SHARE, std_col.VACCINATED_POP_PCT]
             col_types = gcs_to_bq_util.get_bq_column_types(breakdown_df, float_cols)
             table_id = gcs_to_bq_util.make_bq_table_id(demographic, NATIONAL_LEVEL, CURRENT)
-            # TODO(#5426): give this source topic prefixes and pass its table metadata
-            gcs_to_bq_util.add_df_to_bq(breakdown_df, dataset, table_id, column_types=col_types, table_meta=None)
+            gcs_to_bq_util.add_df_to_bq(
+                breakdown_df, dataset, table_id, column_types=col_types, table_meta=snapshot_table_meta(latest_date)
+            )
 
     def generate_breakdown(self, demographic, df):
         demo_col = std_col.RACE_CATEGORY_ID_COL if demographic == std_col.RACE_OR_HISPANIC_COL else demographic
@@ -142,3 +147,10 @@ class CDCVaccinationNational(DataSource):
             std_col.swap_race_id_col_for_names_col(df)
 
         return df
+
+
+def snapshot_table_meta(snapshot_date: str):
+    """The table holds one snapshot of cumulative vaccinations, so its one topic covers the
+    snapshot's month (e.g. '2023-03' from '2023-03-15T00:00:00.000')."""
+    month = str(snapshot_date)[:7]
+    return make_table_meta({VACCINATED_TOPIC: {"min": month, "max": month}})

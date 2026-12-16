@@ -53,6 +53,11 @@ def test_write_to_bq_alls_county(mock_csv: mock.MagicMock, mock_bq: mock.MagicMo
     assert years["12086"] == "2022"
     assert years["13063"] == "2023"
 
+    # the topic spans the years of every state's latest release
+    assert mock_bq.call_args_list[0][1]["table_meta"] == {
+        "topics": {"lack_reliable_transportation": {"min": "2022", "max": "2023"}}
+    }
+
     # actual_df.to_csv(os.path.join(GOLDEN_DIR, table_name + ".csv"), index=False)
     assert_frame_equal(actual_df, load_golden_df(GOLDEN_DIR, table_name, EXP_DTYPE), check_like=True)
 

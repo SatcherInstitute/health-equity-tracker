@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from io import BytesIO, StringIO
 from typing import List, Optional
 from ingestion.constants import BQ_STRING, BQ_FLOAT
-from ingestion.table_metadata import TableMeta, to_table_description
+from ingestion.table_metadata import TableMeta, from_table_description, to_table_description
 import numpy as np
 from ingestion.het_types import (
     TIME_VIEW_TYPE,
@@ -437,6 +437,16 @@ def load_df_from_bigquery(dataset, table_name, dtype=None) -> pd.DataFrame:
     table = client.get_table(table_id)
 
     return client.list_rows(table).to_dataframe(dtypes=dtype)
+
+
+def load_table_meta_from_bigquery(dataset, table_name) -> TableMeta:
+    """Loads the table metadata `add_df_to_bq` stored as a table's description.
+
+    dataset: The BigQuery dataset holding the table.
+    table_name: The BigQuery table whose metadata to read."""
+    client = bigquery.Client()
+    table = client.get_table(client.dataset(dataset).table(table_name))
+    return from_table_description(table.description)
 
 
 def load_values_as_json(gcs_bucket, filename):

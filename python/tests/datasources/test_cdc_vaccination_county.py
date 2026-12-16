@@ -34,6 +34,10 @@ def testWriteToBq(mock_bq: mock.MagicMock, mock_csv: mock.MagicMock):
     actual_df, _, table_name = mock_bq.call_args_list[0].args
 
     assert table_name == "alls_county_current"
+    # one snapshot of cumulative vaccinations, so its month
+    assert mock_bq.call_args_list[0].kwargs["table_meta"] == {
+        "topics": {"vaccinated": {"min": "2021-08", "max": "2021-08"}}
+    }
 
     expected_df = load_golden_df(GOLDEN_DIR, table_name, EXP_DTYPE)
 

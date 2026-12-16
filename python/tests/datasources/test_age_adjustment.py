@@ -1,4 +1,5 @@
 # pylint: disable=unused-argument
+import copy
 from unittest import mock
 import os
 import pandas as pd
@@ -125,10 +126,22 @@ def testAgeAdjustTimeSeries():
     )
 
 
+# The source tables' metadata, which the cumulative age-adjusted tables carry
+SOURCE_TABLE_META = {
+    "topics": {
+        prefix: {"min": "2020-01", "max": "2024-05"}
+        for prefix in ["covid_cases", "covid_deaths", "covid_hosp", "covid_population"]
+    }
+}
+
+
 # Integration tests
+@mock.patch(
+    "ingestion.gcs_to_bq_util.load_table_meta_from_bigquery", side_effect=lambda *_: copy.deepcopy(SOURCE_TABLE_META)
+)
 @mock.patch("ingestion.gcs_to_bq_util.load_df_from_bigquery", side_effect=get_mock_df_from_bq_as_df)
 @mock.patch("ingestion.gcs_to_bq_util.add_df_to_bq", return_value=None)
-def testWriteToBqState(mock_bq: mock.MagicMock, mock_df: mock.MagicMock):
+def testWriteToBqState(mock_bq: mock.MagicMock, mock_df: mock.MagicMock, mock_meta: mock.MagicMock):
     adjust = AgeAdjustCDCRestricted()
 
     kwargs = {"filename": "test_file.csv", "metadata_table_id": "test_metadata", "table_name": "output_table"}
@@ -146,10 +159,18 @@ def testWriteToBqState(mock_bq: mock.MagicMock, mock_df: mock.MagicMock):
 
     assert_frame_equal(mock_bq.call_args_list[0].args[0], expected_df, check_like=True)
 
+    # The cumulative table carries its source table's months, and each ratio its topic's
+    topics = mock_bq.call_args_list[0].kwargs["table_meta"]["topics"]
+    assert topics["covid_deaths"] == topics["death_ratio"] == {"min": "2020-01", "max": "2024-05"}
+    assert topics["hosp_ratio"] == topics["covid_hosp"]
 
+
+@mock.patch(
+    "ingestion.gcs_to_bq_util.load_table_meta_from_bigquery", side_effect=lambda *_: copy.deepcopy(SOURCE_TABLE_META)
+)
 @mock.patch("ingestion.gcs_to_bq_util.load_df_from_bigquery", side_effect=get_mock_df_from_bq_as_df)
 @mock.patch("ingestion.gcs_to_bq_util.add_df_to_bq", return_value=None)
-def testWriteToBqStateTimeSeries(mock_bq: mock.MagicMock, mock_df: mock.MagicMock):
+def testWriteToBqStateTimeSeries(mock_bq: mock.MagicMock, mock_df: mock.MagicMock, mock_meta: mock.MagicMock):
     adjust = AgeAdjustCDCRestricted()
 
     kwargs = {"filename": "test_file.csv", "metadata_table_id": "test_metadata", "table_name": "output_table"}
@@ -168,9 +189,12 @@ def testWriteToBqStateTimeSeries(mock_bq: mock.MagicMock, mock_df: mock.MagicMoc
     assert_frame_equal(mock_bq.call_args_list[1].args[0], expected_df, check_like=True)
 
 
+@mock.patch(
+    "ingestion.gcs_to_bq_util.load_table_meta_from_bigquery", side_effect=lambda *_: copy.deepcopy(SOURCE_TABLE_META)
+)
 @mock.patch("ingestion.gcs_to_bq_util.load_df_from_bigquery", side_effect=get_mock_df_from_bq_as_df)
 @mock.patch("ingestion.gcs_to_bq_util.add_df_to_bq", return_value=None)
-def testWriteToBqNational(mock_bq: mock.MagicMock, mock_df: mock.MagicMock):
+def testWriteToBqNational(mock_bq: mock.MagicMock, mock_df: mock.MagicMock, mock_meta: mock.MagicMock):
     adjust = AgeAdjustCDCRestricted()
 
     kwargs = {"filename": "test_file.csv", "metadata_table_id": "test_metadata", "table_name": "output_table"}
@@ -194,9 +218,12 @@ def testWriteToBqNational(mock_bq: mock.MagicMock, mock_df: mock.MagicMock):
     )
 
 
+@mock.patch(
+    "ingestion.gcs_to_bq_util.load_table_meta_from_bigquery", side_effect=lambda *_: copy.deepcopy(SOURCE_TABLE_META)
+)
 @mock.patch("ingestion.gcs_to_bq_util.load_df_from_bigquery", side_effect=get_mock_df_from_bq_as_df)
 @mock.patch("ingestion.gcs_to_bq_util.add_df_to_bq", return_value=None)
-def testWriteToBqNationalTimeSeries(mock_bq: mock.MagicMock, mock_df: mock.MagicMock):
+def testWriteToBqNationalTimeSeries(mock_bq: mock.MagicMock, mock_df: mock.MagicMock, mock_meta: mock.MagicMock):
     adjust = AgeAdjustCDCRestricted()
 
     kwargs = {"filename": "test_file.csv", "metadata_table_id": "test_metadata", "table_name": "output_table"}

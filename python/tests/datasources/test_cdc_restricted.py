@@ -29,13 +29,18 @@ def get_cdc_numbers_as_df(*args, **kwargs):
             },
         )
 
-    return pd.read_csv(
+    df = pd.read_csv(
         os.path.join(TEST_DIR, args[1]),
         dtype={
             "state_fips": str,
             "county_fips": str,
         },
     )
+    # Some fixtures hold one month, which the historical tables drop as the partial latest
+    # month; a later copy is dropped instead, so every historical table has rows
+    latest = df[df["time_period"] == df["time_period"].max()]
+    partial_month = latest.assign(time_period="2024-05")
+    return pd.concat([df, partial_month], ignore_index=True)
 
 
 def get_cdc_restricted_by_sex_state_as_df():
@@ -266,6 +271,13 @@ def testWriteToBqAgeNational(mock_bq: mock.MagicMock, mock_csv: mock.MagicMock):
     assert mock_bq.call_count == 2
     assert mock_bq.call_args_list[0].args[2] == "age_national_cumulative"
     assert mock_bq.call_args_list[1].args[2] == "age_national_historical"
+
+    # The cumulative table sums every month, the historical one drops the partial latest month
+    covid_topics = ["covid_cases", "covid_deaths", "covid_hosp", "covid_population"]
+    cumulative_meta = mock_bq.call_args_list[0].kwargs["table_meta"]
+    assert cumulative_meta == {"topics": {t: {"min": "2021-01", "max": "2024-05"} for t in covid_topics}}
+    historical_meta = mock_bq.call_args_list[1].kwargs["table_meta"]
+    assert historical_meta == {"topics": {t: {"min": "2021-01", "max": "2021-01"} for t in covid_topics}}
 
 
 @mock.patch("ingestion.gcs_to_bq_util.load_csv_as_df", side_effect=get_cdc_numbers_as_df)

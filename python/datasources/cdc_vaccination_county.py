@@ -1,5 +1,6 @@
 from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util
+from datasources.cdc_vaccination_national import snapshot_table_meta
 from ingestion.merge_utils import merge_county_names, merge_pop_numbers
 from ingestion.constants import COUNTY_LEVEL, RACE, CURRENT
 from ingestion.dataset_utils import generate_pct_rate_col
@@ -54,9 +55,9 @@ class CDCVaccinationCounty(DataSource):
 
         table_id = gcs_to_bq_util.make_bq_table_id("alls", COUNTY_LEVEL, CURRENT)
 
-        # TODO(#5426): give this source topic prefixes and pass its table metadata
-
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=None)
+        gcs_to_bq_util.add_df_to_bq(
+            df, dataset, table_id, column_types=col_types, table_meta=snapshot_table_meta(latest_date)
+        )
 
 
 def generate_breakdown(df):

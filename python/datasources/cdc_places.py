@@ -32,6 +32,7 @@ Notes:
 import pandas as pd
 from datasources.cdc_cdi import id_cols_first
 from datasources.data_source import DataSource
+from ingestion.table_metadata import make_table_meta
 from ingestion import dataset_utils, gcs_to_bq_util, merge_utils
 from ingestion import standardized_columns as std_col
 from ingestion.constants import COUNTY_LEVEL, CURRENT
@@ -78,8 +79,11 @@ class CDCPlacesData(DataSource):
         col_types = dataset_utils.build_bq_col_types(df)
 
         table_id = gcs_to_bq_util.make_bq_table_id(demo_type, geo_level, CURRENT)
-        # TODO(#5426): give this source topic prefixes and pass its table metadata
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=None)
+        # each topic spans the years its states' latest releases cover
+        time_periods = dataset_utils.topic_time_periods(df, list(MEASURE_TO_PREFIX.values()))
+        gcs_to_bq_util.add_df_to_bq(
+            df, dataset, table_id, column_types=col_types, table_meta=make_table_meta(time_periods)
+        )
 
     def load_release_df(self, file_name: str) -> pd.DataFrame:
         """Returns one release's county crude-prevalence rows."""
