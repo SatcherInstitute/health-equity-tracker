@@ -1,0 +1,333 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"html"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Link previews (#2116). Slack, iMessage, LinkedIn and the rest read a link's
+// Open Graph tags from the HTML the server returns and never run the app, so a
+// client-rendered report can only describe itself through what the server puts
+// in index.html. The server fills in that page's own og:url on every route, and
+// on a report it also fills in the topic, place and demographic the link points
+// at, with a share image drawn for that report.
+//
+// The tags live between two markers in index.html. What sits there in the file
+// is the site-wide default card; it is what the Vite dev server and Netlify
+// previews serve, and what this server falls back to on anything that is not a
+// report it can describe.
+
+const (
+	shareMetaStart    = "<!-- share-meta:start -->"
+	shareMetaEnd      = "<!-- share-meta:end -->"
+	shareMetaFilename = "share-meta.json"
+	exploreDataPath   = "/exploredata"
+	shareImagePath    = "/share-image.png"
+	usaFips           = "00"
+	// Bump when the image design changes, so platforms that cache a card by
+	// its image URL fetch the new one.
+	shareImageVersion = "1"
+)
+
+// shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
+// the same configs the report reads its browser title from.
+type shareMeta struct {
+	Topics map[string]struct {
+		Name               string `json:"name"`
+		DefaultDataType    string `json:"defaultDataType"`
+		DefaultDemographic string `json:"defaultDemographic"`
+	} `json:"topics"`
+	DataTypes map[string]struct {
+		Name  string `json:"name"`
+		Topic string `json:"topic"`
+	} `json:"dataTypes"`
+	Places       map[string]string `json:"places"`
+	Demographics map[string]string `json:"demographics"`
+}
+
+// The default card, read from the index.html markers so the defaults are
+// written down in one place.
+type shareDefaults struct {
+	title, description, image, imageAlt string
+}
+
+// shareSite is everything read from the build once per static dir. The build is
+// immutable for the life of the process, so there is nothing to invalidate.
+type shareSite struct {
+	index    []byte // index.html as built
+	start    int    // byte offsets of the marker region, -1 when absent
+	end      int
+	defaults shareDefaults
+	meta     *shareMeta // nil when the build has no share-meta.json
+}
+
+var shareSites sync.Map // staticDir -> *shareSite
+
+func loadShareSite(staticDir string) (*shareSite, error) {
+	if v, ok := shareSites.Load(staticDir); ok {
+		return v.(*shareSite), nil
+	}
+	index, err := os.ReadFile(filepath.Join(staticDir, "index.html"))
+	if err != nil {
+		return nil, err
+	}
+	site := &shareSite{index: index, start: -1, end: -1}
+	if s := bytes.Index(index, []byte(shareMetaStart)); s >= 0 {
+		if e := bytes.Index(index[s:], []byte(shareMetaEnd)); e >= 0 {
+			site.start = s
+			site.end = s + e + len(shareMetaEnd)
+			site.defaults = parseShareDefaults(string(index[site.start:site.end]))
+		}
+	}
+	if raw, err := os.ReadFile(filepath.Join(staticDir, shareMetaFilename)); err == nil {
+		var m shareMeta
+		if json.Unmarshal(raw, &m) == nil {
+			site.meta = &m
+		}
+	}
+	actual, _ := shareSites.LoadOrStore(staticDir, site)
+	return actual.(*shareSite), nil
+}
+
+var metaContentRe = regexp.MustCompile(`<meta\s+property="(og:[a-z:]+)"\s+content="([^"]*)"`)
+
+func parseShareDefaults(block string) shareDefaults {
+	var d shareDefaults
+	for _, m := range metaContentRe.FindAllStringSubmatch(block, -1) {
+		value := strings.Join(strings.Fields(html.UnescapeString(m[2])), " ")
+		switch m[1] {
+		case "og:title":
+			d.title = value
+		case "og:description":
+			d.description = value
+		case "og:image":
+			d.image = value
+		case "og:image:alt":
+			d.imageAlt = value
+		}
+	}
+	return d
+}
+
+// shareReport is what a report link resolves to. Every field is a display
+// string from share-meta.json, never text taken from the URL.
+type shareReport struct {
+	headline string // "Diabetes" or "HIV prevalence and PrEP coverage"
+	subhead  string // "by race/ethnicity in Georgia"
+	// The canonical params the report resolved to, which the image URL carries
+	// so equivalent links share one cached image.
+	params url.Values
+}
+
+func (r shareReport) title() string { return r.headline + " " + r.subhead }
+
+// parseMls mirrors parseMls in frontend/src/utils/urlutils.tsx:
+// "1.diabetes-3.13" -> {1: "diabetes", 3: "13"}.
+func parseMls(mls string) map[int]string {
+	out := map[int]string{}
+	for _, part := range strings.Split(mls, "-") {
+		k, v, ok := strings.Cut(part, ".")
+		if !ok {
+			continue
+		}
+		if i, err := strconv.Atoi(k); err == nil {
+			out[i] = v
+		}
+	}
+	return out
+}
+
+// describeReport resolves a report's URL params the way the app does: an
+// unknown place falls back to the mode's default, a data type that does not
+// belong to its topic falls back to the topic's first one, and an unknown
+// demographic falls back to the topic's default. An unknown topic has no report
+// to describe, so the caller serves the default card.
+func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
+	if m == nil {
+		return shareReport{}, false
+	}
+	selections := parseMls(q.Get("mls"))
+	mode := q.Get("mlp")
+
+	var topicSlots []int
+	var placeSlots []int
+	var placeDefaults []string
+	switch mode {
+	case "comparegeos":
+		topicSlots, placeSlots, placeDefaults = []int{1}, []int{3, 5}, []string{"13", usaFips}
+	case "comparevars":
+		topicSlots, placeSlots, placeDefaults = []int{1, 3}, []int{5}, []string{usaFips}
+	default:
+		mode = "disparity"
+		topicSlots, placeSlots, placeDefaults = []int{1}, []int{3}, []string{usaFips}
+	}
+
+	canonical := map[int]string{}
+	var topics []string
+	for _, slot := range topicSlots {
+		topic := selections[slot]
+		if _, ok := m.Topics[topic]; !ok {
+			return shareReport{}, false
+		}
+		topics = append(topics, topic)
+		canonical[slot] = topic
+	}
+
+	var places []string
+	for i, slot := range placeSlots {
+		code := selections[slot]
+		if _, ok := m.Places[code]; !ok {
+			code = placeDefaults[i]
+		}
+		canonical[slot] = code
+		places = append(places, m.placeName(code))
+	}
+
+	params := url.Values{}
+	dtParams := []string{"dt1", "dt2"}
+	var dataTypes []string
+	for i, topic := range topics {
+		dt := q.Get(dtParams[i])
+		if info, ok := m.DataTypes[dt]; !ok || info.Topic != topic {
+			dt = m.Topics[topic].DefaultDataType
+		}
+		params.Set(dtParams[i], dt)
+		dataTypes = append(dataTypes, m.DataTypes[dt].Name)
+	}
+
+	demo := q.Get("demo")
+	demoName, ok := m.Demographics[demo]
+	if !ok || demo == "fips" {
+		demo = m.Topics[topics[0]].DefaultDemographic
+		demoName = m.Demographics[demo]
+	}
+	params.Set("demo", demo)
+
+	var mlsParts []string
+	for _, slot := range []int{1, 3, 5} {
+		if v, ok := canonical[slot]; ok {
+			mlsParts = append(mlsParts, strconv.Itoa(slot)+"."+v)
+		}
+	}
+	params.Set("mls", strings.Join(mlsParts, "-"))
+	if mode != "disparity" {
+		params.Set("mlp", mode)
+	}
+
+	// Same shape as the browser title in Report.tsx and CompareReport.tsx.
+	headline := upperFirst(dataTypes[0])
+	if len(dataTypes) > 1 && dataTypes[1] != dataTypes[0] {
+		headline += " and " + dataTypes[1]
+	}
+	subhead := "by " + demoName + " in " + places[0]
+	if len(places) > 1 && places[1] != places[0] {
+		subhead += " and " + places[1]
+	}
+	return shareReport{headline: headline, subhead: subhead, params: params}, true
+}
+
+func (m *shareMeta) placeName(code string) string {
+	if code == usaFips {
+		return "the " + m.Places[code]
+	}
+	return m.Places[code]
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// requestOrigin is the scheme and host the link was fetched from. Cloud Run
+// terminates TLS in front of the container and says so in X-Forwarded-Proto.
+func requestOrigin(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+func (s *shareSite) renderTags(r *http.Request) string {
+	origin := requestOrigin(r)
+	title := s.defaults.title
+	description := s.defaults.description
+	image := s.defaults.image
+	imageAlt := s.defaults.imageAlt
+	imageSized := false
+
+	if r.URL.Path == exploreDataPath {
+		if report, ok := s.meta.describeReport(r.URL.Query()); ok {
+			title = report.title()
+			description = report.title() + ". " + shareReportDescription
+			q := report.params
+			q.Set("v", shareImageVersion)
+			image = origin + shareImagePath + "?" + q.Encode()
+			imageAlt = "Health Equity Tracker: " + report.title()
+			imageSized = true
+		}
+	}
+
+	pageURL := origin + r.URL.EscapedPath()
+	if r.URL.RawQuery != "" {
+		pageURL += "?" + r.URL.RawQuery
+	}
+
+	var b strings.Builder
+	b.WriteString(shareMetaStart + "\n")
+	tag := func(attr, key, value string) {
+		b.WriteString(`  <meta ` + attr + `="` + key + `" content="` + html.EscapeString(value) + `" />` + "\n")
+	}
+	tag("property", "og:title", title)
+	tag("property", "og:description", description)
+	tag("property", "og:image", image)
+	if imageSized {
+		tag("property", "og:image:type", "image/png")
+		tag("property", "og:image:width", strconv.Itoa(shareImageWidth))
+		tag("property", "og:image:height", strconv.Itoa(shareImageHeight))
+	}
+	tag("property", "og:image:alt", imageAlt)
+	tag("property", "og:url", pageURL)
+	tag("property", "og:site_name", "Health Equity Tracker")
+	tag("property", "og:type", "website")
+	tag("name", "twitter:card", "summary_large_image")
+	tag("name", "twitter:creator", "@SatcherHealth")
+	b.WriteString("  " + shareMetaEnd)
+	return b.String()
+}
+
+const shareReportDescription = "Free, open data on health equity across the United States " +
+	"from the Satcher Health Leadership Institute at Morehouse School of Medicine."
+
+// serveIndex writes index.html with this request's share tags filled in. A
+// build whose index.html has no markers is served as built.
+func serveIndex(w http.ResponseWriter, r *http.Request, staticDir string) {
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	site, err := loadShareSite(staticDir)
+	if err != nil {
+		http.Error(w, "index.html not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if site.start < 0 {
+		w.Write(site.index)
+		return
+	}
+	var out bytes.Buffer
+	out.Grow(len(site.index) + 2048)
+	out.Write(site.index[:site.start])
+	out.WriteString(site.renderTags(r))
+	out.Write(site.index[site.end:])
+	w.Write(out.Bytes())
+}

@@ -92,6 +92,18 @@ The server handles all traffic on a single port:
   - Everything else — `public, max-age=7200`
   - Unknown paths → `index.html` (SPA client-side routing fallback)
 
+## Link previews
+
+Slack, iMessage, LinkedIn and X read a link's Open Graph tags from the HTML the server returns and never run the app (#2116). `index.html` keeps the site-wide default card between `<!-- share-meta:start -->` and `<!-- share-meta:end -->`; `serveIndex` (`share.go`) replaces that block on every SPA route, so `og:url` is always the page's own URL. On `/exploredata` it also resolves `mls`, `mlp`, `dt1`, `dt2` and `demo` the way the app does (unknown place → mode default, foreign data type → topic's first, unknown demographic → topic default) and writes that report's title, description and an `og:image` pointing at `/share-image.png`. An unknown topic gets the default card.
+
+The display names come from `share-meta.json`, which `frontend/scripts/share-meta/build-share-meta.ts` writes into the build after `vite build` from the same configs the report's browser title uses. The server never renders text taken from the URL. A build without the file still gets per-page `og:url`.
+
+`/share-image.png` (`share_image.go`) draws a 1200x630 PNG in DM Sans with the logos in `share_assets/` (embedded; the Dockerfile copies that directory). Images are cached in memory for a day by their canonical params. Bump `shareImageVersion` when the design changes so platforms that cache by image URL refetch. To look at a design change:
+
+```bash
+SHARE_IMAGE_OUT=/some/dir go test -run TestWriteShareImageSamples
+```
+
 ## Insight generation deadlines
 
 Three deadlines stack on the generation path, and **each one must be strictly larger than
