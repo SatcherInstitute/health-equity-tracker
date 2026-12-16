@@ -596,15 +596,19 @@ class AcsCondition(DataSource):
             table_demo = std_col.RACE_OR_HISPANIC_COL if demo == RACE else demo
             table_id_historical = gcs_to_bq_util.make_bq_table_id(table_demo, geo, HISTORICAL)
             logger.info("Writing time series data to BigQuery table: %s", table_id_historical)
-            # each year's run appends one year, so the table spans every year written so far
-            historical_years = {"min": EARLIEST_ACS_CONDITION_YEAR, "max": year}
+            # The DAG appends years in parallel batches, so only the current year, which runs
+            # last and alone, writes the table's years; the other appends keep the description
+            historical_meta = None
+            if year == CURRENT_ACS_CONDITION_YEAR:
+                historical_years = {"min": EARLIEST_ACS_CONDITION_YEAR, "max": CURRENT_ACS_CONDITION_YEAR}
+                historical_meta = make_table_meta({item.bq_prefix: historical_years for item in acs_items.values()})
             gcs_to_bq_util.add_df_to_bq(
                 df_time_series,
                 dataset,
                 table_id_historical,
                 column_types=col_types,
                 overwrite=overwrite,
-                table_meta=make_table_meta({item.bq_prefix: historical_years for item in acs_items.values()}),
+                table_meta=historical_meta,
             )
             logger.info("Successfully wrote time series data to BigQuery table: %s", table_id_historical)
 

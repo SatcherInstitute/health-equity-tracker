@@ -66,6 +66,11 @@ def __dataframe_to_bq(
     load_job = client.load_table_from_json(json_data, table_id, job_config=job_config)
     load_job.result()  # Wait for table load to complete.
 
+    # An append without metadata keeps the table's, so parallel appends to one table don't race
+    # on its description; the source's last writer sets it.
+    if not overwrite and table_meta is None:
+        return
+
     # A load job sets a description only on a table it creates, and fails on an existing table
     # whose description differs, so write it afterwards. Writing None clears a stale one.
     table = client.get_table(table_id)
@@ -124,7 +129,8 @@ def add_df_to_bq(
     table_meta: Required. The table's metadata (each topic's years), stored as the table
                 description for the per-source manifest; see `ingestion.table_metadata`.
                 Pass None only for tables the frontend never reads, or sources not yet
-                given topic prefixes (#5426 2c)."""
+                given topic prefixes (#5426 2c). An append (overwrite=False) with None
+                keeps the table's existing metadata."""
     json_data = __convert_frame_to_json(frame)
     __dataframe_to_bq(frame, dataset, table_name, column_types, col_modes, project, json_data, overwrite, table_meta)
 

@@ -189,6 +189,8 @@ def testWriteToBqOverwriteEarliestYear(
     for call in mock_bq.call_args_list:
         # This earliest year should OVERWRITE and create brand new BQ tables
         assert call[1]["overwrite"] is True
+        # Only the current year writes the historical table's years
+        assert call[1]["table_meta"] is None
         # Column names should match between the shipped df and the BQ types object
         df_cols = sorted(call[0][0].columns)
         bq_types_cols = sorted(call[1]["column_types"].keys())
@@ -228,6 +230,11 @@ def testWriteToBqAppend2024(
     assert mock_bq.call_args_list[12][1]["overwrite"] is False
     assert "overwrite" not in mock_bq.call_args_list[13][1]
     assert mock_bq.call_args_list[14][1]["overwrite"] is False
+
+    # The current year, which runs last, writes each historical table's full range
+    for call in mock_bq.call_args_list[0::2]:
+        for years in call[1]["table_meta"]["topics"].values():
+            assert years == {"min": "2012", "max": "2024"}
     assert "overwrite" not in mock_bq.call_args_list[15][1]
     assert mock_bq.call_args_list[16][1]["overwrite"] is False
     assert "overwrite" not in mock_bq.call_args_list[17][1]
