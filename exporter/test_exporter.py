@@ -34,6 +34,17 @@ TEST_TABLES = [
     bigquery.Table("my-project.my-county-dataset.t4-age"),
 ]
 
+TABLE_META_DESCRIPTION = json.dumps({"topics": {"hiv_prep": {"min": "2017", "max": "2022"}}})
+
+
+def describe_tables(mock_bq_instance, descriptions=None):
+    """Has get_table return each table with metadata, or with `descriptions[table_id]`."""
+    descriptions = descriptions or {}
+    mock_bq_instance.get_table.side_effect = lambda ref: Mock(
+        description=descriptions.get(ref.table_id, TABLE_META_DESCRIPTION)
+    )
+
+
 os.environ["PROJECT_ID"] = "my-project"
 os.environ["EXPORT_BUCKET"] = "my-bucket"
 
@@ -55,6 +66,7 @@ def testExportDatasetTables(mock_bq_client: mock.MagicMock, mock_split_county: m
     # Set up mocks
     mock_bq_instance = mock_bq_client.return_value
     mock_bq_instance.list_tables.return_value = TEST_TABLES
+    describe_tables(mock_bq_instance)
     # None signals a successful county split (no error to propagate)
     mock_split_county.return_value = None
 
@@ -119,6 +131,7 @@ def testExportDatasetTables_ExtractJobFailure(
     # Set up mocks
     mock_bq_instance = mock_bq_client.return_value
     mock_bq_instance.list_tables.return_value = TEST_TABLES
+    describe_tables(mock_bq_instance)
     mock_split_county.return_value = None
     mock_extract_job = Mock()
     mock_bq_instance.extract_table.return_value = mock_extract_job
@@ -129,6 +142,32 @@ def testExportDatasetTables_ExtractJobFailure(
 
     assert response.status_code == 500
     assert mock_split_county.call_count == 1
+
+
+@mock.patch("main.export_alls")
+@mock.patch("main.export_split_county_tables")
+@mock.patch("google.cloud.bigquery.Client")
+def testExportDatasetTables_TableWithoutMetadataFailsBeforeExporting(
+    mock_bq_client: mock.MagicMock,
+    mock_split_county: mock.MagicMock,
+    mock_export_alls: mock.MagicMock,
+    client: FlaskClient,
+):
+    mock_bq_instance = mock_bq_client.return_value
+    mock_bq_instance.list_tables.return_value = TEST_TABLES
+    # t2 has no description, t3 one that isn't table metadata; t1 isn't an "age" table
+    describe_tables(mock_bq_instance, {"t1-sex": None, "t2-age": None, "t3-age": "not json"})
+
+    payload = {"dataset_name": "my-dataset", "demographic": "age", "should_export_as_alls": True}
+    response = client.post("/", json=payload)
+
+    assert response.status_code == 500
+    assert b"t2-age, t3-age." in response.data
+    assert b"t1-sex" not in response.data
+    # no file is written, so the served files stay as they were
+    assert mock_bq_instance.extract_table.call_count == 0
+    assert mock_split_county.call_count == 0
+    assert mock_export_alls.call_count == 0
 
 
 # TEST ADDITIONAL COUNTY-LEVEL DATASET SPLIT FUNCTIONS
@@ -157,6 +196,7 @@ def testExportSplitCountyTables(
 
     mock_bq_instance = mock_bq_client.return_value
     mock_bq_instance.list_tables.return_value = TEST_TABLES
+    describe_tables(mock_bq_instance)
 
     payload = {"dataset_name": "my-dataset", "demographic": "age"}
     client.post("/", json=payload)
@@ -273,6 +313,7 @@ def testExportAllsFailureReturns500(
     mock_bq_instance.list_tables.return_value = [
         bigquery.Table("my-project.my-dataset.non-behavioral_health_sex_national_current")
     ]
+    describe_tables(mock_bq_instance)
 
     payload = {"dataset_name": "my-dataset", "demographic": "sex", "should_export_as_alls": True}
     response = client.post("/", json=payload)
@@ -297,6 +338,7 @@ def testExportSplitCountyFailureReturns500(
     # A county-split failure must likewise fail the request.
     mock_bq_instance = mock_bq_client.return_value
     mock_bq_instance.list_tables.return_value = [bigquery.Table("my-project.my-county-dataset.t4-age")]
+    describe_tables(mock_bq_instance)
 
     payload = {"dataset_name": "my-dataset", "demographic": "age"}
     response = client.post("/", json=payload)

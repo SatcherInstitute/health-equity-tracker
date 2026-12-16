@@ -13,6 +13,10 @@ pip install python/ingestion/ && python exporter/main.py
 
 Triggered by Cloud Run after `run_gcs_to_bq/` completes. Reads from BigQuery, splits results by state/territory, and writes JSON files to the GCS bucket that `server/` serves.
 
+## Table metadata check
+
+`POST /` fails, before writing any file, when a table it would export has no table metadata in its BigQuery description, so every served dataset id is in its source's manifest. The response names the tables. A table left over from a rename has none; delete it with `/abandoned`.
+
 ## GCS file naming
 
 Output files follow the pattern `{dataset_name}-{table_id}.json`, e.g. `acs_population-race_and_ethnicity_state_current.json`. County-level tables are also split by state FIPS: `acs_population-race_and_ethnicity_county_current-06.json`.
