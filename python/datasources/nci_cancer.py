@@ -31,7 +31,7 @@ from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util
 from ingestion import standardized_columns as std_col
 from ingestion.constants import CURRENT
-from ingestion.dataset_utils import build_bq_col_types
+from ingestion.dataset_utils import build_bq_col_types, declared_table_meta
 from ingestion.merge_utils import merge_county_names, merge_state_ids
 from ingestion.standardized_columns import Race
 
@@ -55,6 +55,9 @@ NCI_CSV_RENAME = {
 }
 NCI_HEADER_ROWS_TO_SKIP = 8
 NCI_SUPPRESSED_VALUE = "*"
+
+# Each file's preamble names its years: rates are five-year averages, e.g. "Cervix (All Stages^), 2018-2022"
+NCI_TOPIC_YEARS = {"cervical": {"min": "2018", "max": "2022"}}
 
 
 class NciCancerData(DataSource):
@@ -80,8 +83,8 @@ class NciCancerData(DataSource):
         col_types = build_bq_col_types(df)
 
         table_id = gcs_to_bq_util.make_bq_table_id(demo_type, geo_level, CURRENT)
-        # TODO(#5426): give this source topic prefixes and pass its table metadata
-        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=None)
+        table_meta = declared_table_meta(df, NCI_TOPIC_YEARS)
+        gcs_to_bq_util.add_df_to_bq(df, dataset, table_id, column_types=col_types, table_meta=table_meta)
 
     def generate_breakdown_df(self) -> pd.DataFrame:
         """Loads and combines all race files into a single HET-style dataframe

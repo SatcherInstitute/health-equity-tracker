@@ -2,7 +2,7 @@ from datasources.data_source import DataSource
 import ingestion.standardized_columns as std_col
 import pandas as pd
 from ingestion.standardized_columns import Race
-from ingestion import gcs_to_bq_util
+from ingestion import dataset_utils, gcs_to_bq_util
 from ingestion.constants import NATIONAL_LEVEL, STATE_LEVEL, Sex, CURRENT
 from ingestion.dataset_utils import (
     generate_per_100k_col,
@@ -282,6 +282,18 @@ def post_process(df, breakdown, geo, children_tables):
     return df
 
 
+# Prisoners in 2020 (BJS_PRISONERS_ZIP) and the Census of Jails, midyear 2019 (BJS_CENSUS_OF_JAILS_ZIP).
+# Confined children sum both. The incarceration population share (current ACS) is the comparison
+# for the prison and jail shares, so it carries their years: a footer dates the outcome data,
+# and the methodology notes the population year.
+BJS_TOPIC_YEARS = {
+    std_col.PRISON_PREFIX: {"min": "2020", "max": "2020"},
+    std_col.JAIL_PREFIX: {"min": "2019", "max": "2019"},
+    std_col.CHILDREN_PREFIX: {"min": "2019", "max": "2020"},
+    std_col.INCARCERATION_PREFIX: {"min": "2019", "max": "2020"},
+}
+
+
 class BJSIncarcerationData(DataSource):
     @staticmethod
     def get_id():
@@ -346,9 +358,8 @@ class BJSIncarcerationData(DataSource):
 
                 column_types = gcs_to_bq_util.get_bq_column_types(df, float_cols=float_cols)
 
-                # TODO(#5426): give this source topic prefixes and pass its table metadata
-
-                gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types, table_meta=None)
+                table_meta = dataset_utils.declared_table_meta(df, BJS_TOPIC_YEARS)
+                gcs_to_bq_util.add_df_to_bq(df, dataset, table_name, column_types=column_types, table_meta=table_meta)
 
     def generate_breakdown_df(self, demo_type, geo_level, table_list, children_tables):
         """

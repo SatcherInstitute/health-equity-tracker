@@ -1,5 +1,5 @@
 import os
-from datasources.nci_cancer import NciCancerData, NCI_HEADER_ROWS_TO_SKIP
+from datasources.nci_cancer import NciCancerData, NCI_HEADER_ROWS_TO_SKIP, NCI_TOPIC_YEARS
 from pandas._testing import assert_frame_equal
 from test_utils import _load_csv_as_df_from_real_data_dir, load_golden_df
 from unittest import mock
@@ -53,6 +53,17 @@ def test_write_to_bq_race_county(mock_csv_data_dir: mock.MagicMock, mock_bq: moc
     }
 
     actual_df, _, table_name = mock_bq.call_args_list[0][0]
+    assert mock_bq.call_args_list[0][1]["table_meta"] == {"topics": {"cervical": {"min": "2018", "max": "2022"}}}
     actual_df = actual_df.sort_values([std_col.COUNTY_FIPS_COL, std_col.RACE_OR_HISPANIC_COL]).reset_index(drop=True)
     assert table_name == "race_and_ethnicity_county_current"
     assert_frame_equal(actual_df, load_golden_df(GOLDEN_DIR, table_name, EXP_DTYPE), check_like=True)
+
+
+def test_topic_years_match_every_source_file():
+    # Each file's preamble names the years its five-year averages cover
+    data_dir = os.path.join(THIS_DIR, os.pardir, os.pardir, os.pardir, "data", "nci_cancer")
+    years = NCI_TOPIC_YEARS["cervical"]
+    for file_name in os.listdir(data_dir):
+        with open(os.path.join(data_dir, file_name), encoding="utf-8") as f:
+            preamble = f.read(500)
+        assert f"{years['min']}-{years['max']}" in preamble, file_name

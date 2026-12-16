@@ -28,6 +28,7 @@ def testWriteToBq(mock_bq: mock.MagicMock, mock_csv: mock.MagicMock):
     actual_df, _, table_name = mock_bq.call_args_list[0].args
     # Note: the datasource logic internally determines the table name suffix
     assert table_name == "race_and_ethnicity"
+    assert mock_bq.call_args_list[0].kwargs["table_meta"] == {"topics": {"population": {"min": "2019", "max": "2019"}}}
     expected_df = load_golden_df(GOLDEN_DIR, "race_ethnicity_age_state", {"state_fips": str})
     assert_frame_equal(actual_df, expected_df, check_like=True)
 

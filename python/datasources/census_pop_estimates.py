@@ -2,6 +2,7 @@ from ingestion.standardized_columns import Race
 from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util, constants
 import ingestion.standardized_columns as std_col
+from ingestion.dataset_utils import declared_table_meta
 import pandas as pd  # type: ignore
 
 """
@@ -68,9 +69,11 @@ class CensusPopEstimates(DataSource):
 
         col_types = gcs_to_bq_util.get_bq_column_types(state_df, [])
 
-        # TODO(#5426): give this source topic prefixes and pass its table metadata
-
-        gcs_to_bq_util.add_df_to_bq(state_df, dataset, "race_and_ethnicity", column_types=col_types, table_meta=None)
+        # cc-est2019: the July 2019 estimates
+        table_meta = declared_table_meta(state_df, {std_col.POPULATION_COL: {"min": "2019", "max": "2019"}})
+        gcs_to_bq_util.add_df_to_bq(
+            state_df, dataset, "race_and_ethnicity", column_types=col_types, table_meta=table_meta
+        )
 
 
 def generate_state_pop_data(df):

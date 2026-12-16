@@ -32,6 +32,7 @@ def testGenerateAgeTerritory(mock_data_dir: mock.MagicMock, mock_bq: mock.MagicM
     actual_df, _, table_name = mock_bq.call_args_list[0][0]
 
     assert table_name == "age_state_current"
+    assert mock_bq.call_args_list[0][1]["table_meta"] == {"topics": {"population": {"min": "2020", "max": "2020"}}}
     expected_df = load_golden_df(GOLDEN_DIR, table_name, EXP_DTYPE)
 
     assert_frame_equal(actual_df, expected_df, check_dtype=False)

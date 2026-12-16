@@ -10,6 +10,7 @@ from pandas.testing import assert_frame_equal
 from ingestion.constants import BQ_STRING, BQ_FLOAT
 from ingestion import gcs_to_bq_util, dataset_utils
 from ingestion.dataset_utils import (
+    declared_table_meta,
     combine_race_ethnicity,
     generate_time_df_with_cols_and_types,
     generate_estimated_total_col,
@@ -1073,3 +1074,21 @@ def test_invalid_time_view():
 
     with pytest.raises(ValueError):
         get_timeview_df_and_cols(df, "some_invalid_time_viewπ", topic_prefixes)
+
+
+def test_declared_table_meta_keeps_the_topics_in_the_table():
+    df = pd.DataFrame({"state_fips": ["01"], "prison_per_100k": [10.0], "jail_per_100k": [5.0]})
+    topic_years = {
+        "prison": {"min": "2020", "max": "2020"},
+        "jail": {"min": "2019", "max": "2019"},
+        "confined_children": {"min": "2019", "max": "2020"},
+    }
+    assert declared_table_meta(df, topic_years) == {
+        "topics": {"jail": {"min": "2019", "max": "2019"}, "prison": {"min": "2020", "max": "2020"}}
+    }
+
+
+def test_declared_table_meta_rejects_a_metric_without_a_topic():
+    df = pd.DataFrame({"state_fips": ["01"], "prison_per_100k": [10.0], "population_pct": [100.0]})
+    with pytest.raises(ValueError):
+        declared_table_meta(df, {"prison": {"min": "2020", "max": "2020"}})
