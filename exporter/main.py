@@ -60,11 +60,9 @@ def export_dataset_tables():
         return (f'Dataset has no tables with "{demographic}" and "{category}" in the table_id.', 500)
 
     # Card footers read each exported dataset's years from the source's manifest, built from
-    # the table metadata (#5426). Check every table before exporting any, so a failing run
-    # leaves the served files as they were.
-    error = check_tables_have_metadata(bq_client, tables)
-    if error is not None:
-        return error
+    # the table metadata (#5426). A table without it still exports, so a leftover table can't
+    # block a source's fresh data; the response flags it for the DAG step to surface.
+    warning = find_tables_without_metadata(bq_client, tables)
 
     for table in tables:
         # split up county-level tables by state and export those individually.
@@ -94,6 +92,8 @@ def export_dataset_tables():
             if error is not None:
                 return error
 
+    if warning is not None:
+        return (warning, 200)
     return ("", 204)
 
 
@@ -147,8 +147,8 @@ def publish_manifest():
     return ("", 204)
 
 
-def check_tables_have_metadata(bq_client, tables):
-    """An error response naming each table without table metadata, or None when all have it."""
+def find_tables_without_metadata(bq_client, tables):
+    """A warning naming each table without table metadata, or None when all have it."""
     # Listing tables doesn't return descriptions
     missing = [
         table.table_id
@@ -163,7 +163,7 @@ def check_tables_have_metadata(bq_client, tables):
         "the pipeline no longer writes is left over from a rename or move: delete it (/abandoned)."
     )
     logging.error(message)
-    return (message, 500)
+    return message
 
 
 def parse_table_topics(description):

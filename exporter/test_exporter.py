@@ -147,7 +147,7 @@ def testExportDatasetTables_ExtractJobFailure(
 @mock.patch("main.export_alls")
 @mock.patch("main.export_split_county_tables")
 @mock.patch("google.cloud.bigquery.Client")
-def testExportDatasetTables_TableWithoutMetadataFailsBeforeExporting(
+def testExportDatasetTables_TableWithoutMetadataWarnsAndExports(
     mock_bq_client: mock.MagicMock,
     mock_split_county: mock.MagicMock,
     mock_export_alls: mock.MagicMock,
@@ -157,17 +157,19 @@ def testExportDatasetTables_TableWithoutMetadataFailsBeforeExporting(
     mock_bq_instance.list_tables.return_value = TEST_TABLES
     # t2 has no description, t3 one that isn't table metadata; t1 isn't an "age" table
     describe_tables(mock_bq_instance, {"t1-sex": None, "t2-age": None, "t3-age": "not json"})
+    mock_split_county.return_value = None
+    mock_export_alls.return_value = None
 
     payload = {"dataset_name": "my-dataset", "demographic": "age", "should_export_as_alls": True}
     response = client.post("/", json=payload)
 
-    assert response.status_code == 500
+    assert response.status_code == 200
     assert b"t2-age, t3-age." in response.data
     assert b"t1-sex" not in response.data
-    # no file is written, so the served files stay as they were
-    assert mock_bq_instance.extract_table.call_count == 0
-    assert mock_split_county.call_count == 0
-    assert mock_export_alls.call_count == 0
+    # a leftover table doesn't block the rest of the source's export
+    assert mock_bq_instance.extract_table.call_count == 3
+    assert mock_split_county.call_count == 3
+    assert mock_export_alls.call_count == 3
 
 
 # TEST ADDITIONAL COUNTY-LEVEL DATASET SPLIT FUNCTIONS
