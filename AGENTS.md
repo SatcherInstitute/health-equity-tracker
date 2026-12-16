@@ -146,8 +146,8 @@ Promote a discussion to issue(s) only once the solution is refined.
 
 Milestone rules:
 
-- Work that spans more than one issue or PR gets its own milestone, created as soon as the second issue or PR exists (a tracking issue split into batch PRs counts). A one-off issue gets none.
-- A milestone names what it delivers and has an end state ("Table years in metadata", not "Data Accuracy & Freshness"). Its description says when it's done. Close it when it is. Never create or file into a standing theme.
+- Work that spans more than one issue, or ships as more than one PR, gets its own milestone, created as soon as the second issue or PR exists (a tracking issue split into batch PRs counts). An issue and the one PR that closes it are a single item and get none.
+- A milestone names what it delivers and has an end state ("Table years in metadata", not "Data Accuracy & Freshness"). Its description says when it's done. `/release` closes it once its last open issue or PR ships to production. Never create or file into a standing theme.
 - Every issue and PR of the work goes in its milestone: the tracking issue, each batch PR, and every follow-up filed from them.
 - An issue that fits no discrete milestone stays without one; don't park it in a near fit.
 
