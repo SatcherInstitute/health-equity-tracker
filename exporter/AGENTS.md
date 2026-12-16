@@ -15,7 +15,7 @@ Triggered by Cloud Run after `run_gcs_to_bq/` completes. Reads from BigQuery, sp
 
 ## Table metadata check
 
-`POST /` fails, before writing any file, when a table it would export has no table metadata in its BigQuery description, so every served dataset id is in its source's manifest. The response names the tables. A table left over from a rename has none; delete it with `/abandoned`.
+When a table it would export has no table metadata in its BigQuery description, `POST /` still exports it but logs an error and returns 200 with a message naming the tables, which the DAG's export step raises as a run warning. That table's dataset id is missing from its source's manifest, so its card footer can't date it. A table left over from a rename has none; delete it with `/abandoned`.
 
 ## GCS file naming
 
