@@ -146,6 +146,24 @@ class GcsToBqTest(TestCase):
             with self.assertRaises(TypeError):
                 gcs_to_bq_util.add_df_to_bq(frame, "test-dataset", "table")  # pylint: disable=missing-kwoa
 
+    def testAddDataframeToBq_AppendWithoutMetaKeepsDescription(self):
+        """Tests that an append without metadata leaves the table's description alone, so
+        parallel appends to one table don't race on it, while an overwrite still clears it."""
+        test_frame = DataFrame(data=self._test_data[1:], columns=self._test_data[0], index=[1, 2])
+
+        with patch("ingestion.gcs_to_bq_util.bigquery.Client") as mock_client:
+            mock_instance = mock_client.return_value
+            gcs_to_bq_util.add_df_to_bq(
+                test_frame.copy(deep=True), "test-dataset", "table", overwrite=False, table_meta=None
+            )
+            mock_instance.update_table.assert_not_called()
+
+            gcs_to_bq_util.add_df_to_bq(
+                test_frame.copy(deep=True), "test-dataset", "table", overwrite=True, table_meta=None
+            )
+            mock_instance.update_table.assert_called_once()
+            self.assertIsNone(mock_instance.get_table.return_value.description)
+
     @patch("ingestion.gcs_to_bq_util.storage.Client")
     def testLoadCsvAsDataFrame_ParseTypes(self, mock_bq: MagicMock):
 
