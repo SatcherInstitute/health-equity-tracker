@@ -35,7 +35,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "2"
+	shareImageVersion = "3"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
