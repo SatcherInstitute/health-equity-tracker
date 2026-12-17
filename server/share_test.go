@@ -24,18 +24,18 @@ const testShareMeta = `{
   },
   "dataTypes": {
     "diabetes": {"name": "Diabetes", "topic": "diabetes", "charts": {
-      "sex|county": {"dataset": "chr_data-sex_county_current", "metric": "diabetes_per_100k", "metricType": "per100k", "label": "cases per 100k adults", "exclude": ["Unknown"], "source": "CHR"}
+      "sex|county": {"dataset": "chr_data-sex_county_current", "metric": "diabetes_per_100k", "label": "cases per 100k adults", "exclude": ["Unknown"], "source": "CHR"}
     }},
     "hiv_prevalence": {"name": "HIV prevalence", "topic": "hiv"},
     "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv", "charts": {
-      "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "metricType": "per100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC"},
-      "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "metricType": "per100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown"], "source": "CDC"}
+      "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC"},
+      "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown"], "source": "CDC"}
     }},
     "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women",
       "demographics": {"national": ["age"], "state": ["age"]},
       "charts": {
-        "age|national": {"dataset": "cdc_hiv_data-black_women_by_age_national_current", "metric": "hiv_prevalence_black_women_per_100k", "metricType": "per100k", "label": "prevalence per 100k", "exclude": ["Unknown"], "source": "CDC",
-          "comparisonLabel": "All Black Women Ages 13+", "comparisonDataset": "cdc_hiv_data-sex_national_current", "comparisonMetric": "hiv_prevalence_per_100k"}
+        "age|national": {"dataset": "cdc_hiv_data-black_women_by_age_national_current", "metric": "hiv_prevalence_black_women_per_100k", "label": "prevalence per 100k", "exclude": ["Unknown"], "source": "CDC",
+          "allLabel": "All Black Women Ages 13+"}
       }},
     "poverty": {"name": "People below the poverty line", "topic": "poverty"}
   },
@@ -79,12 +79,6 @@ var testShareObjects = map[string]string{
 	"cdc_hiv_data-black_women_by_age_national_current.json": `{"state_fips":"00","age":"All","hiv_prevalence_black_women_per_100k":1100.4}
 {"state_fips":"00","age":"25-34","hiv_prevalence_black_women_per_100k":950.2}
 {"state_fips":"00","age":"13-24","hiv_prevalence_black_women_per_100k":120.6}
-`,
-	"cdc_hiv_data-sex_national_current.json": `{"state_fips":"00","sex":"Female","hiv_prevalence_per_100k":201.3}
-{"state_fips":"00","sex":"All","hiv_prevalence_per_100k":386.1}
-`,
-	"cdc_hiv_data-manifest.json": `{"id":"cdc_hiv_data-race_and_ethnicity_national_current","topics":{"hiv_diagnoses":{"min":"2022","max":"2022"},"hiv_prep":{"min":"2017","max":"2022"}}}
-{"id":"cdc_hiv_data-sex_county_current","topics":{"hiv_diagnoses":{"min":"2021","max":"2022"}}}
 `,
 }
 
@@ -384,11 +378,9 @@ func TestWriteShareImageSamples(t *testing.T) {
 	if out == "" {
 		t.Skip("set SHARE_IMAGE_OUT to write sample share images")
 	}
-	per100k := shareValueFormatter("per100k")
 	raceChart := &shareChartData{
 		label:  "HIV prevalence per 100k",
-		source: "Source: CDC, 2022",
-		format: per100k,
+		source: "Source: CDC",
 		bars: []shareBar{
 			{label: "All", value: 386.2, isAll: true},
 			{label: "Black (NH)", value: 1229.7},
@@ -402,8 +394,7 @@ func TestWriteShareImageSamples(t *testing.T) {
 	}
 	sexChart := &shareChartData{
 		label:  "HIV diagnoses per 100k",
-		source: "Source: CDC, 2022",
-		format: per100k,
+		source: "Source: CDC",
 		bars: []shareBar{
 			{label: "All", value: 54.9, isAll: true},
 			{label: "Male", value: 93.4},
@@ -412,8 +403,7 @@ func TestWriteShareImageSamples(t *testing.T) {
 	}
 	ageChart := &shareChartData{
 		label:  "% of adults with diabetes",
-		source: "Source: AHR, 2021–2022",
-		format: shareValueFormatter("pct_rate"),
+		source: "Source: AHR",
 		bars: []shareBar{
 			{label: "All", value: 11.9, isAll: true},
 			{label: "18-44", value: 3.1},
@@ -462,23 +452,22 @@ func TestLoadShareChart(t *testing.T) {
 		}
 		var got []string
 		for _, b := range chart.bars {
-			got = append(got, b.label+"="+chart.format(b.value))
+			got = append(got, b.label)
 		}
 		// All first; groups ranked; the excluded group and the groups with no
 		// value (suppressed or missing) are gone, as in the report's chart; race
-		// labels are the short forms; values are formatted as formatValue does.
-		want := "All=13 Black (NH)=40 Hisp/Lat=20 Asian (NH)=6 White (NH)=5"
-		if strings.Join(got, " ") != want {
-			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, " "), want)
+		// labels are the short forms.
+		want := "All, Black (NH), Hisp/Lat, Asian (NH), White (NH)"
+		if strings.Join(got, ", ") != want {
+			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, ", "), want)
 		}
-		if chart.source != "Source: CDC, 2022" {
+		if chart.source != "Source: CDC" {
 			t.Errorf("source = %q", chart.source)
 		}
 	})
 
-	t.Run("intersectional topic draws the general population as All", func(t *testing.T) {
-		// As RateBarChartCard does: the dataset's All row is the subgroup's own
-		// total and takes its label, and All is the general population's rate.
+	t.Run("intersectional topic labels its All as the subgroup's total", func(t *testing.T) {
+		// The dataset's All row is Black women's own total, not everyone's.
 		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv_black_women-3.00"}})
 		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
 		if err != nil || chart == nil {
@@ -486,14 +475,14 @@ func TestLoadShareChart(t *testing.T) {
 		}
 		var got []string
 		for _, b := range chart.bars {
-			got = append(got, b.label+"="+chart.format(b.value))
+			got = append(got, b.label)
 		}
-		want := "All=386 All Black Women Ages 13+=1,100 13-24=121 25-34=950"
-		if strings.Join(got, " ") != want {
-			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, " "), want)
+		want := "All Black Women Ages 13+, 13-24, 25-34"
+		if strings.Join(got, ", ") != want {
+			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, ", "), want)
 		}
-		if !chart.bars[0].isAll || chart.bars[1].isAll {
-			t.Error("only the general population's bar should be drawn as All")
+		if !chart.bars[0].isAll {
+			t.Error("the subgroup's total should still be drawn as the reference bar")
 		}
 	})
 
@@ -506,7 +495,7 @@ func TestLoadShareChart(t *testing.T) {
 		if len(chart.bars) != 3 || chart.bars[1].label != "Male" || chart.bars[1].value != 93.4 {
 			t.Errorf("bars = %+v", chart.bars)
 		}
-		if chart.source != "Source: CDC, 2021–2022" {
+		if chart.source != "Source: CDC" {
 			t.Errorf("source = %q", chart.source)
 		}
 	})
@@ -529,31 +518,6 @@ func TestLoadShareChart(t *testing.T) {
 			t.Error("expected an error")
 		}
 	})
-}
-
-// TestShareValueFormatter checks the Go copy of formatValue against samples
-// the frontend's shareFormatParity.test.ts checks formatValue against.
-func TestShareValueFormatter(t *testing.T) {
-	raw, err := os.ReadFile("testdata/share_format/samples.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var samples []struct {
-		MetricType string  `json:"metricType"`
-		Value      float64 `json:"value"`
-		Expected   string  `json:"expected"`
-	}
-	if err := json.Unmarshal(raw, &samples); err != nil {
-		t.Fatal(err)
-	}
-	if len(samples) == 0 {
-		t.Fatal("no samples")
-	}
-	for _, c := range samples {
-		if got := shareValueFormatter(c.MetricType)(c.Value); got != c.Expected {
-			t.Errorf("%s(%v) = %q, want %q (formatValue)", c.MetricType, c.Value, got, c.Expected)
-		}
-	}
 }
 
 // SHARE_IMAGE_OUT=/some/dir SHARE_IMAGE_LIVE=https://dev.healthequitytracker.org \

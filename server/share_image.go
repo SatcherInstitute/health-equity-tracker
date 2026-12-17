@@ -339,11 +339,6 @@ func truncateToWidth(face font.Face, text string, maxWidth int) string {
 	return "…"
 }
 
-// drawShareChart draws a horizontal bar chart in a panel: what the bars
-// measure on top, one row per group with its label, bar and value, and the
-// source along the bottom. Every bar carries its group label and value as
-// text, so nothing is told by color alone. Colors match the app's rate bar
-// chart: groups in altGreen, All in timeYellow as the reference.
 const (
 	// shareChartFullRows is how many bars a long chart shows in full before
 	// the faded one.
@@ -354,6 +349,11 @@ const (
 	shareBarRadius = 6
 )
 
+// drawShareChart draws a horizontal bar chart in a panel: what the bars
+// measure on top, then one row per group with its label and bar. It is a
+// teaser for the report's chart, so it shows the shape of the gaps and leaves
+// the numbers to the report. Colors match the app's rate bar chart: groups in
+// altGreen, All in timeYellow as the reference.
 func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
 	fillRect(img, panel, pal.exploreBg)
 	pad := 24
@@ -396,9 +396,7 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 		// into the note about the groups it leaves out.
 		maxRowH = rowsBottom - rowsTop
 	}
-	if rowH > maxRowH {
-		rowH = maxRowH
-	}
+	rowH = min(rowH, maxRowH)
 	// A short chart sits in the middle of the space rather than at its top.
 	rowsTop += (rowsBottom - rowsTop - n*rowH) / 2
 	labelSize := 20.0
@@ -407,44 +405,22 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 	}
 	labelFace := newFace(assets.medium, labelSize)
 	defer labelFace.Close()
-	valueFace := newFace(assets.bold, labelSize)
-	defer valueFace.Close()
 
-	// The label column fits the longest label, within limits. Labels too long
-	// for the column go above their bars when there is room for that, and are
-	// shortened with an ellipsis when there is not.
+	// The label column fits the longest label, within limits; a longer label
+	// is shortened with an ellipsis.
 	longest := 0
 	for _, bar := range bars {
-		if w := font.MeasureString(labelFace, bar.label).Ceil(); w > longest {
-			longest = w
-		}
+		longest = max(longest, font.MeasureString(labelFace, bar.label).Ceil())
 	}
-	const minLabelW, maxLabelW = 60, 200
-	stacked := longest > maxLabelW && n <= 6
+	const minLabelW, maxLabelW = 60, 250
 	labelW := min(max(longest, minLabelW), maxLabelW)
 	barLeft := inner.Min.X + labelW + 12
-	if stacked {
-		labelW = inner.Dx()
-		barLeft = inner.Min.X
-	}
-	valueW := 0
 	maxValue := 0.0
 	for _, bar := range chart.bars {
-		if bar.value > maxValue {
-			maxValue = bar.value
-		}
-		if w := font.MeasureString(valueFace, chart.format(bar.value)).Ceil(); w > valueW {
-			valueW = w
-		}
+		maxValue = max(maxValue, bar.value)
 	}
-	barMax := inner.Max.X - valueW - 10 - barLeft
-	barH := rowH * 6 / 10
-	if stacked {
-		barH = rowH - int(labelSize) - 18
-	}
-	if barH > maxBarH {
-		barH = maxBarH
-	}
+	barMax := inner.Max.X - barLeft
+	barH := min(rowH*6/10, maxBarH)
 
 	for i, bar := range bars {
 		rowTop := rowsTop + i*rowH
@@ -453,29 +429,17 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 
 		label := truncateToWidth(labelFace, bar.label, labelW)
 		lw := font.MeasureString(labelFace, label).Ceil()
-		labelColor := pal.altBlack
-		if stacked {
-			// Label on its own line, bar beneath it.
-			drawText(img, labelFace, labelColor, inner.Min.X, rowTop+int(labelSize), label)
-			mid = rowTop + int(labelSize) + 8 + barH/2
-			baseline = mid + int(labelSize*0.35)
-		} else {
-			drawText(img, labelFace, labelColor, barLeft-12-lw, baseline, label)
-		}
+		drawText(img, labelFace, pal.altBlack, barLeft-12-lw, baseline, label)
 
-		w := 0
+		w := 3
 		if maxValue > 0 {
-			w = int(float64(barMax) * bar.value / maxValue)
-		}
-		if w < 3 {
-			w = 3
+			w = max(w, int(float64(barMax)*bar.value/maxValue))
 		}
 		barColor := pal.altGreen
 		if bar.isAll {
 			barColor = pal.timeYellow
 		}
 		fillBar(img, image.Rect(barLeft, mid-barH/2, barLeft+w, mid+barH/2), shareBarRadius, barColor)
-		drawText(img, valueFace, pal.altBlack, barLeft+w+10, baseline, chart.format(bar.value))
 	}
 	if more > 0 {
 		fadeTop := rowsTop + shareChartFullRows*rowH - rowH/2

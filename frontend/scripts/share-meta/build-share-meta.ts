@@ -26,7 +26,6 @@ import {
   metricConfigFromDtConfig,
 } from '../../src/data/config/MetricConfigUtils'
 import { PROVIDER_REGISTRATIONS } from '../../src/data/loading/VariableProviderMap'
-import { exclude } from '../../src/data/query/BreakdownFilter'
 import {
   Breakdowns,
   DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
@@ -59,15 +58,12 @@ const SAMPLE_PLACES: Partial<Record<GeographicBreakdown, string>> = {
 interface ShareChart {
   dataset: string // dataset id; county files also get "-<state fips>"
   metric: string // rate column
-  metricType: string // per100k, pct_rate or index
   label: string // e.g. "HIV diagnoses per 100k"
   exclude: string[] // groups the report's rate chart hides
   source?: string // data source acronym, e.g. "CDC"
-  // Intersectional topics only (rateComparisonMetricForAlls): the label the
-  // dataset's All row takes, and where the general population's All rate is.
-  comparisonLabel?: string
-  comparisonDataset?: string
-  comparisonMetric?: string
+  // Intersectional topics only (rateComparisonMetricForAlls): the dataset's
+  // All row is the subgroup's own total, e.g. "All Black Men".
+  allLabel?: string
 }
 
 // The dataset a query reads, or undefined when the provider doesn't offer the
@@ -105,20 +101,7 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
     const rate = metricConfigFromDtConfig('rate', resolved)
     if (!rate) continue
 
-    // RateBarChartCard's second query on intersectional topics: the general
-    // population's rate, from the All row of a sex breakdown.
-    const comparison = rate.rateComparisonMetricForAlls
-    const comparisonDataset =
-      comparison && resolved.rateComparisonDataTypeId
-        ? datasetFor(
-            resolved.rateComparisonDataTypeId,
-            comparison.metricId,
-            Breakdowns.forFips(fips).addBreakdown(
-              'sex',
-              exclude('Male', 'Female'),
-            ),
-          )
-        : undefined
+    const allLabel = rate.rateComparisonMetricForAlls?.shortLabel
 
     for (const demo of Object.keys(
       DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
@@ -147,18 +130,10 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
       charts[`${demo}|${geo}`] = {
         dataset: datasetId,
         metric: rate.metricId,
-        metricType: rate.type,
         label: rate.shortLabel,
         exclude: [...exclude],
         ...(source ? { source: source.data_source_acronym } : {}),
-        ...(comparison
-          ? {
-              comparisonLabel: comparison.shortLabel,
-              ...(comparisonDataset
-                ? { comparisonDataset, comparisonMetric: comparison.metricId }
-                : {}),
-            }
-          : {}),
+        ...(allLabel ? { allLabel } : {}),
       }
     }
   }
