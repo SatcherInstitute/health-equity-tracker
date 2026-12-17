@@ -51,7 +51,7 @@ var (
 	colorGroupGreen = color.RGBA{0x7d, 0xb6, 0x40, 0xff}
 	colorTimePastel = color.RGBA{0x54, 0x7d, 0x6b, 0xff}
 	colorAltDark    = color.RGBA{0x5f, 0x63, 0x68, 0xff}
-	colorAltGray    = color.RGBA{0xbd, 0xbd, 0xbd, 0xff}
+	colorTimeYellow = color.RGBA{0xfc, 0xb4, 0x31, 0xff}
 	colorExploreBg  = color.RGBA{0xf1, 0xf4, 0xf8, 0xff}
 )
 
@@ -287,8 +287,8 @@ func truncateToWidth(face font.Face, text string, maxWidth int) string {
 // drawShareChart draws a horizontal bar chart in a panel: what the bars
 // measure on top, one row per group with its label, bar and value, and the
 // source along the bottom. Every bar carries its group label and value as
-// text, so nothing is told by color alone; All is drawn in grey as the
-// reference the groups are read against.
+// text, so nothing is told by color alone. Colors match the app's rate bar
+// chart: groups in altGreen, All in timeYellow as the reference.
 func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartData, panel image.Rectangle) {
 	fillRect(img, panel, colorExploreBg)
 	pad := 24
@@ -376,9 +376,6 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 		label := truncateToWidth(labelFace, bar.label, labelW)
 		lw := font.MeasureString(labelFace, label).Ceil()
 		labelColor := colorAltBlack
-		if bar.isAll {
-			labelColor = colorAltDark
-		}
 		if stacked {
 			// Label on its own line, bar beneath it.
 			drawText(img, labelFace, labelColor, inner.Min.X, rowTop+int(labelSize), label)
@@ -401,7 +398,7 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 		}
 		barColor := colorAltGreen
 		if bar.isAll {
-			barColor = colorAltGray
+			barColor = colorTimeYellow
 		}
 		fillRect(img, image.Rect(barLeft, mid-barH/2, barLeft+w, mid+barH/2), barColor)
 		drawText(img, valueFace, colorAltBlack, barLeft+w+10, baseline, chart.format(bar.value))
