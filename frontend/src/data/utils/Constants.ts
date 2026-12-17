@@ -375,6 +375,16 @@ const INTERSECTIONAL_COMPARISON_LABELS = [
 type IntersectionalComparisonLabel =
   (typeof INTERSECTIONAL_COMPARISON_LABELS)[number]
 
+// Shorter forms for the link preview's chart, where the bars beneath already
+// show the age range.
+export const SHORT_INTERSECTIONAL_COMPARISON_LABELS: Record<
+  IntersectionalComparisonLabel,
+  string
+> = {
+  [ALL_BLACK_WOMEN_13PLUS_LABEL]: 'All Black Women',
+  [ALL_BLACK_MEN_LABEL]: ALL_BLACK_MEN_LABEL,
+}
+
 // CREATE A DEMOGRAPHIC GROUP TYPE INCL ALL SEX/AGE/RACE OPTIONS
 export type DemographicGroup =
   | AgeBucket

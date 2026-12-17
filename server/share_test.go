@@ -35,7 +35,7 @@ const testShareMeta = `{
       "demographics": {"national": ["age"], "state": ["age"]},
       "charts": {
         "age|national": {"dataset": "cdc_hiv_data-black_women_by_age_national_current", "metric": "hiv_prevalence_black_women_per_100k", "label": "prevalence per 100k", "exclude": ["Unknown"], "source": "CDC",
-          "allLabel": "All Black Women Ages 13+"}
+          "allLabel": "All Black Women"}
       }},
     "poverty": {"name": "People below the poverty line", "topic": "poverty"}
   },
@@ -477,7 +477,7 @@ func TestLoadShareChart(t *testing.T) {
 		for _, b := range chart.bars {
 			got = append(got, b.label)
 		}
-		want := "All Black Women Ages 13+, 13-24, 25-34"
+		want := "All Black Women, 13-24, 25-34"
 		if strings.Join(got, ", ") != want {
 			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, ", "), want)
 		}

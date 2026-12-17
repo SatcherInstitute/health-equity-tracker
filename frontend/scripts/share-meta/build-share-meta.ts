@@ -33,7 +33,11 @@ import {
   type GeographicBreakdown,
 } from '../../src/data/query/Breakdowns'
 import { MetricQuery, resolveDatasetId } from '../../src/data/query/MetricQuery'
-import { ALL, raceNameToCodeMap } from '../../src/data/utils/Constants'
+import {
+  ALL,
+  raceNameToCodeMap,
+  SHORT_INTERSECTIONAL_COMPARISON_LABELS,
+} from '../../src/data/utils/Constants'
 import { getExclusionList } from '../../src/data/utils/datasetutils'
 import { Fips } from '../../src/data/utils/Fips'
 import { FIPS_MAP } from '../../src/data/utils/FipsData'
@@ -101,7 +105,13 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
     const rate = metricConfigFromDtConfig('rate', resolved)
     if (!rate) continue
 
-    const allLabel = rate.rateComparisonMetricForAlls?.shortLabel
+    const comparisonLabel = rate.rateComparisonMetricForAlls?.shortLabel
+    const allLabel =
+      comparisonLabel &&
+      (SHORT_INTERSECTIONAL_COMPARISON_LABELS[
+        comparisonLabel as keyof typeof SHORT_INTERSECTIONAL_COMPARISON_LABELS
+      ] ??
+        comparisonLabel)
 
     for (const demo of Object.keys(
       DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
