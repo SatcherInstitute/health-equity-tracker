@@ -111,23 +111,32 @@ describe('getDataSourceMapFromDatasetIds', () => {
   const metadata = {
     'cdc_hiv_data-race_and_ethnicity_national_historical': {
       source_id: 'cdc_atlas',
-      original_data_sourced: '2008-2022',
+    },
+    'acs_population-race_and_ethnicity_national_current': {
+      source_id: 'acs',
     },
   } as unknown as MapOfDatasetMetadata
 
-  it('prefers the manifest label over the metadata label', () => {
+  it('labels each source with its datasets’ manifest years', () => {
     const map = getDataSourceMapFromDatasetIds(
-      ['cdc_hiv_data-race_and_ethnicity_national_historical'],
+      [
+        'cdc_hiv_data-race_and_ethnicity_national_historical',
+        'acs_population-race_and_ethnicity_national_current',
+      ],
       metadata,
-      { 'cdc_hiv_data-race_and_ethnicity_national_historical': '2017-2022' },
+      {
+        'cdc_hiv_data-race_and_ethnicity_national_historical': '2017-2022',
+        'acs_population-race_and_ethnicity_national_current': '2023',
+      },
     )
     expect([...map.cdc_atlas.updateTimes]).toEqual(['2017-2022'])
+    expect([...map.acs.updateTimes]).toEqual(['2023'])
   })
-  it('falls back to the metadata label', () => {
+  it('lists a source with no years when its manifest has none', () => {
     const map = getDataSourceMapFromDatasetIds(
       ['cdc_hiv_data-race_and_ethnicity_national_historical'],
       metadata,
     )
-    expect([...map.cdc_atlas.updateTimes]).toEqual(['2008-2022'])
+    expect(map.cdc_atlas.updateTimes.size).toBe(0)
   })
 })

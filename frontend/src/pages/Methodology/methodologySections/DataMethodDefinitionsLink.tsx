@@ -1,11 +1,13 @@
-import { DatasetMetadataMap } from '../../../data/config/DatasetMetadata'
+import type { DatasetId } from '../../../data/config/DatasetMetadata'
+import { useDatasetYears } from '../../../data/react/useDatasetYears'
+
+const ACS_DATASET_ID: DatasetId =
+  'acs_population-race_and_ethnicity_national_current'
+const SVI_DATASET_ID: DatasetId = 'geo_context-alls_county_current'
 
 export default function DataMethodDefinitionsLink() {
-  const acsYear =
-    DatasetMetadataMap['acs_population-race_and_ethnicity_national_current']
-      .original_data_sourced
-  const sviYear =
-    DatasetMetadataMap['geo_context-alls_county_current'].original_data_sourced
+  const acsYear = useDatasetYears([ACS_DATASET_ID])[ACS_DATASET_ID]
+  const sviYear = useDatasetYears([SVI_DATASET_ID], ['svi'])[SVI_DATASET_ID]
 
   return (
     <section id='data-methods'>
@@ -18,9 +20,14 @@ export default function DataMethodDefinitionsLink() {
           and rates are obtained from the American Community Survey (ACS) 5-year
           estimates. Wherever possible, we utilize source data population
           counts, and when those are unavailable we match historical condition
-          numerators with population denominators from the same years. For
-          current, single-year reports, we utilize the ACS 5-year estimates from{' '}
-          {acsYear}.
+          numerators with population denominators from the same years.
+          {acsYear && (
+            <>
+              {' '}
+              For current, single-year reports, we utilize the ACS 5-year
+              estimates from {acsYear}.
+            </>
+          )}
         </p>
         <p>
           Some sources report on a specific sub-population rather than everyone
@@ -38,7 +45,8 @@ export default function DataMethodDefinitionsLink() {
         <p>
           To provide context when viewing county-level reports, SVI rankings are
           obtained from the CDC and incorporated into our alerting system where
-          available. We use the most recent SVI data which is from {sviYear}.
+          available. We use the most recent SVI data
+          {sviYear ? `, which is from ${sviYear}.` : '.'}
         </p>
         <p>
           The Social Vulnerability Index uses percentile ranking values ranging

@@ -1,6 +1,8 @@
 import type { MetricId } from '../config/MetricConfigTypes'
 import {
+  formatTimePeriodRange,
   getDatasetName,
+  getDatasetYears,
   getDataYears,
   toSourceManifest,
 } from './SourceManifest'
@@ -65,5 +67,26 @@ describe('getDatasetName', () => {
         'cdc_hiv_data-race_and_ethnicity_national_current-with_age_adjust',
       ),
     ).toBe('cdc_hiv_data')
+  })
+})
+
+describe('getDatasetYears', () => {
+  it('spans every topic in the dataset', () => {
+    expect(getDatasetYears(TOPICS)).toEqual({ min: '2008', max: '2022' })
+  })
+  it('is undefined for a dataset missing from the manifest', () => {
+    expect(getDatasetYears(undefined)).toBeUndefined()
+  })
+})
+
+describe('formatTimePeriodRange', () => {
+  it('formats one year, a year range, and a month range', () => {
+    expect(formatTimePeriodRange({ min: '2022', max: '2022' })).toBe('2022')
+    expect(formatTimePeriodRange({ min: '2017', max: '2022' })).toBe(
+      '2017-2022',
+    )
+    expect(formatTimePeriodRange({ min: '2020-01', max: '2024-05' })).toBe(
+      'January 2020 - May 2024',
+    )
   })
 })
