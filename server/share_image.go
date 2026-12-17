@@ -18,6 +18,7 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
+	"golang.org/x/image/vector"
 )
 
 // The share image for a report link: a 1200x630 card naming the report's topic,
@@ -173,6 +174,33 @@ func fillRect(dst *image.RGBA, r image.Rectangle, c color.Color) {
 	draw.Draw(dst, r, &image.Uniform{c}, image.Point{}, draw.Src)
 }
 
+// fillBar draws a bar with its right end rounded and its left end square,
+// the shape the app's rate bar chart draws (buildRoundedBarString).
+func fillBar(dst *image.RGBA, r image.Rectangle, radius float32, c color.Color) {
+	w, h := float32(r.Dx()), float32(r.Dy())
+	radius = min(radius, w/2, h/2)
+	z := vector.NewRasterizer(r.Dx(), r.Dy())
+	z.MoveTo(0, 0)
+	z.LineTo(w-radius, 0)
+	z.QuadTo(w, 0, w, radius)
+	z.LineTo(w, h-radius)
+	z.QuadTo(w, h, w-radius, h)
+	z.LineTo(0, h)
+	z.ClosePath()
+	z.Draw(dst, r, &image.Uniform{c}, image.Point{})
+}
+
+// fadeDown blends the rectangle into c from top to bottom, clear at the top
+// and solid at the bottom.
+func fadeDown(dst *image.RGBA, r image.Rectangle, c color.RGBA) {
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		t := float64(y-r.Min.Y+1) / float64(r.Dy())
+		a := uint8(255 * t * t * (3 - 2*t)) // smoothstep
+		row := image.Rect(r.Min.X, y, r.Max.X, y+1)
+		draw.Draw(dst, row, &image.Uniform{color.NRGBA{c.R, c.G, c.B, a}}, image.Point{}, draw.Over)
+	}
+}
+
 // drawScaled draws src scaled to the given height, top-left at (x, y), and
 // returns the width it took.
 func drawScaled(dst *image.RGBA, src image.Image, x, y, height int) int {
@@ -289,6 +317,16 @@ func truncateToWidth(face font.Face, text string, maxWidth int) string {
 // source along the bottom. Every bar carries its group label and value as
 // text, so nothing is told by color alone. Colors match the app's rate bar
 // chart: groups in altGreen, All in timeYellow as the reference.
+const (
+	// shareChartFullRows is how many bars a long chart shows in full before
+	// the faded one.
+	shareChartFullRows = 5
+	// shareBarRadius rounds the bar ends. The app uses 4px on bars about 48px
+	// tall; previews show this image at about half size, so it is a little
+	// larger here to read the same.
+	shareBarRadius = 6
+)
+
 func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartData, panel image.Rectangle) {
 	fillRect(img, panel, colorExploreBg)
 	pad := 24
@@ -299,21 +337,44 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 	titleBase := inner.Min.Y + int(titleSize*0.8)
 	drawText(img, titleFace, colorAltBlack, inner.Min.X, titleBase, titleLines[0])
 
+	// A long chart shows its first rows and fades out the last one, and says
+	// how many groups the full chart in the app has beyond what is legible.
+	bars := chart.bars
+	more := 0
+	if len(bars) > shareChartFullRows+1 {
+		bars = bars[:shareChartFullRows+1]
+		more = len(chart.bars) - shareChartFullRows
+	}
+
 	rowsTop := titleBase + 18
 	rowsBottom := inner.Max.Y
-	if chart.source != "" {
-		sourceFace := newFace(assets.medium, 18)
-		defer sourceFace.Close()
-		drawText(img, sourceFace, colorAltDark, inner.Min.X, inner.Max.Y-2, truncateToWidth(sourceFace, chart.source, inner.Dx()))
+	if chart.source != "" || more > 0 {
+		footFace := newFace(assets.medium, 18)
+		defer footFace.Close()
+		sourceW := inner.Dx()
+		if more > 0 {
+			moreFace := newFace(assets.bold, 18)
+			defer moreFace.Close()
+			moreText := "+" + strconv.Itoa(more) + " more groups"
+			moreW := font.MeasureString(moreFace, moreText).Ceil()
+			drawText(img, moreFace, colorAltGreen, inner.Max.X-moreW, inner.Max.Y-2, moreText)
+			sourceW -= moreW + 16
+		}
+		drawText(img, footFace, colorAltDark, inner.Min.X, inner.Max.Y-2, truncateToWidth(footFace, chart.source, sourceW))
 		rowsBottom = inner.Max.Y - 30
 	}
 
-	n := len(chart.bars)
+	n := len(bars)
 	rowH := (rowsBottom - rowsTop) / n
 	maxRowH, maxBarH := 46, 26
 	if n <= 4 {
 		// Few groups: bigger rows so the chart still reads as one.
 		maxRowH, maxBarH = 64, 36
+	}
+	if more > 0 {
+		// A faded chart runs to the bottom of the panel, so the fade leads
+		// into the note about the groups it leaves out.
+		maxRowH = rowsBottom - rowsTop
 	}
 	if rowH > maxRowH {
 		rowH = maxRowH
@@ -333,7 +394,7 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 	// for the column go above their bars when there is room for that, and are
 	// shortened with an ellipsis when there is not.
 	longest := 0
-	for _, bar := range chart.bars {
+	for _, bar := range bars {
 		if w := font.MeasureString(labelFace, bar.label).Ceil(); w > longest {
 			longest = w
 		}
@@ -368,7 +429,7 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 		barH = maxBarH
 	}
 
-	for i, bar := range chart.bars {
+	for i, bar := range bars {
 		rowTop := rowsTop + i*rowH
 		mid := rowTop + rowH/2
 		baseline := mid + int(labelSize*0.35)
@@ -400,8 +461,12 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 		if bar.isAll {
 			barColor = colorTimeYellow
 		}
-		fillRect(img, image.Rect(barLeft, mid-barH/2, barLeft+w, mid+barH/2), barColor)
+		fillBar(img, image.Rect(barLeft, mid-barH/2, barLeft+w, mid+barH/2), shareBarRadius, barColor)
 		drawText(img, valueFace, colorAltBlack, barLeft+w+10, baseline, chart.format(bar.value))
+	}
+	if more > 0 {
+		fadeTop := rowsTop + shareChartFullRows*rowH - rowH/2
+		fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, rowsTop+n*rowH), colorExploreBg)
 	}
 }
 

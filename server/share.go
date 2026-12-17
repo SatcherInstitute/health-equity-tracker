@@ -35,7 +35,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "3"
+	shareImageVersion = "4"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -291,7 +291,7 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			image = origin + shareImagePath + "?" + q.Encode()
 			imageAlt = "Health Equity Tracker: " + report.title()
 			if report.chart != nil {
-				imageAlt += ", with a bar chart of " + report.chart.Label + " for each group"
+				imageAlt += ", with a bar chart of " + report.chart.Label + " by group"
 			}
 			imageSized = true
 		}

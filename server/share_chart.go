@@ -46,7 +46,6 @@ type shareChartData struct {
 }
 
 const (
-	shareChartMaxBars = 10
 	// A chart needs at least this many groups besides All to show a breakdown.
 	shareChartMinGroups = 2
 )
@@ -146,9 +145,6 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 	}
 
 	sortShareBars(bars, report.demo)
-	if len(bars) > shareChartMaxBars {
-		bars = bars[:shareChartMaxBars]
-	}
 
 	source := ""
 	if spec.Source != "" {
