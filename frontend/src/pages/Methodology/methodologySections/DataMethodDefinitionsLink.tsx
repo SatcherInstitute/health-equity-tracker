@@ -6,8 +6,9 @@ const ACS_DATASET_ID: DatasetId =
 const SVI_DATASET_ID: DatasetId = 'geo_context-alls_county_current'
 
 export default function DataMethodDefinitionsLink() {
-  const acsYear = useDatasetYears([ACS_DATASET_ID])[ACS_DATASET_ID]
-  const sviYear = useDatasetYears([SVI_DATASET_ID], ['svi'])[SVI_DATASET_ID]
+  const datasetYears = useDatasetYears([ACS_DATASET_ID, SVI_DATASET_ID])
+  const acsYear = datasetYears[ACS_DATASET_ID]
+  const sviYear = datasetYears[SVI_DATASET_ID]
 
   return (
     <section id='data-methods'>

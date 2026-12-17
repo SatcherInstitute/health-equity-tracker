@@ -4,6 +4,7 @@ import {
   getDatasetName,
   getDatasetYears,
   getDataYears,
+  getOwnTopics,
   toSourceManifest,
 } from './SourceManifest'
 
@@ -87,6 +88,26 @@ describe('formatTimePeriodRange', () => {
     )
     expect(formatTimePeriodRange({ min: '2020-01', max: '2024-05' })).toBe(
       'January 2020 - May 2024',
+    )
+  })
+})
+
+describe('getOwnTopics', () => {
+  const manifest = {
+    'geo_context-alls_county_current': {
+      population: { min: '2024', max: '2024' },
+      svi: { min: '2022', max: '2022' },
+    },
+    'cdc_hiv_data-age_national_current': TOPICS,
+  }
+  it('leaves out topics a dataset carries from another source', () => {
+    expect(getOwnTopics(manifest, 'geo_context-alls_county_current')).toEqual({
+      svi: { min: '2022', max: '2022' },
+    })
+  })
+  it('keeps every topic otherwise', () => {
+    expect(getOwnTopics(manifest, 'cdc_hiv_data-age_national_current')).toBe(
+      TOPICS,
     )
   })
 })

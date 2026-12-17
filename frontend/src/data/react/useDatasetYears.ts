@@ -1,23 +1,19 @@
 import { getDataManager } from '../../utils/globals'
-import type { MetricId } from '../config/MetricConfigTypes'
 import {
   formatTimePeriodRange,
   getDatasetName,
   getDatasetYears,
-  getDataYears,
+  getOwnTopics,
   type SourceManifest,
 } from '../loading/SourceManifest'
 import { useResources } from './useResources'
 
-// Each dataset's years from its source's manifest, formatted for display
-// (e.g. "2017-2022"). A dataset whose manifest is loading, failed, or has no
-// entry for it is left out, so callers show no years rather than wrong ones.
-// Without `metricIds` the years span every topic in the dataset; with them,
-// only the topics those metrics belong to (e.g. SVI in geo context, which
-// also holds population).
+// Each dataset's years from its source's manifest, spanning every topic the
+// dataset's own source provides, formatted for display (e.g. "2017-2022"). A
+// dataset whose manifest is loading, failed, or has no entry for it is left
+// out, so callers show no years rather than wrong ones.
 export function useDatasetYears(
   datasetIds: readonly string[],
-  metricIds?: readonly MetricId[],
 ): Record<string, string> {
   const datasetNames = [...new Set(datasetIds.map(getDatasetName))].sort()
   const manifests = useResources<string, SourceManifest>(
@@ -30,10 +26,7 @@ export function useDatasetYears(
   const years: Record<string, string> = {}
   const allTopics = Object.assign({}, ...manifests) as SourceManifest
   datasetIds.forEach((datasetId) => {
-    const topics = allTopics[datasetId]
-    const range = metricIds
-      ? getDataYears(topics, metricIds)
-      : getDatasetYears(topics)
+    const range = getDatasetYears(getOwnTopics(allTopics, datasetId))
     if (range) years[datasetId] = formatTimePeriodRange(range)
   })
   return years

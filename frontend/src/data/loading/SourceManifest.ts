@@ -31,6 +31,26 @@ export function toSourceManifest(rows: readonly ManifestRow[]): SourceManifest {
   return Object.fromEntries(rows.map((row) => [row.id, row.topics]))
 }
 
+// Topics a source's datasets carry from another source. Geo context holds ACS
+// population next to its own SVI, and its datasets are credited to SVI, so
+// their years leave population out.
+const TOPICS_FROM_OTHER_SOURCES: Record<string, string[]> = {
+  geo_context: ['population'],
+}
+
+// A dataset's manifest topics without those it carries from another source
+export function getOwnTopics(
+  manifest: SourceManifest,
+  datasetId: string,
+): TopicTimePeriods | undefined {
+  const topics = manifest[datasetId]
+  const borrowed = TOPICS_FROM_OTHER_SOURCES[getDatasetName(datasetId)]
+  if (!topics || !borrowed) return topics
+  return Object.fromEntries(
+    Object.entries(topics).filter(([prefix]) => !borrowed.includes(prefix)),
+  )
+}
+
 const YEAR_PATTERN = /^\d{4}$/
 
 // The span of the topics the requested metrics belong to. A query for two

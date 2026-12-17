@@ -5,7 +5,11 @@ import type {
   IslandAreaPopulation,
 } from '../loading/DataSourceConfigs'
 import { getDataManagerRef } from '../loading/dataManagerRef'
-import { getDatasetName, getDataYears } from '../loading/SourceManifest'
+import {
+  getDatasetName,
+  getDataYears,
+  getOwnTopics,
+} from '../loading/SourceManifest'
 import type { ProviderId } from '../loading/VariableProviderMap'
 import type { Breakdowns } from '../query/Breakdowns'
 import {
@@ -131,7 +135,7 @@ class UniversalProvider extends VariableProvider {
       undefined,
       !!isFallbackId,
       datasetId,
-      getDataYears(manifest[datasetId], metricQuery.metricIds),
+      getDataYears(getOwnTopics(manifest, datasetId), metricQuery.metricIds),
     )
   }
 }
