@@ -49,7 +49,7 @@ export interface DataFetcher {
 
   /**
    * Fetches a source's manifest. Resolves empty when the source has none, so
-   * footers fall back to the hand-maintained label.
+   * nothing shows years for its datasets.
    * @param datasetName The source's dataset name, e.g. `cdc_hiv_data`.
    */
   loadManifest: (datasetName: string) => Promise<SourceManifest>

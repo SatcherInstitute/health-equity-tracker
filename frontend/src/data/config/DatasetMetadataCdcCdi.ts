@@ -33,86 +33,70 @@ export const DatasetMetadataMapCdcCdi: Record<
 > = {
   'cdc_cdi_data-alls_national_current': {
     name: 'Lack of reliable transportation, nationally',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-alls_national_historical': {
     name: 'Lack of reliable transportation, nationally',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-alls_state_current': {
     name: 'Lack of reliable transportation, by state',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-alls_state_historical': {
     name: 'Lack of reliable transportation, by state',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-race_and_ethnicity_national_current-with_age_adjust': {
     name: 'Lack of reliable transportation, by race/ethnicity, nationally',
-    original_data_sourced: CDI_YEARS,
     contains_nh: true,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-race_and_ethnicity_national_historical': {
     name: 'Lack of reliable transportation, by race/ethnicity, nationally',
-    original_data_sourced: CDI_YEARS,
     contains_nh: true,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-race_and_ethnicity_state_current-with_age_adjust': {
     name: 'Lack of reliable transportation, by race/ethnicity and state',
-    original_data_sourced: CDI_YEARS,
     contains_nh: true,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-race_and_ethnicity_state_historical': {
     name: 'Lack of reliable transportation, by race/ethnicity and state',
-    original_data_sourced: CDI_YEARS,
     contains_nh: true,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-sex_national_current': {
     name: 'Lack of reliable transportation, by sex, nationally',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-sex_national_historical': {
     name: 'Lack of reliable transportation, by sex, nationally',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-sex_state_current': {
     name: 'Lack of reliable transportation, by sex and state',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-sex_state_historical': {
     name: 'Lack of reliable transportation, by sex and state',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-age_national_current': {
     name: 'Lack of reliable transportation, by age, nationally',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-age_national_historical': {
     name: 'Lack of reliable transportation, by age, nationally',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-age_state_current': {
     name: 'Lack of reliable transportation, by age and state',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-age_state_historical': {
     name: 'Lack of reliable transportation, by age and state',
-    original_data_sourced: CDI_YEARS,
     source_id: 'cdc_cdi',
   },
 }

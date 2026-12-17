@@ -22,11 +22,10 @@ export default function SourcesInfo(props: SourcesInfoProps) {
             to={`${DATA_CATALOG_PAGE_LINK}?${DATA_SOURCE_PRE_FILTERS}=${dataSourceId}`}
           >
             {props.dataSourceMap[dataSourceId].name}
-          </LinkWithStickyParams>{' '}
-          {props.dataSourceMap[dataSourceId].updateTimes.size === 0 ? (
-            <>(last update unknown) </>
-          ) : (
+          </LinkWithStickyParams>
+          {props.dataSourceMap[dataSourceId].updateTimes.size > 0 && (
             <>
+              {' '}
               (data from{' '}
               {Array.from(props.dataSourceMap[dataSourceId].updateTimes).join(
                 ', ',

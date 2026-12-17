@@ -20,6 +20,7 @@ import {
   GEO_DISPLAY_TYPES,
   type GeographicBreakdown,
 } from '../../data/query/Breakdowns'
+import { useDatasetYears } from '../../data/react/useDatasetYears'
 import type {
   DataSourceMetadata,
   DatasetMetadata,
@@ -38,6 +39,7 @@ type LoadStatus = 'loading' | 'unloaded' | 'error' | 'loaded'
 function DownloadDatasetListItem(props: {
   datasetId: DatasetId | DatasetIdWithStateFIPSCode
   datasetMetadata: DatasetMetadata
+  dataYears?: string
 }) {
   const [downloadStatus, setDownloadStatus] = useState<LoadStatus>('unloaded')
 
@@ -86,8 +88,7 @@ function DownloadDatasetListItem(props: {
             // TODO: figure out where the period before csv is coming from
             primary={props.datasetMetadata.name + 'csv'}
             secondary={
-              'Original data time range: ' +
-              props.datasetMetadata.original_data_sourced
+              props.dataYears && `Original data time range: ${props.dataYears}`
             }
           />
         </>
@@ -99,6 +100,26 @@ function DownloadDatasetListItem(props: {
     </ListItemButton>
   )
 }
+// Rendered only while the dialog is open, so manifests load on demand
+function DownloadDatasetList(props: {
+  datasetIds: Array<DatasetId | DatasetIdWithStateFIPSCode>
+  datasetMetadata: MapOfDatasetMetadata
+}) {
+  const datasetYears = useDatasetYears(props.datasetIds)
+  return (
+    <List>
+      {props.datasetIds.map((datasetId) => (
+        <DownloadDatasetListItem
+          key={datasetId}
+          datasetId={datasetId}
+          datasetMetadata={props.datasetMetadata[datasetId]}
+          dataYears={datasetYears[datasetId]}
+        />
+      ))}
+    </List>
+  )
+}
+
 interface DataSourceListingProps {
   source_metadata: DataSourceMetadata
   dataset_metadata: MapOfDatasetMetadata
@@ -253,15 +274,10 @@ function DataSourceListing(props: DataSourceListingProps) {
               ariaLabel='close dialogue'
             />
           </DialogTitle>
-          <List>
-            {props.source_metadata.dataset_ids.map((datasetId) => (
-              <DownloadDatasetListItem
-                key={datasetId}
-                datasetId={datasetId}
-                datasetMetadata={props.dataset_metadata[datasetId]}
-              />
-            ))}
-          </List>
+          <DownloadDatasetList
+            datasetIds={props.source_metadata.dataset_ids}
+            datasetMetadata={props.dataset_metadata}
+          />
         </Dialog>
       </div>
     </article>

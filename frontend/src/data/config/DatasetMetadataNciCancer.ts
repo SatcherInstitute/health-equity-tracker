@@ -10,13 +10,11 @@ export const DatasetMetadataMapNciCancer: Record<
 > = {
   'nci_cancer-race_and_ethnicity_county_current': {
     name: 'Cancer incidence by race and ethnicity, by county',
-    original_data_sourced: '2022',
     source_id: 'nci_cancer',
   },
 
   'nci_cancer-alls_county_current': {
     name: 'Cancer incidence by county',
-    original_data_sourced: '2022',
     source_id: 'nci_cancer',
   },
 }
