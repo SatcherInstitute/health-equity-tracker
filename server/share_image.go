@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"image"
 	"image/color"
 	"image/png"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +50,9 @@ var (
 	colorFooter     = color.RGBA{0xed, 0xf3, 0xf0, 0xff}
 	colorGroupGreen = color.RGBA{0x7d, 0xb6, 0x40, 0xff}
 	colorTimePastel = color.RGBA{0x54, 0x7d, 0x6b, 0xff}
+	colorAltDark    = color.RGBA{0x5f, 0x63, 0x68, 0xff}
+	colorAltGray    = color.RGBA{0xbd, 0xbd, 0xbd, 0xff}
+	colorExploreBg  = color.RGBA{0xf1, 0xf4, 0xf8, 0xff}
 )
 
 type shareAssetSet struct {
@@ -183,7 +188,7 @@ func drawText(dst *image.RGBA, face font.Face, c color.Color, x, baseline int, t
 	return d.Dot.X.Ceil()
 }
 
-func renderShareImage(report shareReport) ([]byte, error) {
+func renderShareImage(report shareReport, chart *shareChartData) ([]byte, error) {
 	assets, err := loadShareAssets()
 	if err != nil {
 		return nil, err
@@ -202,19 +207,29 @@ func renderShareImage(report shareReport) ([]byte, error) {
 	defer wordmark.Close()
 	drawText(img, wordmark, colorAltGreen, shareMarginX+logoW+20, 58+logoSize/2+12, "Health Equity Tracker")
 
-	textWidth := shareImageWidth - 2*shareMarginX
 	footerTop := 510
 
 	// Headline, then the subhead directly beneath it, vertically centered in
-	// the space between the header and the footer.
-	headFace, headLines, headSize := fitText(assets.bold, report.headline, []float64{80, 72, 64, 56, 50}, textWidth, 2)
+	// the space between the header and the footer. With a chart, the text
+	// takes the left column and the chart the right.
+	textWidth := shareImageWidth - 2*shareMarginX
+	headSizes := []float64{80, 72, 64, 56, 50}
+	subSizes := []float64{44, 40, 36, 32}
+	headMax, subMax := 2, 2
+	if chart != nil {
+		textWidth = shareChartLeft - 40 - shareMarginX
+		headSizes = []float64{60, 54, 48, 42, 38}
+		subSizes = []float64{30, 28, 26, 24}
+		headMax, subMax = 4, 3
+	}
+	headFace, headLines, headSize := fitText(assets.bold, report.headline, headSizes, textWidth, headMax)
 	defer headFace.Close()
-	subFace, subLines, subSize := fitText(assets.medium, report.subhead, []float64{44, 40, 36, 32}, textWidth, 2)
+	subFace, subLines, subSize := fitText(assets.medium, report.subhead, subSizes, textWidth, subMax)
 	defer subFace.Close()
 
 	headLead := int(headSize * 1.1)
 	subLead := int(subSize * 1.25)
-	gap := 22
+	gap := 18
 	blockHeight := len(headLines)*headLead + gap + len(subLines)*subLead
 	top := 150 + (footerTop-150-blockHeight)/2
 
@@ -227,6 +242,10 @@ func renderShareImage(report shareReport) ([]byte, error) {
 	for _, line := range subLines {
 		y += subLead
 		drawText(img, subFace, colorAltBlack, shareMarginX, y-int(subSize*0.3), line)
+	}
+
+	if chart != nil {
+		drawShareChart(img, assets, chart, image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18))
 	}
 
 	// Footer: domain on the left, partner mark on the right.
@@ -247,7 +266,153 @@ func renderShareImage(report shareReport) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+const shareChartLeft = 600
+
+// truncateToWidth shortens text with an ellipsis until it fits.
+func truncateToWidth(face font.Face, text string, maxWidth int) string {
+	if font.MeasureString(face, text).Ceil() <= maxWidth {
+		return text
+	}
+	runes := []rune(text)
+	for len(runes) > 1 {
+		runes = runes[:len(runes)-1]
+		candidate := strings.TrimRight(string(runes), " ") + "…"
+		if font.MeasureString(face, candidate).Ceil() <= maxWidth {
+			return candidate
+		}
+	}
+	return "…"
+}
+
+// drawShareChart draws a horizontal bar chart in a panel: what the bars
+// measure on top, one row per group with its label, bar and value, and the
+// source along the bottom. Every bar carries its group label and value as
+// text, so nothing is told by color alone; All is drawn in grey as the
+// reference the groups are read against.
+func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartData, panel image.Rectangle) {
+	fillRect(img, panel, colorExploreBg)
+	pad := 24
+	inner := image.Rect(panel.Min.X+pad, panel.Min.Y+pad, panel.Max.X-pad, panel.Max.Y-pad)
+
+	titleFace, titleLines, titleSize := fitText(assets.bold, upperFirst(chart.label), []float64{24, 22, 20}, inner.Dx(), 1)
+	defer titleFace.Close()
+	titleBase := inner.Min.Y + int(titleSize*0.8)
+	drawText(img, titleFace, colorAltBlack, inner.Min.X, titleBase, titleLines[0])
+
+	rowsTop := titleBase + 18
+	rowsBottom := inner.Max.Y
+	if chart.source != "" {
+		sourceFace := newFace(assets.medium, 18)
+		defer sourceFace.Close()
+		drawText(img, sourceFace, colorAltDark, inner.Min.X, inner.Max.Y-2, truncateToWidth(sourceFace, chart.source, inner.Dx()))
+		rowsBottom = inner.Max.Y - 30
+	}
+
+	n := len(chart.bars)
+	rowH := (rowsBottom - rowsTop) / n
+	maxRowH, maxBarH := 46, 26
+	if n <= 4 {
+		// Few groups: bigger rows so the chart still reads as one.
+		maxRowH, maxBarH = 64, 36
+	}
+	if rowH > maxRowH {
+		rowH = maxRowH
+	}
+	// A short chart sits in the middle of the space rather than at its top.
+	rowsTop += (rowsBottom - rowsTop - n*rowH) / 2
+	labelSize := 20.0
+	if rowH < 34 {
+		labelSize = 18
+	}
+	labelFace := newFace(assets.medium, labelSize)
+	defer labelFace.Close()
+	valueFace := newFace(assets.bold, labelSize)
+	defer valueFace.Close()
+
+	// The label column fits the longest label, within limits. Labels too long
+	// for the column go above their bars when there is room for that, and are
+	// shortened with an ellipsis when there is not.
+	longest := 0
+	for _, bar := range chart.bars {
+		if w := font.MeasureString(labelFace, bar.label).Ceil(); w > longest {
+			longest = w
+		}
+	}
+	const minLabelW, maxLabelW = 60, 200
+	stacked := longest > maxLabelW && n <= 6
+	labelW := min(max(longest, minLabelW), maxLabelW)
+	barLeft := inner.Min.X + labelW + 12
+	if stacked {
+		labelW = inner.Dx()
+		barLeft = inner.Min.X
+	}
+	valueW := 0
+	maxValue := 0.0
+	for _, bar := range chart.bars {
+		if bar.suppressed {
+			continue
+		}
+		if bar.value > maxValue {
+			maxValue = bar.value
+		}
+		if w := font.MeasureString(valueFace, chart.format(bar.value)).Ceil(); w > valueW {
+			valueW = w
+		}
+	}
+	barMax := inner.Max.X - valueW - 10 - barLeft
+	barH := rowH * 6 / 10
+	if stacked {
+		barH = rowH - int(labelSize) - 18
+	}
+	if barH > maxBarH {
+		barH = maxBarH
+	}
+
+	for i, bar := range chart.bars {
+		rowTop := rowsTop + i*rowH
+		mid := rowTop + rowH/2
+		baseline := mid + int(labelSize*0.35)
+
+		label := truncateToWidth(labelFace, bar.label, labelW)
+		lw := font.MeasureString(labelFace, label).Ceil()
+		labelColor := colorAltBlack
+		if bar.isAll {
+			labelColor = colorAltDark
+		}
+		if stacked {
+			// Label on its own line, bar beneath it.
+			drawText(img, labelFace, labelColor, inner.Min.X, rowTop+int(labelSize), label)
+			mid = rowTop + int(labelSize) + 8 + barH/2
+			baseline = mid + int(labelSize*0.35)
+		} else {
+			drawText(img, labelFace, labelColor, barLeft-12-lw, baseline, label)
+		}
+
+		if bar.suppressed {
+			drawText(img, labelFace, colorAltDark, barLeft, baseline, "Suppressed")
+			continue
+		}
+		w := 0
+		if maxValue > 0 {
+			w = int(float64(barMax) * bar.value / maxValue)
+		}
+		if w < 3 {
+			w = 3
+		}
+		barColor := colorAltGreen
+		if bar.isAll {
+			barColor = colorAltGray
+		}
+		fillRect(img, image.Rect(barLeft, mid-barH/2, barLeft+w, mid+barH/2), barColor)
+		drawText(img, valueFace, colorAltBlack, barLeft+w+10, baseline, chart.format(bar.value))
+	}
+}
+
 var shareImageCache = newByteCache(32*1024*1024, shareImageMaxAge)
+
+// shareChartTimeout bounds the dataset read behind a card. A crawler that waits
+// longer than this would rather have the headline card than nothing.
+const shareChartTimeout = 8 * time.Second
 
 // shareImageHandler serves the card for the report the query describes. A
 // query that names no report it can describe redirects to the site's default
@@ -269,16 +434,34 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 			return
 		}
 
+		var chart *shareChartData
+		cacheable := true
 		key := report.params.Encode()
+		if report.chart != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), shareChartTimeout)
+			var gen int64
+			chart, gen, err = loadShareChart(ctx, report, site.meta.GroupShortLabels)
+			cancel()
+			if err != nil {
+				// Serve the headline card now, and try the chart again on the
+				// next request rather than caching its absence.
+				log.Printf("share image: chart data unavailable for %q: %v", key, err)
+				cacheable = false
+			}
+			key += "|gen=" + strconv.FormatInt(gen, 10)
+		}
+
 		data, hit := shareImageCache.get(key)
 		if !hit {
-			data, err = renderShareImage(report)
+			data, err = renderShareImage(report, chart)
 			if err != nil {
 				log.Printf("share image: render failed for %q: %v", key, err)
 				http.Error(w, "share image unavailable", http.StatusInternalServerError)
 				return
 			}
-			shareImageCache.set(key, data, 0)
+			if cacheable {
+				shareImageCache.set(key, data, 0)
+			}
 		}
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "public, max-age=86400")

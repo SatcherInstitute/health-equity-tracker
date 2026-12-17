@@ -98,10 +98,18 @@ Slack, iMessage, LinkedIn and X read a link's Open Graph tags from the HTML the 
 
 The display names come from `share-meta.json`, which `frontend/scripts/share-meta/build-share-meta.ts` writes into the build after `vite build` from the same configs the report's browser title uses. The server never renders text taken from the URL. A build without the file still gets per-page `og:url`.
 
-`/share-image.png` (`share_image.go`) draws a 1200x630 PNG in DM Sans with the logos in `share_assets/` (embedded; the Dockerfile copies that directory). Images are cached in memory for a day by their canonical params. Bump `shareImageVersion` when the design changes so platforms that cache by image URL refetch. To look at a design change:
+`/share-image.png` (`share_image.go`) draws a 1200x630 PNG in DM Sans with the logos in `share_assets/` (embedded; the Dockerfile copies that directory). A single-place report also gets a bar chart of its rate by group (`share_chart.go`). The build script records, for every data type, demographic and geography level, the dataset id, rate column, suppression flag, excluded groups and source that the report's rate chart uses, by calling the frontend's own `getDatasetDetails`, `resolveDatasetId` and `getExclusionList`. The server never re-derives that routing; it reads the rows through `cachedDownload` (county files are per state, `<id>-<state fips>.json`) and the years from the source's manifest. `All` is drawn first in grey as the reference, age groups keep their order, other groups rank highest first, suppressed groups show the word "Suppressed", and race labels use the short forms in `raceNameToCodeMap`. Compare reports, an alls-only fallback table, or fewer than two groups with data keep the headline-only card.
+
+Images are cached in memory for a day, keyed by their canonical params and the dataset's GCS generation, so a DAG rewrite redraws them. When the data read fails the handler serves the headline card without caching it. Bump `shareImageVersion` when the design changes so platforms that cache by image URL refetch. To look at a design change:
 
 ```bash
 SHARE_IMAGE_OUT=/some/dir go test -run TestWriteShareImageSamples
+
+# Real reports from a deployed site's data, with a local build's share-meta.json
+SHARE_IMAGE_OUT=/some/dir SHARE_IMAGE_LIVE=https://dev.healthequitytracker.org \
+  SHARE_META=../frontend/build/share-meta.json \
+  SHARE_IMAGE_QUERIES="mls=1.hiv-3.13121&demo=sex mls=1.poverty-3.00" \
+  go test -run TestWriteLiveShareImages -v
 ```
 
 ## Insight generation deadlines

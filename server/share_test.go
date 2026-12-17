@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -20,15 +23,56 @@ const testShareMeta = `{
     "poverty": {"name": "Poverty", "defaultDataType": "poverty", "defaultDemographic": "race_and_ethnicity"}
   },
   "dataTypes": {
-    "diabetes": {"name": "Diabetes", "topic": "diabetes"},
+    "diabetes": {"name": "Diabetes", "topic": "diabetes", "charts": {
+      "sex|county": {"dataset": "chr_data-sex_county_current", "metric": "diabetes_per_100k", "metricType": "per100k", "label": "cases per 100k adults", "exclude": ["Unknown"], "source": "CHR"}
+    }},
     "hiv_prevalence": {"name": "HIV prevalence", "topic": "hiv"},
-    "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv"},
+    "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv", "charts": {
+      "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "metricType": "per100k", "label": "HIV diagnoses per 100k", "suppressionFlag": "hiv_diagnoses_per_100k_is_suppressed", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC"},
+      "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "metricType": "per100k", "label": "HIV diagnoses per 100k", "suppressionFlag": "hiv_diagnoses_per_100k_is_suppressed", "exclude": ["Unknown"], "source": "CDC"}
+    }},
     "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women"},
     "poverty": {"name": "People below the poverty line", "topic": "poverty"}
   },
   "places": {"00": "United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
-  "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"}
+  "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"},
+  "groupShortLabels": {"Black or African American (NH)": "Black (NH)", "Hispanic or Latino": "Hisp/Lat", "White (NH)": "White (NH)", "Asian (NH)": "Asian (NH)"}
 }`
+
+// Rows shaped like the exported NDJSON files, keyed by GCS object name.
+var testShareObjects = map[string]string{
+	"cdc_hiv_data-race_and_ethnicity_national_current.json": `{"state_fips":"00","race_and_ethnicity":"Asian (NH)","hiv_diagnoses_per_100k":5.6}
+{"state_fips":"00","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":40.1}
+{"state_fips":"00","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":20.4}
+{"state_fips":"00","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":4.8}
+{"state_fips":"00","race_and_ethnicity":"Native Hawaiian and Pacific Islander (NH)","hiv_diagnoses_per_100k":null,"hiv_diagnoses_per_100k_is_suppressed":true}
+{"state_fips":"00","race_and_ethnicity":"Unrepresented race (NH)","hiv_diagnoses_per_100k":3.0}
+{"state_fips":"00","race_and_ethnicity":"Indigenous (NH)","hiv_diagnoses_per_100k":null}
+{"state_fips":"00","race_and_ethnicity":"All","hiv_diagnoses_per_100k":12.7}
+`,
+	"cdc_hiv_data-sex_county_current-13.json": `{"county_fips":"13089","sex":"Male","hiv_diagnoses_per_100k":70.0}
+{"county_fips":"13121","sex":"Female","hiv_diagnoses_per_100k":19.1}
+{"county_fips":"13121","sex":"Male","hiv_diagnoses_per_100k":93.4}
+{"county_fips":"13121","sex":"All","hiv_diagnoses_per_100k":54.9}
+`,
+	"cdc_hiv_data-manifest.json": `{"id":"cdc_hiv_data-race_and_ethnicity_national_current","topics":{"hiv_diagnoses":{"min":"2022","max":"2022"},"hiv_prep":{"min":"2017","max":"2022"}}}
+{"id":"cdc_hiv_data-sex_county_current","topics":{"hiv_diagnoses":{"min":"2021","max":"2022"}}}
+`,
+}
+
+// useTestShareObjects serves share chart reads from testShareObjects, with a
+// fixed generation, and fails reads of anything else.
+func useTestShareObjects(t *testing.T) {
+	t.Helper()
+	orig := readShareChartData
+	readShareChartData = func(_ context.Context, name string) ([]byte, int64, error) {
+		if data, ok := testShareObjects[name]; ok {
+			return []byte(data), 7, nil
+		}
+		return nil, 0, fmt.Errorf("no such object %q", name)
+	}
+	t.Cleanup(func() { readShareChartData = orig })
+}
 
 const testIndexHTML = `<!DOCTYPE html>
 <html lang="en">
@@ -220,6 +264,7 @@ func TestIndexWithoutMarkersIsServedAsBuilt(t *testing.T) {
 }
 
 func TestShareImage(t *testing.T) {
+	useTestShareObjects(t)
 	dir := writeShareSite(t, true)
 	h := shareImageHandler(dir)
 
@@ -259,6 +304,7 @@ func TestShareImageFallsBackToDefault(t *testing.T) {
 }
 
 func TestShareImageRouteIsWired(t *testing.T) {
+	useTestShareObjects(t)
 	dir := writeShareSite(t, true)
 	rr := httptest.NewRecorder()
 	newRouter(dir).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, shareImagePath+"?mls=1.diabetes-3.13", nil))
@@ -274,19 +320,222 @@ func TestWriteShareImageSamples(t *testing.T) {
 	if out == "" {
 		t.Skip("set SHARE_IMAGE_OUT to write sample share images")
 	}
-	samples := map[string]shareReport{
-		"short":   {headline: "Diabetes", subhead: "by race/ethnicity in Georgia"},
-		"county":  {headline: "HIV prevalence for Black (NH) women", subhead: "by age in Fulton County, Georgia"},
-		"compare": {headline: "Asthma and Uninsured people", subhead: "by race/ethnicity in Añasco Municipio, Puerto Rico and the United States"},
-		"longest": {headline: "Adherence to beta-blockers post-heart attack and Adherence to renin angiotensin system antagonists", subhead: "by low income subsidy in Southeast Fairbanks Census Area, Alaska and Yellow Medicine County, Minnesota"},
+	per100k := shareValueFormatter("per100k")
+	raceChart := &shareChartData{
+		label:  "HIV prevalence per 100k",
+		source: "Source: CDC, 2022",
+		format: per100k,
+		bars: []shareBar{
+			{label: "All", value: 386.2, isAll: true},
+			{label: "Black (NH)", value: 1229.7},
+			{label: "Two+ (NH)", value: 1142.4},
+			{label: "Hisp/Lat", value: 538.2},
+			{label: "White (NH)", value: 177.3},
+			{label: "NHPI (NH)", value: 175.3},
+			{label: "Indigenous (NH)", value: 154.8},
+			{label: "Asian (NH)", value: 98.3},
+		},
 	}
-	for name, report := range samples {
-		data, err := renderShareImage(report)
+	sexChart := &shareChartData{
+		label:  "HIV diagnoses per 100k",
+		source: "Source: CDC, 2022",
+		format: per100k,
+		bars: []shareBar{
+			{label: "All", value: 54.9, isAll: true},
+			{label: "Male", value: 93.4},
+			{label: "Female", value: 19.1},
+		},
+	}
+	ageChart := &shareChartData{
+		label:  "% of adults with diabetes",
+		source: "Source: AHR, 2021–2022",
+		format: shareValueFormatter("pct_rate"),
+		bars: []shareBar{
+			{label: "All", value: 11.9, isAll: true},
+			{label: "18-44", value: 3.1},
+			{label: "45-64", value: 14.5},
+			{label: "65+", value: 22.8},
+			{label: "85+", suppressed: true},
+		},
+	}
+	samples := map[string]struct {
+		report shareReport
+		chart  *shareChartData
+	}{
+		"short":         {shareReport{headline: "Diabetes", subhead: "by race/ethnicity in Georgia"}, nil},
+		"compare":       {shareReport{headline: "Asthma and Uninsured people", subhead: "by race/ethnicity in Añasco Municipio, Puerto Rico and the United States"}, nil},
+		"longest":       {shareReport{headline: "Adherence to beta-blockers post-heart attack and Adherence to renin angiotensin system antagonists", subhead: "by low income subsidy in Southeast Fairbanks Census Area, Alaska and Yellow Medicine County, Minnesota"}, nil},
+		"chart-race":    {shareReport{headline: "HIV prevalence", subhead: "by race/ethnicity in the United States"}, raceChart},
+		"chart-sex":     {shareReport{headline: "New HIV diagnoses", subhead: "by sex in Fulton County, Georgia"}, sexChart},
+		"chart-age":     {shareReport{headline: "Diabetes", subhead: "by age in Georgia"}, ageChart},
+		"chart-longest": {shareReport{headline: "Adherence to renin angiotensin system antagonists", subhead: "by race/ethnicity in Southeast Fairbanks Census Area, Alaska"}, raceChart},
+	}
+	for name, sample := range samples {
+		data, err := renderShareImage(sample.report, sample.chart)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(out, name+".png"), data, 0644); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestLoadShareChart(t *testing.T) {
+	useTestShareObjects(t)
+	var meta shareMeta
+	if err := json.Unmarshal([]byte(testShareMeta), &meta); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("national race breakdown", func(t *testing.T) {
+		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}})
+		chart, gen, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		if err != nil || chart == nil {
+			t.Fatalf("chart=%v err=%v", chart, err)
+		}
+		if gen != 7 {
+			t.Errorf("gen = %d", gen)
+		}
+		var got []string
+		for _, b := range chart.bars {
+			v := chart.format(b.value)
+			if b.suppressed {
+				v = "suppressed"
+			}
+			got = append(got, b.label+"="+v)
+		}
+		// All first; groups ranked; suppressed last; the excluded group and the
+		// group with no value at all are gone; race labels are the short forms.
+		want := "All=13 Black (NH)=40 Hisp/Lat=20 Asian (NH)=5.6 White (NH)=4.8 Native Hawaiian and Pacific Islander (NH)=suppressed"
+		if strings.Join(got, " ") != want {
+			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, " "), want)
+		}
+		if chart.source != "Source: CDC, 2022" {
+			t.Errorf("source = %q", chart.source)
+		}
+	})
+
+	t.Run("county rows come from the state's file and only that county", func(t *testing.T) {
+		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.13121"}, "dt1": {"hiv_diagnoses"}, "demo": {"sex"}})
+		chart, _, err := loadShareChart(context.Background(), report, nil)
+		if err != nil || chart == nil {
+			t.Fatalf("chart=%v err=%v", chart, err)
+		}
+		if len(chart.bars) != 3 || chart.bars[1].label != "Male" || chart.bars[1].value != 93.4 {
+			t.Errorf("bars = %+v", chart.bars)
+		}
+		if chart.source != "Source: CDC, 2021–2022" {
+			t.Errorf("source = %q", chart.source)
+		}
+	})
+
+	t.Run("compare reports and unrecorded breakdowns draw no chart", func(t *testing.T) {
+		for _, q := range []url.Values{
+			{"mls": {"1.hiv-3.13-5.06"}, "mlp": {"comparegeos"}, "dt1": {"hiv_diagnoses"}},
+			{"mls": {"1.hiv-3.13"}, "dt1": {"hiv_diagnoses"}, "demo": {"age"}},
+		} {
+			report, _ := meta.describeReport(q)
+			if report.chart != nil {
+				t.Errorf("%v: expected no chart spec", q)
+			}
+		}
+	})
+
+	t.Run("a missing file is an error, so the card is not cached without its chart", func(t *testing.T) {
+		report, _ := meta.describeReport(url.Values{"mls": {"1.diabetes-3.13121"}, "demo": {"sex"}})
+		if _, _, err := loadShareChart(context.Background(), report, nil); err == nil {
+			t.Error("expected an error")
+		}
+	})
+}
+
+func TestShareValueFormatter(t *testing.T) {
+	cases := []struct {
+		metricType string
+		value      float64
+		want       string
+	}{
+		{"per100k", 1229.7, "1,230"},
+		{"per100k", 54.9, "55"},
+		{"per100k", 5.6, "5.6"},
+		{"per100k", 3.0, "3"},
+		{"pct_rate", 12.34, "12.3%"},
+		{"pct_rate", 40, "40%"},
+		{"index", 0.75, "0.8"},
+	}
+	for _, c := range cases {
+		if got := shareValueFormatter(c.metricType)(c.value); got != c.want {
+			t.Errorf("%s(%v) = %q, want %q", c.metricType, c.value, got, c.want)
+		}
+	}
+}
+
+// SHARE_IMAGE_OUT=/some/dir SHARE_IMAGE_LIVE=https://dev.healthequitytracker.org \
+// SHARE_META=../frontend/build/share-meta.json go test -run TestWriteLiveShareImages
+// draws real reports from a deployed site's data, through the same routing the
+// handler uses, for checking a design or routing change against real files.
+func TestWriteLiveShareImages(t *testing.T) {
+	out, base, metaPath := os.Getenv("SHARE_IMAGE_OUT"), os.Getenv("SHARE_IMAGE_LIVE"), os.Getenv("SHARE_META")
+	if out == "" || base == "" || metaPath == "" {
+		t.Skip("set SHARE_IMAGE_OUT, SHARE_IMAGE_LIVE and SHARE_META to draw live share images")
+	}
+	raw, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta shareMeta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		t.Fatal(err)
+	}
+	orig := readShareChartData
+	t.Cleanup(func() { readShareChartData = orig })
+	readShareChartData = func(ctx context.Context, name string) ([]byte, int64, error) {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/dataset?name="+url.QueryEscape(name), nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return nil, 0, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, 0, fmt.Errorf("%s: %s", name, resp.Status)
+		}
+		// The API serves a JSON array; the bucket holds NDJSON.
+		var rows []json.RawMessage
+		if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
+			return nil, 0, err
+		}
+		var nd bytes.Buffer
+		for _, row := range rows {
+			nd.Write(row)
+			nd.WriteByte('\n')
+		}
+		return nd.Bytes(), 1, nil
+	}
+	for _, query := range strings.Split(os.Getenv("SHARE_IMAGE_QUERIES"), " ") {
+		if query == "" {
+			continue
+		}
+		q, _ := url.ParseQuery(query)
+		report, ok := meta.describeReport(q)
+		if !ok {
+			t.Errorf("%s: no report", query)
+			continue
+		}
+		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		if err != nil {
+			t.Errorf("%s: %v", query, err)
+		}
+		data, err := renderShareImage(report, chart)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := strings.NewReplacer("&", "_", "=", "-", ".", "", "|", "").Replace(query)
+		os.WriteFile(filepath.Join(out, name+".png"), data, 0644)
+		if chart != nil {
+			t.Logf("%s: %s (%d bars, %s)", query, report.title(), len(chart.bars), chart.source)
+		} else {
+			t.Logf("%s: %s (no chart)", query, report.title())
 		}
 	}
 }

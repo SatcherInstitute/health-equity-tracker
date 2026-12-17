@@ -35,7 +35,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "1"
+	shareImageVersion = "2"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -47,11 +47,13 @@ type shareMeta struct {
 		DefaultDemographic string `json:"defaultDemographic"`
 	} `json:"topics"`
 	DataTypes map[string]struct {
-		Name  string `json:"name"`
-		Topic string `json:"topic"`
+		Name   string                    `json:"name"`
+		Topic  string                    `json:"topic"`
+		Charts map[string]shareChartSpec `json:"charts"`
 	} `json:"dataTypes"`
-	Places       map[string]string `json:"places"`
-	Demographics map[string]string `json:"demographics"`
+	Places           map[string]string `json:"places"`
+	Demographics     map[string]string `json:"demographics"`
+	GroupShortLabels map[string]string `json:"groupShortLabels"`
 }
 
 // The default card, read from the index.html markers so the defaults are
@@ -126,6 +128,12 @@ type shareReport struct {
 	// The canonical params the report resolved to, which the image URL carries
 	// so equivalent links share one cached image.
 	params url.Values
+	// What the image's chart reads. A compare report has two places or two
+	// topics and no single breakdown to draw, so chart is nil for those.
+	chart     *shareChartSpec
+	placeCode string
+	demo      string
+	demoName  string
 }
 
 func (r shareReport) title() string { return r.headline + " " + r.subhead }
@@ -232,7 +240,14 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 	if len(places) > 1 && places[1] != places[0] {
 		subhead += " and " + places[1]
 	}
-	return shareReport{headline: headline, subhead: subhead, params: params}, true
+	report := shareReport{headline: headline, subhead: subhead, params: params, demo: demo, demoName: demoName}
+	if mode == "disparity" {
+		report.placeCode = canonical[3]
+		if spec, ok := m.DataTypes[params.Get("dt1")].Charts[demo+"|"+geoLevel(report.placeCode)]; ok {
+			report.chart = &spec
+		}
+	}
+	return report, true
 }
 
 func (m *shareMeta) placeName(code string) string {
@@ -275,6 +290,9 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			q.Set("v", shareImageVersion)
 			image = origin + shareImagePath + "?" + q.Encode()
 			imageAlt = "Health Equity Tracker: " + report.title()
+			if report.chart != nil {
+				imageAlt += ", with a bar chart of " + report.chart.Label + " for each group"
+			}
 			imageSized = true
 		}
 	}
