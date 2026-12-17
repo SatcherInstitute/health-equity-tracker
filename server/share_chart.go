@@ -27,12 +27,22 @@ type shareChartSpec struct {
 	Label      string   `json:"label"`
 	Exclude    []string `json:"exclude"`
 	Source     string   `json:"source"`
+	// Intersectional topics (HIV among Black women, gun deaths among Black
+	// men) only: the label the dataset's All row takes, e.g. "All Black Men",
+	// and where the general population's rate is, which the chart draws as
+	// All. RateBarChartCard does the same (addComparisonAllsRowToIntersectionalData).
+	ComparisonLabel   string `json:"comparisonLabel"`
+	ComparisonDataset string `json:"comparisonDataset"`
+	ComparisonMetric  string `json:"comparisonMetric"`
 }
 
 type shareBar struct {
 	label string
 	value float64
 	isAll bool
+	// isSubgroupAll marks an intersectional topic's own total, e.g. "All
+	// Black Men", drawn right after the general population's All.
+	isSubgroupAll bool
 }
 
 type shareChartData struct {
@@ -86,10 +96,6 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 		return nil, 0, err
 	}
 
-	fipsColumn := "state_fips"
-	if geoLevel(report.placeCode) == "county" {
-		fipsColumn = "county_fips"
-	}
 	excluded := map[string]bool{}
 	for _, g := range spec.Exclude {
 		excluded[g] = true
@@ -97,31 +103,17 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 
 	var bars []shareBar
 	groups := 0
-	scanner := bufio.NewScanner(bytes.NewReader(raw))
-	scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
-	for scanner.Scan() {
-		line := bytes.TrimSpace(scanner.Bytes())
-		if len(line) == 0 {
-			continue
-		}
-		var row map[string]any
-		if json.Unmarshal(line, &row) != nil {
-			continue
-		}
-		// National files carry state_fips "00".
-		if fips, _ := row[fipsColumn].(string); fips != report.placeCode {
-			continue
-		}
+	err = eachPlaceRow(raw, report.placeCode, func(row map[string]any) {
 		group, _ := row[report.demo].(string)
 		if group == "" || excluded[group] {
-			continue
+			return
 		}
 		bar := shareBar{label: group, isAll: group == "All"}
 		// A group with no value, suppressed or missing, gets no bar, as in
 		// the report's rate chart (getValidRowsForField).
 		v, ok := row[spec.Metric].(float64)
 		if !ok || math.IsNaN(v) {
-			continue
+			return
 		}
 		bar.value = v
 		if short, ok := shortLabels[group]; ok && !bar.isAll {
@@ -131,12 +123,29 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 			groups++
 		}
 		bars = append(bars, bar)
-	}
-	if err := scanner.Err(); err != nil {
+	})
+	if err != nil {
 		return nil, 0, err
 	}
 	if groups < shareChartMinGroups {
 		return nil, gen, nil
+	}
+
+	if spec.ComparisonLabel != "" {
+		for i := range bars {
+			if bars[i].isAll {
+				bars[i].label, bars[i].isAll, bars[i].isSubgroupAll = spec.ComparisonLabel, false, true
+			}
+		}
+		if spec.ComparisonDataset != "" {
+			all, err := loadComparisonAll(ctx, spec, report.placeCode)
+			if err != nil {
+				return nil, 0, err
+			}
+			if all != nil {
+				bars = append(bars, *all)
+			}
+		}
 	}
 
 	sortShareBars(bars, report.demo)
@@ -157,13 +166,62 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 	}, gen, nil
 }
 
-// sortShareBars puts All first as the reference bar. Age groups keep their
-// natural order, youngest first; every other breakdown ranks highest first.
+// loadComparisonAll reads the general population's rate for an intersectional
+// topic: the All row of the comparison dataset's sex breakdown, as
+// RateBarChartCard's second query reads it. Nil when the place has no value.
+func loadComparisonAll(ctx context.Context, spec *shareChartSpec, placeCode string) (*shareBar, error) {
+	raw, _, err := readShareChartData(ctx, datasetObjectName(spec.ComparisonDataset, placeCode))
+	if err != nil {
+		return nil, err
+	}
+	var all *shareBar
+	err = eachPlaceRow(raw, placeCode, func(row map[string]any) {
+		if sex, _ := row["sex"].(string); sex != "All" {
+			return
+		}
+		if v, ok := row[spec.ComparisonMetric].(float64); ok && !math.IsNaN(v) {
+			all = &shareBar{label: "All", value: v, isAll: true}
+		}
+	})
+	return all, err
+}
+
+// eachPlaceRow calls fn with each NDJSON row for the place. National files
+// carry state_fips "00"; county rows are matched on county_fips.
+func eachPlaceRow(raw []byte, placeCode string, fn func(map[string]any)) error {
+	fipsColumn := "state_fips"
+	if geoLevel(placeCode) == "county" {
+		fipsColumn = "county_fips"
+	}
+	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var row map[string]any
+		if json.Unmarshal(line, &row) != nil {
+			continue
+		}
+		if fips, _ := row[fipsColumn].(string); fips == placeCode {
+			fn(row)
+		}
+	}
+	return scanner.Err()
+}
+
+// sortShareBars puts All first as the reference bar, then an intersectional
+// topic's own total. Age groups keep their natural order, youngest first;
+// every other breakdown ranks highest first.
 func sortShareBars(bars []shareBar, demo string) {
 	sort.SliceStable(bars, func(i, j int) bool {
 		a, b := bars[i], bars[j]
 		if a.isAll != b.isAll {
 			return a.isAll
+		}
+		if a.isSubgroupAll != b.isSubgroupAll {
+			return a.isSubgroupAll
 		}
 		if demo == "age" {
 			return ageStart(a.label) < ageStart(b.label)

@@ -539,7 +539,13 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 			}
 		}
 		w.Header().Set("Content-Type", "image/png")
-		w.Header().Set("Cache-Control", "public, max-age=86400")
+		if cacheable {
+			w.Header().Set("Cache-Control", "public, max-age=86400")
+		} else {
+			// The chart's data could not be read. Don't let a CDN or crawler
+			// keep this headline-only card once the data is back.
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		w.Write(data)
 	}
 }

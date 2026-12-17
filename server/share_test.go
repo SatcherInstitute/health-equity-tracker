@@ -28,10 +28,15 @@ const testShareMeta = `{
     }},
     "hiv_prevalence": {"name": "HIV prevalence", "topic": "hiv"},
     "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv", "charts": {
-      "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "metricType": "per100k", "label": "HIV diagnoses per 100k", "suppressionFlag": "hiv_diagnoses_per_100k_is_suppressed", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC"},
-      "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "metricType": "per100k", "label": "HIV diagnoses per 100k", "suppressionFlag": "hiv_diagnoses_per_100k_is_suppressed", "exclude": ["Unknown"], "source": "CDC"}
+      "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "metricType": "per100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC"},
+      "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "metricType": "per100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown"], "source": "CDC"}
     }},
-    "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women"},
+    "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women",
+      "demographics": {"national": ["age"], "state": ["age"]},
+      "charts": {
+        "age|national": {"dataset": "cdc_hiv_data-black_women_by_age_national_current", "metric": "hiv_prevalence_black_women_per_100k", "metricType": "per100k", "label": "prevalence per 100k", "exclude": ["Unknown"], "source": "CDC",
+          "comparisonLabel": "All Black Women Ages 13+", "comparisonDataset": "cdc_hiv_data-sex_national_current", "comparisonMetric": "hiv_prevalence_per_100k"}
+      }},
     "poverty": {"name": "People below the poverty line", "topic": "poverty"}
   },
   "places": {"00": "the United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
@@ -70,6 +75,13 @@ var testShareObjects = map[string]string{
 {"county_fips":"13121","sex":"Female","hiv_diagnoses_per_100k":19.1}
 {"county_fips":"13121","sex":"Male","hiv_diagnoses_per_100k":93.4}
 {"county_fips":"13121","sex":"All","hiv_diagnoses_per_100k":54.9}
+`,
+	"cdc_hiv_data-black_women_by_age_national_current.json": `{"state_fips":"00","age":"All","hiv_prevalence_black_women_per_100k":1100.4}
+{"state_fips":"00","age":"25-34","hiv_prevalence_black_women_per_100k":950.2}
+{"state_fips":"00","age":"13-24","hiv_prevalence_black_women_per_100k":120.6}
+`,
+	"cdc_hiv_data-sex_national_current.json": `{"state_fips":"00","sex":"Female","hiv_prevalence_per_100k":201.3}
+{"state_fips":"00","sex":"All","hiv_prevalence_per_100k":386.1}
 `,
 	"cdc_hiv_data-manifest.json": `{"id":"cdc_hiv_data-race_and_ethnicity_national_current","topics":{"hiv_diagnoses":{"min":"2022","max":"2022"},"hiv_prep":{"min":"2017","max":"2022"}}}
 {"id":"cdc_hiv_data-sex_county_current","topics":{"hiv_diagnoses":{"min":"2021","max":"2022"}}}
@@ -189,6 +201,11 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			title:  "Diabetes and New HIV diagnoses by race/ethnicity in Georgia",
 		},
 		{
+			name:   "a demographic the topic doesn't offer switches to one it does",
+			target: "/exploredata?mls=1.hiv_black_women-3.13&demo=race_and_ethnicity",
+			title:  "HIV prevalence for Black (NH) women by age in Georgia",
+		},
+		{
 			name:   "compare topics opens on the second topic's own default",
 			target: "/exploredata?mls=1.diabetes-3.hiv_black_women-5.13&mlp=comparevars",
 			title:  "Diabetes and HIV prevalence for Black (NH) women by age in Georgia",
@@ -302,14 +319,14 @@ func TestShareImage(t *testing.T) {
 	h := shareImageHandler(dir)
 
 	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, shareImagePath+"?mls=1.diabetes-3.13121&demo=sex", nil))
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, shareImagePath+"?mls=1.hiv-3.13121&dt1=hiv_diagnoses&demo=sex", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
 	}
 	if ct := rr.Header().Get("Content-Type"); ct != "image/png" {
 		t.Errorf("Content-Type %q", ct)
 	}
-	if cc := rr.Header().Get("Cache-Control"); !strings.Contains(cc, "max-age") {
+	if cc := rr.Header().Get("Cache-Control"); cc != "public, max-age=86400" {
 		t.Errorf("Cache-Control %q", cc)
 	}
 	img, err := png.Decode(bytes.NewReader(rr.Body.Bytes()))
@@ -321,6 +338,20 @@ func TestShareImage(t *testing.T) {
 	}
 	if n := rr.Body.Len(); n > 300*1024 {
 		t.Errorf("image is %d bytes; keep it under 300 KB", n)
+	}
+}
+
+func TestShareImageWithoutItsDataIsNotCached(t *testing.T) {
+	// The diabetes county file isn't in the fixtures, so the chart read fails.
+	// The headline card is served, but nobody downstream may keep it.
+	useTestShareObjects(t)
+	rr := httptest.NewRecorder()
+	shareImageHandler(writeShareSite(t, true)).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, shareImagePath+"?mls=1.diabetes-3.13121&demo=sex", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status %d", rr.Code)
+	}
+	if cc := rr.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control %q, want no-store", cc)
 	}
 }
 
@@ -445,6 +476,27 @@ func TestLoadShareChart(t *testing.T) {
 		}
 	})
 
+	t.Run("intersectional topic draws the general population as All", func(t *testing.T) {
+		// As RateBarChartCard does: the dataset's All row is the subgroup's own
+		// total and takes its label, and All is the general population's rate.
+		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv_black_women-3.00"}})
+		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		if err != nil || chart == nil {
+			t.Fatalf("chart=%v err=%v", chart, err)
+		}
+		var got []string
+		for _, b := range chart.bars {
+			got = append(got, b.label+"="+chart.format(b.value))
+		}
+		want := "All=386 All Black Women Ages 13+=1,100 13-24=121 25-34=950"
+		if strings.Join(got, " ") != want {
+			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, " "), want)
+		}
+		if !chart.bars[0].isAll || chart.bars[1].isAll {
+			t.Error("only the general population's bar should be drawn as All")
+		}
+	})
+
 	t.Run("county rows come from the state's file and only that county", func(t *testing.T) {
 		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.13121"}, "dt1": {"hiv_diagnoses"}, "demo": {"sex"}})
 		chart, _, err := loadShareChart(context.Background(), report, nil)
@@ -505,8 +557,9 @@ func TestShareValueFormatter(t *testing.T) {
 }
 
 // SHARE_IMAGE_OUT=/some/dir SHARE_IMAGE_LIVE=https://dev.healthequitytracker.org \
-// SHARE_META=../frontend/build/share-meta.json go test -run TestWriteLiveShareImages
-// draws real reports from a deployed site's data, through the same routing the
+// SHARE_META=../frontend/build/share-meta.json \
+// SHARE_IMAGE_QUERIES="mls=1.hiv-3.13121&demo=sex mls=1.poverty-3.00" \
+// go test -run TestWriteLiveShareImages draws real reports from a deployed site's data, through the same routing the
 // handler uses, for checking a design or routing change against real files.
 func TestWriteLiveShareImages(t *testing.T) {
 	out, base, metaPath := os.Getenv("SHARE_IMAGE_OUT"), os.Getenv("SHARE_IMAGE_LIVE"), os.Getenv("SHARE_META")
@@ -548,10 +601,11 @@ func TestWriteLiveShareImages(t *testing.T) {
 		}
 		return nd.Bytes(), 1, nil
 	}
-	for _, query := range strings.Split(os.Getenv("SHARE_IMAGE_QUERIES"), " ") {
-		if query == "" {
-			continue
-		}
+	queries := strings.Fields(os.Getenv("SHARE_IMAGE_QUERIES"))
+	if len(queries) == 0 {
+		t.Fatal("set SHARE_IMAGE_QUERIES to the report queries to draw, separated by spaces")
+	}
+	for _, query := range queries {
 		q, _ := url.ParseQuery(query)
 		report, ok := meta.describeReport(q)
 		if !ok {
@@ -567,7 +621,9 @@ func TestWriteLiveShareImages(t *testing.T) {
 			t.Fatal(err)
 		}
 		name := strings.NewReplacer("&", "_", "=", "-", ".", "", "|", "").Replace(query)
-		os.WriteFile(filepath.Join(out, name+".png"), data, 0644)
+		if err := os.WriteFile(filepath.Join(out, name+".png"), data, 0644); err != nil {
+			t.Fatal(err)
+		}
 		if chart != nil {
 			t.Logf("%s: %s (%d bars, %s)", query, report.title(), len(chart.bars), chart.source)
 		} else {

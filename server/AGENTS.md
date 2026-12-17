@@ -103,8 +103,8 @@ The display names come from `share-meta.json`, which `frontend/scripts/share-met
 The card reads what the app already defines from `share-meta.json` rather than keeping its own copy:
 
 - **Routing:** for every data type, demographic and geography level, the dataset id, rate column and source, from the frontend's own `getDatasetDetails`, `resolveDatasetId` and `getExclusionList`. The server reads the rows through `cachedDownload` (county files are per state, `<id>-<state fips>.json`) and the years from the source's manifest.
-- **Groups:** the rate chart's exclusions (`RATE_BAR_EXCLUDED_GROUPS`, `RATE_BAR_DROPPED_GROUP` in `frontend/src/charts/rateBarChart/constants.ts`) and the short race labels (`raceNameToCodeMap`). Groups with no value get no bar, as in the app.
-- **Wording:** data type and demographic names, place names as the app writes them in a sentence (`Fips.getSentenceDisplayName`), and each topic's default demographic (`getDefaultDemographic`).
+- **Groups:** the rate chart's exclusions (`RATE_BAR_EXCLUDED_GROUPS`, `RATE_BAR_DROPPED_GROUP` in `frontend/src/charts/rateBarChart/constants.ts`) and the short race labels (`raceNameToCodeMap`). Groups with no value get no bar, as in the app. On intersectional topics (`rateComparisonMetricForAlls`: HIV among Black women, gun deaths among Black men) the dataset's `All` row takes the subgroup's label and `All` is the general population's rate from a second dataset, as `RateBarChartCard` draws them.
+- **Wording:** data type and demographic names, place names as the app writes them in a sentence (`Fips.getSentenceDisplayName`), each topic's default demographic (`getDefaultDemographic`), and the demographics each data type offers at each geography level (`getAllDemographicOptions`). A demographic the report doesn't offer switches to the first it does, as the report does.
 - **Colors:** the design tokens in `frontend/src/styles/tokens/colors.ts`, by name (`newSharePalette`). A share-meta.json without them leaves the site on the default card.
 
 Two pieces run on each request's data, so they are Go copies, each tied to the app by a test:
@@ -114,7 +114,7 @@ Two pieces run on each request's data, so they are Go copies, each tied to the a
 
 Bars use the rate chart's colors and rounded right ends (groups `altGreen`, `All` in `timeYellow`); `All` is drawn first as the reference, age groups keep their order, and other groups rank highest first. A chart with more than six bars shows five, fades out the sixth, and notes under the fade how many groups the app shows beyond them ("+3 more groups"), so the card invites the click without hiding that the chart continues. The chart's source and years go in the footer under the domain. Bump `shareImageVersion` whenever the drawing changes, since crawlers cache the image by URL. Compare reports, an alls-only fallback table, or fewer than two groups with data keep the headline-only card.
 
-Images are cached in memory for a day, keyed by their canonical params and the dataset's GCS generation, so a DAG rewrite redraws them. When the data read fails the handler serves the headline card without caching it. Bump `shareImageVersion` when the design changes so platforms that cache by image URL refetch. To look at a design change:
+Images are cached in memory for a day, keyed by their canonical params and the dataset's GCS generation, so a DAG rewrite redraws them. When the data read fails the handler serves the headline card without caching it, with `Cache-Control: no-store` so nothing downstream keeps it either. Bump `shareImageVersion` when the design changes so platforms that cache by image URL refetch. To look at a design change:
 
 ```bash
 SHARE_IMAGE_OUT=/some/dir go test -run TestWriteShareImageSamples

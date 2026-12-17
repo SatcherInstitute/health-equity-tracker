@@ -8,19 +8,25 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { DropdownVarId } from '../../src/data/config/DropDownIds'
-import { dataSourceMetadataMap } from '../../src/data/config/MetadataMap'
-import { METRIC_CONFIG } from '../../src/data/config/MetricConfig'
-import type { DataTypeConfig } from '../../src/data/config/MetricConfigTypes'
-import {
-  applyGeoOverrides,
-  metricConfigFromDtConfig,
-} from '../../src/data/config/MetricConfigUtils'
 import {
   RATE_BAR_DROPPED_GROUP,
   RATE_BAR_EXCLUDED_GROUPS,
 } from '../../src/charts/rateBarChart/constants'
+import type { DatasetId } from '../../src/data/config/DatasetMetadata'
+import type { DropdownVarId } from '../../src/data/config/DropDownIds'
+import { dataSourceMetadataMap } from '../../src/data/config/MetadataMap'
+import { METRIC_CONFIG } from '../../src/data/config/MetricConfig'
+import type {
+  DataTypeConfig,
+  DataTypeId,
+  MetricId,
+} from '../../src/data/config/MetricConfigTypes'
+import {
+  applyGeoOverrides,
+  metricConfigFromDtConfig,
+} from '../../src/data/config/MetricConfigUtils'
 import { PROVIDER_REGISTRATIONS } from '../../src/data/loading/VariableProviderMap'
+import { exclude } from '../../src/data/query/BreakdownFilter'
 import {
   Breakdowns,
   DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
@@ -33,6 +39,7 @@ import { getExclusionList } from '../../src/data/utils/datasetutils'
 import { Fips } from '../../src/data/utils/Fips'
 import { FIPS_MAP } from '../../src/data/utils/FipsData'
 import { getDefaultDemographic } from '../../src/reports/defaultDemographic'
+import { getAllDemographicOptions } from '../../src/reports/reportUtils'
 import { colors } from '../../src/styles/tokens/colors'
 import { DROPDOWN_TOPIC_MAP } from '../../src/utils/MadLibs'
 
@@ -42,7 +49,7 @@ const outPath = resolve(here, '../../build/share-meta.json')
 // One place per geography level. Dataset routing and group exclusions depend
 // on the level, never on which state or county, so a representative place
 // gives the answer for every place at that level.
-const SAMPLE_PLACES: Record<GeographicBreakdown & string, string> = {
+const SAMPLE_PLACES: Partial<Record<GeographicBreakdown, string>> = {
   national: '00',
   state: '13',
   county: '13121',
@@ -56,14 +63,40 @@ interface ShareChart {
   label: string // e.g. "HIV diagnoses per 100k"
   exclude: string[] // groups the report's rate chart hides
   source?: string // data source acronym, e.g. "CDC"
+  // Intersectional topics only (rateComparisonMetricForAlls): the label the
+  // dataset's All row takes, and where the general population's All rate is.
+  comparisonLabel?: string
+  comparisonDataset?: string
+  comparisonMetric?: string
+}
+
+// The dataset a query reads, or undefined when the provider doesn't offer the
+// breakdown or only the alls fallback table has it.
+function datasetFor(
+  dataTypeId: DataTypeId,
+  metricId: MetricId,
+  breakdowns: Breakdowns,
+): DatasetId | undefined {
+  const providerEntry = PROVIDER_REGISTRATIONS.find(([, dataTypeIds]) =>
+    (dataTypeIds as readonly string[]).includes(dataTypeId),
+  )
+  if (!providerEntry) return undefined
+  const providerConfig = providerEntry[2]
+  if (!providerConfig.allowsBreakdowns(breakdowns, dataTypeId)) return undefined
+  const query = new MetricQuery([metricId], breakdowns, dataTypeId, 'current')
+  const { datasetName, tablePrefix = '' } =
+    providerConfig.getDatasetDetails(query)
+  // No hash id, so no fallback to the alls table: a card with only the
+  // overall rate has no breakdown to draw and keeps the headline layout.
+  const { datasetId, isFallbackId } = resolveDatasetId(
+    datasetName,
+    tablePrefix,
+    query,
+  )
+  return datasetId && !isFallbackId ? datasetId : undefined
 }
 
 function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
-  const providerEntry = PROVIDER_REGISTRATIONS.find(([, dataTypeIds]) =>
-    (dataTypeIds as readonly string[]).includes(config.dataTypeId),
-  )
-  if (!providerEntry) return {}
-  const providerConfig = providerEntry[2]
   const charts: Record<string, ShareChart> = {}
 
   for (const [geo, code] of Object.entries(SAMPLE_PLACES)) {
@@ -72,29 +105,31 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
     const rate = metricConfigFromDtConfig('rate', resolved)
     if (!rate) continue
 
+    // RateBarChartCard's second query on intersectional topics: the general
+    // population's rate, from the All row of a sex breakdown.
+    const comparison = rate.rateComparisonMetricForAlls
+    const comparisonDataset =
+      comparison && resolved.rateComparisonDataTypeId
+        ? datasetFor(
+            resolved.rateComparisonDataTypeId,
+            comparison.metricId,
+            Breakdowns.forFips(fips).addBreakdown(
+              'sex',
+              exclude('Male', 'Female'),
+            ),
+          )
+        : undefined
+
     for (const demo of Object.keys(
       DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
     ) as DemographicType[]) {
       if (demo === 'fips') continue
-      const breakdowns = Breakdowns.forFips(fips).addBreakdown(demo)
-      if (!providerConfig.allowsBreakdowns(breakdowns, config.dataTypeId))
-        continue
-      const query = new MetricQuery(
-        [rate.metricId],
-        breakdowns,
+      const datasetId = datasetFor(
         config.dataTypeId,
-        'current',
+        rate.metricId,
+        Breakdowns.forFips(fips).addBreakdown(demo),
       )
-      const { datasetName, tablePrefix = '' } =
-        providerConfig.getDatasetDetails(query)
-      // No hash id, so no fallback to the alls table: a card with only the
-      // overall rate has no breakdown to draw and keeps the headline layout.
-      const { datasetId, isFallbackId } = resolveDatasetId(
-        datasetName,
-        tablePrefix,
-        query,
-      )
-      if (!datasetId || isFallbackId) continue
+      if (!datasetId) continue
 
       const source = Object.values(dataSourceMetadataMap).find((meta) =>
         meta.dataset_ids.includes(datasetId),
@@ -116,6 +151,14 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
         label: rate.shortLabel,
         exclude: [...exclude],
         ...(source ? { source: source.data_source_acronym } : {}),
+        ...(comparison
+          ? {
+              comparisonLabel: comparison.shortLabel,
+              ...(comparisonDataset
+                ? { comparisonDataset, comparisonMetric: comparison.metricId }
+                : {}),
+            }
+          : {}),
       }
     }
   }
@@ -128,8 +171,31 @@ const topics: Record<
 > = {}
 const dataTypes: Record<
   string,
-  { name: string; topic: string; charts: Record<string, ShareChart> }
+  {
+    name: string
+    topic: string
+    charts: Record<string, ShareChart>
+    demographics: Record<string, string[]>
+  }
 > = {}
+
+// The demographics a report on this data type offers at each geography level,
+// in the app's order. The report switches to the first when the URL names one
+// it doesn't offer.
+function demographicsFor(config: DataTypeConfig): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const [geo, code] of Object.entries(SAMPLE_PLACES)) {
+    const fips = new Fips(code)
+    const { enabledDemographicOptionsMap } = getAllDemographicOptions(
+      applyGeoOverrides(config, geo as GeographicBreakdown),
+      fips,
+    )
+    out[geo] = Object.values(enabledDemographicOptionsMap).filter(
+      (d): d is DemographicType => Boolean(d),
+    )
+  }
+  return out
+}
 
 for (const [topicId, configs] of Object.entries(METRIC_CONFIG)) {
   if (!configs?.length) continue
@@ -143,6 +209,7 @@ for (const [topicId, configs] of Object.entries(METRIC_CONFIG)) {
       name: config.fullDisplayName,
       topic: topicId,
       charts: chartsFor(config),
+      demographics: demographicsFor(config),
     }
   }
 }

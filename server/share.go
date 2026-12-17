@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,7 +37,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "6"
+	shareImageVersion = "7"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -51,6 +52,9 @@ type shareMeta struct {
 		Name   string                    `json:"name"`
 		Topic  string                    `json:"topic"`
 		Charts map[string]shareChartSpec `json:"charts"`
+		// The demographics a report on this data type offers, by geography
+		// level, in the app's order (getAllDemographicOptions).
+		Demographics map[string][]string `json:"demographics"`
 	} `json:"dataTypes"`
 	Places           map[string]string `json:"places"`
 	Demographics     map[string]string `json:"demographics"`
@@ -199,25 +203,27 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 		canonical[slot] = topic
 	}
 
-	var places []string
+	var places, placeCodes []string
 	for i, slot := range placeSlots {
 		code := selections[slot]
 		if _, ok := m.Places[code]; !ok {
 			code = placeDefaults[i]
 		}
 		canonical[slot] = code
+		placeCodes = append(placeCodes, code)
 		places = append(places, m.placeName(code))
 	}
 
 	params := url.Values{}
 	dtParams := []string{"dt1", "dt2"}
-	var dataTypes []string
+	var dataTypes, dataTypeIDs []string
 	for i, topic := range topics {
 		dt := q.Get(dtParams[i])
 		if info, ok := m.DataTypes[dt]; !ok || info.Topic != topic {
 			dt = m.Topics[topic].DefaultDataType
 		}
 		params.Set(dtParams[i], dt)
+		dataTypeIDs = append(dataTypeIDs, dt)
 		dataTypes = append(dataTypes, m.DataTypes[dt].Name)
 	}
 
@@ -231,6 +237,12 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 				demo = d
 			}
 		}
+		demoName = m.Demographics[demo]
+	}
+	// A demographic the report doesn't offer switches to the first one it
+	// does, as the report itself does once it loads.
+	if enabled := m.enabledDemographics(dataTypeIDs, placeCodes); len(enabled) > 0 && !slices.Contains(enabled, demo) {
+		demo = enabled[0]
 		demoName = m.Demographics[demo]
 	}
 	params.Set("demo", demo)
@@ -263,6 +275,23 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 		}
 	}
 	return report, true
+}
+
+// enabledDemographics mirrors getAllDemographicOptions: one data type's
+// options at the first place's geography level, or, when comparing two data
+// types, the first's options followed by any the second adds. Empty when the
+// build recorded none, which leaves the demographic as resolved.
+func (m *shareMeta) enabledDemographics(dataTypeIDs, placeCodes []string) []string {
+	enabled := slices.Clone(m.DataTypes[dataTypeIDs[0]].Demographics[geoLevel(placeCodes[0])])
+	if len(dataTypeIDs) > 1 && dataTypeIDs[1] != dataTypeIDs[0] {
+		second := m.DataTypes[dataTypeIDs[1]].Demographics[geoLevel(placeCodes[len(placeCodes)-1])]
+		for _, d := range second {
+			if !slices.Contains(enabled, d) {
+				enabled = append(enabled, d)
+			}
+		}
+	}
+	return enabled
 }
 
 // placeName is the place as the app writes it in a sentence
