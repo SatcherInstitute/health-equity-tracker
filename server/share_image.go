@@ -281,7 +281,15 @@ func renderShareImage(report shareReport, chart *shareChartData) ([]byte, error)
 	domain := newFace(assets.medium, 30)
 	defer domain.Close()
 	footerMid := footerTop + (shareImageHeight-footerTop)/2
-	drawText(img, domain, colorTimePastel, shareMarginX, footerMid+11, "healthequitytracker.org")
+	if chart != nil && chart.source != "" {
+		// The chart's source sits under the domain, out of the chart panel.
+		drawText(img, domain, colorTimePastel, shareMarginX, footerMid-4, "healthequitytracker.org")
+		sourceFace := newFace(assets.medium, 20)
+		defer sourceFace.Close()
+		drawText(img, sourceFace, colorAltDark, shareMarginX, footerMid+28, truncateToWidth(sourceFace, chart.source, 560))
+	} else {
+		drawText(img, domain, colorTimePastel, shareMarginX, footerMid+11, "healthequitytracker.org")
+	}
 	partnerH := 72
 	pb := assets.partnerLogo.Bounds()
 	partnerW := pb.Dx() * partnerH / pb.Dy()
@@ -348,19 +356,12 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 
 	rowsTop := titleBase + 18
 	rowsBottom := inner.Max.Y
-	if chart.source != "" || more > 0 {
-		footFace := newFace(assets.medium, 18)
-		defer footFace.Close()
-		sourceW := inner.Dx()
-		if more > 0 {
-			moreFace := newFace(assets.bold, 18)
-			defer moreFace.Close()
-			moreText := "+" + strconv.Itoa(more) + " more groups"
-			moreW := font.MeasureString(moreFace, moreText).Ceil()
-			drawText(img, moreFace, colorAltGreen, inner.Max.X-moreW, inner.Max.Y-2, moreText)
-			sourceW -= moreW + 16
-		}
-		drawText(img, footFace, colorAltDark, inner.Min.X, inner.Max.Y-2, truncateToWidth(footFace, chart.source, sourceW))
+	if more > 0 {
+		moreFace := newFace(assets.bold, 20)
+		defer moreFace.Close()
+		moreText := "+" + strconv.Itoa(more) + " more groups"
+		moreW := font.MeasureString(moreFace, moreText).Ceil()
+		drawText(img, moreFace, colorAltGreen, inner.Min.X+(inner.Dx()-moreW)/2, inner.Max.Y-2, moreText)
 		rowsBottom = inner.Max.Y - 30
 	}
 
