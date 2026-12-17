@@ -7,8 +7,33 @@ import type { MapOfDatasetMetadata } from '../../data/utils/DatasetTypes'
 import {
   getDataSourceMapFromDatasetIds,
   getManifestSourceYears,
+  hasNonHispanicRows,
   stripCountyFips,
 } from './SourcesHelpers'
+
+describe('hasNonHispanicRows', () => {
+  const response = (rows: Array<Record<string, string>>) =>
+    new MetricQueryResponse(rows, [])
+
+  it('is true when a loaded race label is marked (NH)', () => {
+    expect(
+      hasNonHispanicRows([
+        response([
+          { race_and_ethnicity: 'Hispanic and Latino' },
+          { race_and_ethnicity: 'Black or African American (NH)' },
+        ]),
+      ]),
+    ).toBe(true)
+  })
+  it('is false when no loaded race label is marked (NH)', () => {
+    expect(
+      hasNonHispanicRows([
+        response([{ race_and_ethnicity: 'Black or African American' }]),
+        response([{ age: '18-24' }]),
+      ]),
+    ).toBe(false)
+  })
+})
 
 describe('stripCountyFips', () => {
   it('Should return string without fips code', () => {

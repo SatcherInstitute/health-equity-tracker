@@ -17,22 +17,18 @@ export const DatasetMetadataMapMaternalHealthCategory: Record<
   'maternal_mortality_data-race_and_ethnicity_national_current': {
     name: 'Maternal Mortality, by race, nationally',
     source_id: 'maternal_health',
-    contains_nh: true,
   },
   'maternal_mortality_data-race_and_ethnicity_national_historical': {
     name: 'Maternal Mortality, by race, nationally',
     source_id: 'maternal_health',
-    contains_nh: true,
   },
   'maternal_mortality_data-race_and_ethnicity_state_current': {
     name: 'Maternal Mortality, by race and state',
     source_id: 'maternal_health',
-    contains_nh: true,
   },
   'maternal_mortality_data-race_and_ethnicity_state_historical': {
     name: 'Maternal Mortality, by race and state',
     source_id: 'maternal_health',
-    contains_nh: true,
   },
   'maternal_mortality_data-alls_national_current': {
     name: 'Maternal Mortality, nationally',

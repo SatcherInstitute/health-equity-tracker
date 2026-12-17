@@ -49,22 +49,18 @@ export const DatasetMetadataMapCdcCdi: Record<
   },
   'cdc_cdi_data-race_and_ethnicity_national_current-with_age_adjust': {
     name: 'Lack of reliable transportation, by race/ethnicity, nationally',
-    contains_nh: true,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-race_and_ethnicity_national_historical': {
     name: 'Lack of reliable transportation, by race/ethnicity, nationally',
-    contains_nh: true,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-race_and_ethnicity_state_current-with_age_adjust': {
     name: 'Lack of reliable transportation, by race/ethnicity and state',
-    contains_nh: true,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-race_and_ethnicity_state_historical': {
     name: 'Lack of reliable transportation, by race/ethnicity and state',
-    contains_nh: true,
     source_id: 'cdc_cdi',
   },
   'cdc_cdi_data-sex_national_current': {

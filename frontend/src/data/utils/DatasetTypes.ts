@@ -28,7 +28,6 @@ export interface DataSourceMetadata {
 // For example: data by race and county or data by age and state
 export interface DatasetMetadata {
   readonly name: string
-  readonly contains_nh?: boolean
   source_id: DataSourceId | 'error'
 }
 

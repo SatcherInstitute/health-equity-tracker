@@ -9,22 +9,18 @@ export type DatasetIdChr =
 export const DatasetMetadataMapChr: Record<DatasetIdChr, DatasetMetadata> = {
   'chr_data-race_and_ethnicity_county_current': {
     name: 'Prevalence of multiple chronic disease, behavioral health, and social determinants of health by county, with race/ethnicity breakdowns for some topics.',
-    contains_nh: true,
     source_id: 'chr',
   },
   'chr_data-race_and_ethnicity_county_historical': {
     name: 'Prevalence of multiple chronic disease, behavioral health, and social determinants of health by county, with race/ethnicity breakdowns for some topics.',
-    contains_nh: true,
     source_id: 'chr',
   },
   'chr_data-alls_county_current': {
     name: 'Prevalence of multiple chronic disease, behavioral health, and social determinants of health by county.',
-    contains_nh: true,
     source_id: 'chr',
   },
   'chr_data-alls_county_historical': {
     name: 'Prevalence of multiple chronic disease, behavioral health, and social determinants of health by county.',
-    contains_nh: true,
     source_id: 'chr',
   },
 }
