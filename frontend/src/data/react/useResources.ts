@@ -32,13 +32,17 @@ export function useResources<K, R>(
     }
   }
 
+  // One serialized key keeps the dependency array a fixed length, so adding or
+  // removing a resource re-runs the effect instead of comparing a prefix
+  const depKey = JSON.stringify(resources.map((resource) => depIdFn(resource)))
+
   useEffect(() => {
     async function asyncLoadResources() {
       await loadResources()
     }
 
     asyncLoadResources().catch(console.error)
-  }, [...resources.map((resource) => depIdFn(resource))])
+  }, [depKey])
 
   return resourceState
 }
