@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'server/testdata/share_format/**'
 
 defaults:
   run:
@@ -27,6 +28,7 @@ jobs:
           sparse-checkout: |
             frontend
             server/testdata/insight_prompts
+            server/testdata/share_format
 
       - name: Setup Node
         uses: actions/setup-node@v7

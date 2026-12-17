@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -42,19 +43,37 @@ const (
 	shareImageMaxAge = 24 * time.Hour
 )
 
-// Brand colors from frontend/tokens/colors.tokens.json.
-var (
-	colorAltGreen   = color.RGBA{0x0b, 0x52, 0x40, 0xff}
-	colorDarkGreen  = color.RGBA{0x08, 0x3f, 0x31, 0xff}
-	colorAltBlack   = color.RGBA{0x38, 0x38, 0x38, 0xff}
-	colorAltWhite   = color.RGBA{0xfe, 0xfe, 0xfe, 0xff}
-	colorFooter     = color.RGBA{0xed, 0xf3, 0xf0, 0xff}
-	colorGroupGreen = color.RGBA{0x7d, 0xb6, 0x40, 0xff}
-	colorTimePastel = color.RGBA{0x54, 0x7d, 0x6b, 0xff}
-	colorAltDark    = color.RGBA{0x5f, 0x63, 0x68, 0xff}
-	colorTimeYellow = color.RGBA{0xfc, 0xb4, 0x31, 0xff}
-	colorExploreBg  = color.RGBA{0xf1, 0xf4, 0xf8, 0xff}
-)
+// sharePalette is the card's colors, read by token name from the colors
+// share-meta.json carries (the frontend's generated design tokens), so the
+// card follows any change to the site's palette.
+type sharePalette struct {
+	altGreen, darkGreen, altBlack, altWhite, footer, groupGreen,
+	timePastel, altDark, timeYellow, exploreBg color.RGBA
+}
+
+func newSharePalette(tokens map[string]string) (sharePalette, error) {
+	var p sharePalette
+	for name, dst := range map[string]*color.RGBA{
+		"altGreen":        &p.altGreen,
+		"darkGreen":       &p.darkGreen,
+		"altBlack":        &p.altBlack,
+		"altWhite":        &p.altWhite,
+		"footerColor":     &p.footer,
+		"groupGreen":      &p.groupGreen,
+		"timePastelGreen": &p.timePastel,
+		"altDark":         &p.altDark,
+		"timeYellow":      &p.timeYellow,
+		"exploreBgColor":  &p.exploreBg,
+	} {
+		hex := strings.TrimPrefix(tokens[name], "#")
+		v, err := strconv.ParseUint(hex, 16, 32)
+		if len(hex) != 6 || err != nil {
+			return p, fmt.Errorf("color token %s: %q is not a 6-digit hex color", name, tokens[name])
+		}
+		*dst = color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 0xff}
+	}
+	return p, nil
+}
 
 type shareAssetSet struct {
 	medium, bold *opentype.Font
@@ -216,24 +235,24 @@ func drawText(dst *image.RGBA, face font.Face, c color.Color, x, baseline int, t
 	return d.Dot.X.Ceil()
 }
 
-func renderShareImage(report shareReport, chart *shareChartData) ([]byte, error) {
+func renderShareImage(report shareReport, chart *shareChartData, pal sharePalette) ([]byte, error) {
 	assets, err := loadShareAssets()
 	if err != nil {
 		return nil, err
 	}
 	img := image.NewRGBA(image.Rect(0, 0, shareImageWidth, shareImageHeight))
-	fillRect(img, img.Bounds(), colorAltWhite)
+	fillRect(img, img.Bounds(), pal.altWhite)
 
 	// Brand stripe across the top.
-	fillRect(img, image.Rect(0, 0, shareImageWidth, 14), colorAltGreen)
-	fillRect(img, image.Rect(0, 14, shareImageWidth, 20), colorGroupGreen)
+	fillRect(img, image.Rect(0, 0, shareImageWidth, 14), pal.altGreen)
+	fillRect(img, image.Rect(0, 14, shareImageWidth, 20), pal.groupGreen)
 
 	// Header: logo and wordmark.
 	logoSize := 64
 	logoW := drawScaled(img, assets.hetLogo, shareMarginX, 58, logoSize)
 	wordmark := newFace(assets.medium, 34)
 	defer wordmark.Close()
-	drawText(img, wordmark, colorAltGreen, shareMarginX+logoW+20, 58+logoSize/2+12, "Health Equity Tracker")
+	drawText(img, wordmark, pal.altGreen, shareMarginX+logoW+20, 58+logoSize/2+12, "Health Equity Tracker")
 
 	footerTop := 510
 
@@ -264,31 +283,31 @@ func renderShareImage(report shareReport, chart *shareChartData) ([]byte, error)
 	y := top
 	for _, line := range headLines {
 		y += headLead
-		drawText(img, headFace, colorDarkGreen, shareMarginX, y-int(headSize*0.22), line)
+		drawText(img, headFace, pal.darkGreen, shareMarginX, y-int(headSize*0.22), line)
 	}
 	y += gap
 	for _, line := range subLines {
 		y += subLead
-		drawText(img, subFace, colorAltBlack, shareMarginX, y-int(subSize*0.3), line)
+		drawText(img, subFace, pal.altBlack, shareMarginX, y-int(subSize*0.3), line)
 	}
 
 	if chart != nil {
-		drawShareChart(img, assets, chart, image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18))
+		drawShareChart(img, assets, pal, chart, image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18))
 	}
 
 	// Footer: domain on the left, partner mark on the right.
-	fillRect(img, image.Rect(0, footerTop, shareImageWidth, shareImageHeight), colorFooter)
+	fillRect(img, image.Rect(0, footerTop, shareImageWidth, shareImageHeight), pal.footer)
 	domain := newFace(assets.medium, 30)
 	defer domain.Close()
 	footerMid := footerTop + (shareImageHeight-footerTop)/2
 	if chart != nil && chart.source != "" {
 		// The chart's source sits under the domain, out of the chart panel.
-		drawText(img, domain, colorTimePastel, shareMarginX, footerMid-4, "healthequitytracker.org")
+		drawText(img, domain, pal.timePastel, shareMarginX, footerMid-4, "healthequitytracker.org")
 		sourceFace := newFace(assets.medium, 20)
 		defer sourceFace.Close()
-		drawText(img, sourceFace, colorAltDark, shareMarginX, footerMid+28, truncateToWidth(sourceFace, chart.source, 560))
+		drawText(img, sourceFace, pal.altDark, shareMarginX, footerMid+28, truncateToWidth(sourceFace, chart.source, 560))
 	} else {
-		drawText(img, domain, colorTimePastel, shareMarginX, footerMid+11, "healthequitytracker.org")
+		drawText(img, domain, pal.timePastel, shareMarginX, footerMid+11, "healthequitytracker.org")
 	}
 	partnerH := 72
 	pb := assets.partnerLogo.Bounds()
@@ -335,15 +354,15 @@ const (
 	shareBarRadius = 6
 )
 
-func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartData, panel image.Rectangle) {
-	fillRect(img, panel, colorExploreBg)
+func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
+	fillRect(img, panel, pal.exploreBg)
 	pad := 24
 	inner := image.Rect(panel.Min.X+pad, panel.Min.Y+pad, panel.Max.X-pad, panel.Max.Y-pad)
 
 	titleFace, titleLines, titleSize := fitText(assets.bold, upperFirst(chart.label), []float64{24, 22, 20}, inner.Dx(), 1)
 	defer titleFace.Close()
 	titleBase := inner.Min.Y + int(titleSize*0.8)
-	drawText(img, titleFace, colorAltBlack, inner.Min.X, titleBase, titleLines[0])
+	drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, titleLines[0])
 
 	// A long chart shows its first rows and fades out the last one, and says
 	// how many groups the full chart in the app has beyond what is legible.
@@ -361,7 +380,7 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 		defer moreFace.Close()
 		moreText := "+" + strconv.Itoa(more) + " more groups"
 		moreW := font.MeasureString(moreFace, moreText).Ceil()
-		drawText(img, moreFace, colorAltGreen, inner.Min.X+(inner.Dx()-moreW)/2, inner.Max.Y-2, moreText)
+		drawText(img, moreFace, pal.altGreen, inner.Min.X+(inner.Dx()-moreW)/2, inner.Max.Y-2, moreText)
 		rowsBottom = inner.Max.Y - 30
 	}
 
@@ -411,9 +430,6 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 	valueW := 0
 	maxValue := 0.0
 	for _, bar := range chart.bars {
-		if bar.suppressed {
-			continue
-		}
 		if bar.value > maxValue {
 			maxValue = bar.value
 		}
@@ -437,7 +453,7 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 
 		label := truncateToWidth(labelFace, bar.label, labelW)
 		lw := font.MeasureString(labelFace, label).Ceil()
-		labelColor := colorAltBlack
+		labelColor := pal.altBlack
 		if stacked {
 			// Label on its own line, bar beneath it.
 			drawText(img, labelFace, labelColor, inner.Min.X, rowTop+int(labelSize), label)
@@ -447,10 +463,6 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 			drawText(img, labelFace, labelColor, barLeft-12-lw, baseline, label)
 		}
 
-		if bar.suppressed {
-			drawText(img, labelFace, colorAltDark, barLeft, baseline, "Suppressed")
-			continue
-		}
 		w := 0
 		if maxValue > 0 {
 			w = int(float64(barMax) * bar.value / maxValue)
@@ -458,16 +470,16 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, chart *shareChartDat
 		if w < 3 {
 			w = 3
 		}
-		barColor := colorAltGreen
+		barColor := pal.altGreen
 		if bar.isAll {
-			barColor = colorTimeYellow
+			barColor = pal.timeYellow
 		}
 		fillBar(img, image.Rect(barLeft, mid-barH/2, barLeft+w, mid+barH/2), shareBarRadius, barColor)
-		drawText(img, valueFace, colorAltBlack, barLeft+w+10, baseline, chart.format(bar.value))
+		drawText(img, valueFace, pal.altBlack, barLeft+w+10, baseline, chart.format(bar.value))
 	}
 	if more > 0 {
 		fadeTop := rowsTop + shareChartFullRows*rowH - rowH/2
-		fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, rowsTop+n*rowH), colorExploreBg)
+		fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, rowsTop+n*rowH), pal.exploreBg)
 	}
 }
 
@@ -516,7 +528,7 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 
 		data, hit := shareImageCache.get(key)
 		if !hit {
-			data, err = renderShareImage(report, chart)
+			data, err = renderShareImage(report, chart, site.meta.palette)
 			if err != nil {
 				log.Printf("share image: render failed for %q: %v", key, err)
 				http.Error(w, "share image unavailable", http.StatusInternalServerError)

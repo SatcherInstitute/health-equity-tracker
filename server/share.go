@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"html"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -35,7 +36,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "5"
+	shareImageVersion = "6"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -54,6 +55,10 @@ type shareMeta struct {
 	Places           map[string]string `json:"places"`
 	Demographics     map[string]string `json:"demographics"`
 	GroupShortLabels map[string]string `json:"groupShortLabels"`
+	// The demographic a report opens on when no topic in it has its own.
+	DefaultDemographic string            `json:"defaultDemographic"`
+	Colors             map[string]string `json:"colors"`
+	palette            sharePalette
 }
 
 // The default card, read from the index.html markers so the defaults are
@@ -92,7 +97,11 @@ func loadShareSite(staticDir string) (*shareSite, error) {
 	}
 	if raw, err := os.ReadFile(filepath.Join(staticDir, shareMetaFilename)); err == nil {
 		var m shareMeta
-		if json.Unmarshal(raw, &m) == nil {
+		if err := json.Unmarshal(raw, &m); err != nil {
+			log.Printf("share meta: %v", err)
+		} else if m.palette, err = newSharePalette(m.Colors); err != nil {
+			log.Printf("share meta: %v", err)
+		} else {
 			site.meta = &m
 		}
 	}
@@ -215,7 +224,13 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 	demo := q.Get("demo")
 	demoName, ok := m.Demographics[demo]
 	if !ok || demo == "fips" {
-		demo = m.Topics[topics[0]].DefaultDemographic
+		// getDefaultDemographic: a topic with its own default wins.
+		demo = m.DefaultDemographic
+		for _, topic := range topics {
+			if d := m.Topics[topic].DefaultDemographic; d != m.DefaultDemographic {
+				demo = d
+			}
+		}
 		demoName = m.Demographics[demo]
 	}
 	params.Set("demo", demo)
@@ -250,10 +265,9 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 	return report, true
 }
 
+// placeName is the place as the app writes it in a sentence
+// (Fips.getSentenceDisplayName), e.g. "the United States".
 func (m *shareMeta) placeName(code string) string {
-	if code == usaFips {
-		return "the " + m.Places[code]
-	}
 	return m.Places[code]
 }
 

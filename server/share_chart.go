@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"math"
 	"os"
 	"sort"
@@ -22,20 +21,18 @@ import (
 // shareChartSpec is one entry of a data type's `charts` in share-meta.json,
 // keyed "<demographic>|<geography level>".
 type shareChartSpec struct {
-	Dataset         string   `json:"dataset"`
-	Metric          string   `json:"metric"`
-	MetricType      string   `json:"metricType"`
-	Label           string   `json:"label"`
-	SuppressionFlag string   `json:"suppressionFlag"`
-	Exclude         []string `json:"exclude"`
-	Source          string   `json:"source"`
+	Dataset    string   `json:"dataset"`
+	Metric     string   `json:"metric"`
+	MetricType string   `json:"metricType"`
+	Label      string   `json:"label"`
+	Exclude    []string `json:"exclude"`
+	Source     string   `json:"source"`
 }
 
 type shareBar struct {
-	label      string
-	value      float64
-	suppressed bool
-	isAll      bool
+	label string
+	value float64
+	isAll bool
 }
 
 type shareChartData struct {
@@ -120,15 +117,13 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 			continue
 		}
 		bar := shareBar{label: group, isAll: group == "All"}
-		if v, ok := row[spec.Metric].(float64); ok && !math.IsNaN(v) {
-			bar.value = v
-		} else if flag, _ := row[spec.SuppressionFlag].(bool); spec.SuppressionFlag != "" && flag {
-			bar.suppressed = true
-		} else {
-			// No value and not suppressed: the source has nothing for this
-			// group, and the report's chart draws no bar for it either.
+		// A group with no value, suppressed or missing, gets no bar, as in
+		// the report's rate chart (getValidRowsForField).
+		v, ok := row[spec.Metric].(float64)
+		if !ok || math.IsNaN(v) {
 			continue
 		}
+		bar.value = v
 		if short, ok := shortLabels[group]; ok && !bar.isAll {
 			bar.label = short
 		}
@@ -163,8 +158,7 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 }
 
 // sortShareBars puts All first as the reference bar. Age groups keep their
-// natural order, youngest first; every other breakdown ranks highest first, with
-// suppressed groups last since they have no value to rank.
+// natural order, youngest first; every other breakdown ranks highest first.
 func sortShareBars(bars []shareBar, demo string) {
 	sort.SliceStable(bars, func(i, j int) bool {
 		a, b := bars[i], bars[j]
@@ -173,9 +167,6 @@ func sortShareBars(bars []shareBar, demo string) {
 		}
 		if demo == "age" {
 			return ageStart(a.label) < ageStart(b.label)
-		}
-		if a.suppressed != b.suppressed {
-			return !a.suppressed
 		}
 		return a.value > b.value
 	})
@@ -244,29 +235,73 @@ func shareDataYears(ctx context.Context, dataset, metric string) string {
 	}
 }
 
+// shareValueFormatter is a copy of formatValue in
+// frontend/src/charts/sharedBarChartPieces/helpers.ts, without the " per 100k"
+// suffix (the chart's title names the unit). Both sides check the samples in
+// testdata/share_format/samples.json, which the frontend test
+// shareFormatParity.test.ts rewrites from formatValue.
 func shareValueFormatter(metricType string) func(float64) string {
-	switch metricType {
-	case "pct_rate":
-		return func(v float64) string { return trimZero(fmt.Sprintf("%.1f", v)) + "%" }
-	case "per100k":
-		return func(v float64) string {
-			if v < 10 {
-				return trimZero(fmt.Sprintf("%.1f", v))
+	return func(v float64) string {
+		maxFrac := 1
+		if metricType == "pct_rate" || metricType == "per100k" || metricType == "index" {
+			switch {
+			case v > 10:
+				maxFrac = 0
+			case v > 1:
+				maxFrac = 1
+			case v > 0.1:
+				maxFrac = 2
 			}
-			return withCommas(int64(math.Round(v)))
 		}
-	default:
-		return func(v float64) string { return trimZero(fmt.Sprintf("%.1f", v)) }
+		switch metricType {
+		case "per100k":
+			return localeString(math.Floor(v+0.5), maxFrac) // Math.round
+		case "pct_rate", "pct_share", "pct_relative_inequity":
+			return localeString(v, maxFrac) + "%"
+		default:
+			return localeString(v, 3) // toLocaleString's default
+		}
 	}
 }
 
-func trimZero(s string) string { return strings.TrimSuffix(s, ".0") }
-
-func withCommas(n int64) string {
-	s := strconv.FormatInt(n, 10)
-	if n < 0 {
-		return "-" + withCommas(-n)
+// localeString formats v the way toLocaleString('en-US') does: rounded half
+// away from zero, at most maxFrac decimals with trailing zeros dropped, and
+// commas between thousands.
+func localeString(v float64, maxFrac int) string {
+	sign := ""
+	if v < 0 {
+		sign, v = "-", -v
 	}
+	// V8 (ICU) rounds the shortest decimal that reads back as v, so 9.95 is
+	// a tie that rounds up, though its binary value is just below 9.95.
+	shortest := strconv.FormatFloat(v, 'f', -1, 64)
+	intPart, frac, _ := strings.Cut(shortest, ".")
+	frac += strings.Repeat("0", maxFrac+1)
+	digits := []byte(intPart + frac[:maxFrac])
+	if frac[maxFrac] >= '5' {
+		i := len(digits) - 1
+		for ; i >= 0 && digits[i] == '9'; i-- {
+			digits[i] = '0'
+		}
+		if i < 0 {
+			digits = append([]byte{'1'}, digits...)
+		} else {
+			digits[i]++
+		}
+	}
+	n := len(digits) - maxFrac
+	whole, decimals := string(digits[:n]), strings.TrimRight(string(digits[n:]), "0")
+	out := sign + withCommasString(whole)
+	if decimals != "" {
+		out += "." + decimals
+	}
+	if out == "-0" {
+		return "0"
+	}
+	return out
+}
+
+func withCommasString(s string) string {
 	for i := len(s) - 3; i > 0; i -= 3 {
 		s = s[:i] + "," + s[i:]
 	}

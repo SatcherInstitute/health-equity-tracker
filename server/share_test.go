@@ -34,10 +34,26 @@ const testShareMeta = `{
     "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women"},
     "poverty": {"name": "People below the poverty line", "topic": "poverty"}
   },
-  "places": {"00": "United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
+  "places": {"00": "the United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
   "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"},
-  "groupShortLabels": {"Black or African American (NH)": "Black (NH)", "Hispanic or Latino": "Hisp/Lat", "White (NH)": "White (NH)", "Asian (NH)": "Asian (NH)"}
+  "groupShortLabels": {"Black or African American (NH)": "Black (NH)", "Hispanic or Latino": "Hisp/Lat", "White (NH)": "White (NH)", "Asian (NH)": "Asian (NH)"},
+  "defaultDemographic": "race_and_ethnicity",
+  "colors": {"altGreen": "#0b5240", "darkGreen": "#083f31", "altBlack": "#383838", "altWhite": "#fefefe", "footerColor": "#edf3f0", "groupGreen": "#7db640", "timePastelGreen": "#547d6b", "altDark": "#5f6368", "timeYellow": "#fcb431", "exploreBgColor": "#f1f4f8"}
 }`
+
+// testPalette is the palette the fixture meta carries.
+func testPalette(t *testing.T) sharePalette {
+	t.Helper()
+	var meta shareMeta
+	if err := json.Unmarshal([]byte(testShareMeta), &meta); err != nil {
+		t.Fatal(err)
+	}
+	pal, err := newSharePalette(meta.Colors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pal
+}
 
 // Rows shaped like the exported NDJSON files, keyed by GCS object name.
 var testShareObjects = map[string]string{
@@ -172,6 +188,11 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			target: "/exploredata?mls=1.diabetes-3.hiv-5.13&mlp=comparevars&dt2=hiv_diagnoses",
 			title:  "Diabetes and New HIV diagnoses by race/ethnicity in Georgia",
 		},
+		{
+			name:   "compare topics opens on the second topic's own default",
+			target: "/exploredata?mls=1.diabetes-3.hiv_black_women-5.13&mlp=comparevars",
+			title:  "Diabetes and HIV prevalence for Black (NH) women by age in Georgia",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -244,6 +265,18 @@ func TestShareTagsWithoutShareMeta(t *testing.T) {
 	}
 	if got := metaContent(t, page, "og:url"); got != "https://healthequitytracker.org/exploredata?mls=1.diabetes-3.13" {
 		t.Errorf("og:url = %q", got)
+	}
+}
+
+func TestShareMetaWithoutColorsIsIgnored(t *testing.T) {
+	// A share-meta.json the card cannot be drawn from (here, no color tokens)
+	// leaves the site on the default card rather than drawing a broken one.
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "index.html"), []byte(testIndexHTML), 0644)
+	os.WriteFile(filepath.Join(dir, shareMetaFilename), []byte(`{"topics": {}, "places": {}}`), 0644)
+	page := getIndex(t, dir, "/exploredata?mls=1.diabetes-3.13")
+	if got := metaContent(t, page, "og:title"); got != "Health Equity Tracker" {
+		t.Errorf("og:title = %q", got)
 	}
 }
 
@@ -355,7 +388,6 @@ func TestWriteShareImageSamples(t *testing.T) {
 			{label: "18-44", value: 3.1},
 			{label: "45-64", value: 14.5},
 			{label: "65+", value: 22.8},
-			{label: "85+", suppressed: true},
 		},
 	}
 	samples := map[string]struct {
@@ -371,7 +403,7 @@ func TestWriteShareImageSamples(t *testing.T) {
 		"chart-longest": {shareReport{headline: "Adherence to renin angiotensin system antagonists", subhead: "by race/ethnicity in Southeast Fairbanks Census Area, Alaska"}, raceChart},
 	}
 	for name, sample := range samples {
-		data, err := renderShareImage(sample.report, sample.chart)
+		data, err := renderShareImage(sample.report, sample.chart, testPalette(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -399,15 +431,12 @@ func TestLoadShareChart(t *testing.T) {
 		}
 		var got []string
 		for _, b := range chart.bars {
-			v := chart.format(b.value)
-			if b.suppressed {
-				v = "suppressed"
-			}
-			got = append(got, b.label+"="+v)
+			got = append(got, b.label+"="+chart.format(b.value))
 		}
-		// All first; groups ranked; suppressed last; the excluded group and the
-		// group with no value at all are gone; race labels are the short forms.
-		want := "All=13 Black (NH)=40 Hisp/Lat=20 Asian (NH)=5.6 White (NH)=4.8 Native Hawaiian and Pacific Islander (NH)=suppressed"
+		// All first; groups ranked; the excluded group and the groups with no
+		// value (suppressed or missing) are gone, as in the report's chart; race
+		// labels are the short forms; values are formatted as formatValue does.
+		want := "All=13 Black (NH)=40 Hisp/Lat=20 Asian (NH)=6 White (NH)=5"
 		if strings.Join(got, " ") != want {
 			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, " "), want)
 		}
@@ -450,23 +479,27 @@ func TestLoadShareChart(t *testing.T) {
 	})
 }
 
+// TestShareValueFormatter checks the Go copy of formatValue against samples
+// the frontend's shareFormatParity.test.ts checks formatValue against.
 func TestShareValueFormatter(t *testing.T) {
-	cases := []struct {
-		metricType string
-		value      float64
-		want       string
-	}{
-		{"per100k", 1229.7, "1,230"},
-		{"per100k", 54.9, "55"},
-		{"per100k", 5.6, "5.6"},
-		{"per100k", 3.0, "3"},
-		{"pct_rate", 12.34, "12.3%"},
-		{"pct_rate", 40, "40%"},
-		{"index", 0.75, "0.8"},
+	raw, err := os.ReadFile("testdata/share_format/samples.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		if got := shareValueFormatter(c.metricType)(c.value); got != c.want {
-			t.Errorf("%s(%v) = %q, want %q", c.metricType, c.value, got, c.want)
+	var samples []struct {
+		MetricType string  `json:"metricType"`
+		Value      float64 `json:"value"`
+		Expected   string  `json:"expected"`
+	}
+	if err := json.Unmarshal(raw, &samples); err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) == 0 {
+		t.Fatal("no samples")
+	}
+	for _, c := range samples {
+		if got := shareValueFormatter(c.MetricType)(c.Value); got != c.Expected {
+			t.Errorf("%s(%v) = %q, want %q (formatValue)", c.MetricType, c.Value, got, c.Expected)
 		}
 	}
 }
@@ -486,6 +519,9 @@ func TestWriteLiveShareImages(t *testing.T) {
 	}
 	var meta shareMeta
 	if err := json.Unmarshal(raw, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta.palette, err = newSharePalette(meta.Colors); err != nil {
 		t.Fatal(err)
 	}
 	orig := readShareChartData
@@ -526,7 +562,7 @@ func TestWriteLiveShareImages(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", query, err)
 		}
-		data, err := renderShareImage(report, chart)
+		data, err := renderShareImage(report, chart, meta.palette)
 		if err != nil {
 			t.Fatal(err)
 		}

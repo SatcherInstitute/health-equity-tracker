@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { DropdownVarId } from '../../src/data/config/DropDownIds'
 import { dataSourceMetadataMap } from '../../src/data/config/MetadataMap'
 import { METRIC_CONFIG } from '../../src/data/config/MetricConfig'
 import type { DataTypeConfig } from '../../src/data/config/MetricConfigTypes'
@@ -15,6 +16,10 @@ import {
   applyGeoOverrides,
   metricConfigFromDtConfig,
 } from '../../src/data/config/MetricConfigUtils'
+import {
+  RATE_BAR_DROPPED_GROUP,
+  RATE_BAR_EXCLUDED_GROUPS,
+} from '../../src/charts/rateBarChart/constants'
 import { PROVIDER_REGISTRATIONS } from '../../src/data/loading/VariableProviderMap'
 import {
   Breakdowns,
@@ -23,10 +28,12 @@ import {
   type GeographicBreakdown,
 } from '../../src/data/query/Breakdowns'
 import { MetricQuery, resolveDatasetId } from '../../src/data/query/MetricQuery'
-import { AIAN_API, raceNameToCodeMap } from '../../src/data/utils/Constants'
+import { ALL, raceNameToCodeMap } from '../../src/data/utils/Constants'
 import { getExclusionList } from '../../src/data/utils/datasetutils'
 import { Fips } from '../../src/data/utils/Fips'
 import { FIPS_MAP } from '../../src/data/utils/FipsData'
+import { getDefaultDemographic } from '../../src/reports/defaultDemographic'
+import { colors } from '../../src/styles/tokens/colors'
 import { DROPDOWN_TOPIC_MAP } from '../../src/utils/MadLibs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -47,7 +54,6 @@ interface ShareChart {
   metric: string // rate column
   metricType: string // per100k, pct_rate or index
   label: string // e.g. "HIV diagnoses per 100k"
-  suppressionFlag?: string
   exclude: string[] // groups the report's rate chart hides
   source?: string // data source acronym, e.g. "CDC"
 }
@@ -93,22 +99,21 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
       const source = Object.values(dataSourceMetadataMap).find((meta) =>
         meta.dataset_ids.includes(datasetId),
       )
+      // The groups RateBarChartCard leaves out: the shared exclusion list,
+      // its own query filter, and the group it drops from the rows.
       const exclude = new Set<string>([
         ...getExclusionList(resolved, demo, fips),
-        // RateBarChartCard's own query filter, beyond the shared list.
-        AIAN_API,
+        ...RATE_BAR_EXCLUDED_GROUPS,
+        RATE_BAR_DROPPED_GROUP,
       ])
       // The rate chart always draws the overall bar as the reference.
-      exclude.delete('All')
+      exclude.delete(ALL)
 
       charts[`${demo}|${geo}`] = {
         dataset: datasetId,
         metric: rate.metricId,
         metricType: rate.type,
         label: rate.shortLabel,
-        ...(rate.suppressionFlagMetricId
-          ? { suppressionFlag: rate.suppressionFlagMetricId }
-          : {}),
         exclude: [...exclude],
         ...(source ? { source: source.data_source_acronym } : {}),
       }
@@ -131,9 +136,7 @@ for (const [topicId, configs] of Object.entries(METRIC_CONFIG)) {
   topics[topicId] = {
     name: DROPDOWN_TOPIC_MAP[topicId as keyof typeof DROPDOWN_TOPIC_MAP] ?? '',
     defaultDataType: configs[0].dataTypeId,
-    // Mirrors the defaultDemo choice in Report.tsx and CompareReport.tsx.
-    defaultDemographic:
-      topicId === 'hiv_black_women' ? 'age' : 'race_and_ethnicity',
+    defaultDemographic: getDefaultDemographic(topicId as DropdownVarId),
   }
   for (const config of configs) {
     dataTypes[config.dataTypeId] = {
@@ -146,7 +149,8 @@ for (const [topicId, configs] of Object.entries(METRIC_CONFIG)) {
 
 const places: Record<string, string> = {}
 for (const code of Object.keys(FIPS_MAP)) {
-  places[code] = new Fips(code).getFullDisplayName()
+  // As the app writes a place in a sentence, e.g. "the United States".
+  places[code] = new Fips(code).getSentenceDisplayName()
 }
 
 mkdirSync(dirname(outPath), { recursive: true })
@@ -159,6 +163,10 @@ writeFileSync(
     demographics: DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
     // The short race labels the site's chart legends use.
     groupShortLabels: raceNameToCodeMap,
+    // What a report with no topic-specific default opens on.
+    defaultDemographic: getDefaultDemographic(),
+    // The site's design tokens, which the card draws in.
+    colors,
   }),
 )
 const chartCount = Object.values(dataTypes).reduce(
