@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { reportProviderSteps } from '../../reports/ReportProviderSteps'
 import { saveCardImage } from '../cardImageExportUtils'
+import { SHARE_CARD_PARAM } from '../shareCardParam'
 import type { PopoverElements } from './usePopover'
 import type { ScrollableHashId } from './useStepObserver'
 
@@ -81,14 +82,11 @@ export function useCardImage(
   }
 }
 
-// The link a card's share menu hands out. Browsers never send the `#hash` to
-// the server, so the `card` param names the card too; the server reads it to
-// pick the share image (server/AGENTS.md, Link previews).
+// The link a card's share menu hands out: the card named in the `#hash` and in
+// the `card` param the server reads (see shareCardParam.ts).
 export function cardLinkUrl(href: string, cardId: ScrollableHashId): string {
   const url = new URL(href)
   url.searchParams.set(SHARE_CARD_PARAM, cardId)
   url.hash = cardId
   return url.toString()
 }
-
-export const SHARE_CARD_PARAM = 'card'
