@@ -166,6 +166,16 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			},
 		},
 		{
+			// The card param names the card a link points to. A card with no
+			// share image of its own keeps the rate bar chart's image.
+			name:   "card without its own share image keeps the bar chart",
+			target: "/exploredata?mls=1.diabetes-3.13&demo=sex&card=rate-map",
+			title:  "Diabetes by sex in Georgia",
+			imageParams: url.Values{
+				"mls": {"1.diabetes-3.13"}, "dt1": {"diabetes"}, "demo": {"sex"}, "v": {shareImageVersion},
+			},
+		},
+		{
 			name:   "named data type, default demographic, national",
 			target: "/exploredata?mls=1.hiv-3.00&dt1=hiv_diagnoses",
 			title:  "New HIV diagnoses by race/ethnicity in the United States",

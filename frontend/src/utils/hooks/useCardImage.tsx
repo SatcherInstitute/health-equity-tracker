@@ -16,8 +16,7 @@ export function useCardImage(
   const [imgDataUrl, setImgDataUrl] = useState<string | null>(null)
 
   const cardName = reportProviderSteps[scrollToHash].label
-  const urlWithoutHash = window.location.href.split('#')[0]
-  const cardUrlWithHash = `${urlWithoutHash}#${scrollToHash}`
+  const cardUrlWithHash = cardLinkUrl(window.location.href, scrollToHash)
 
   const handleImageAction = async (
     destination: 'clipboard' | 'download',
@@ -81,3 +80,15 @@ export function useCardImage(
     },
   }
 }
+
+// The link a card's share menu hands out. Browsers never send the `#hash` to
+// the server, so the `card` param names the card too; the server reads it to
+// pick the share image (server/AGENTS.md, Link previews).
+export function cardLinkUrl(href: string, cardId: ScrollableHashId): string {
+  const url = new URL(href)
+  url.searchParams.set(SHARE_CARD_PARAM, cardId)
+  url.hash = cardId
+  return url.toString()
+}
+
+export const SHARE_CARD_PARAM = 'card'
