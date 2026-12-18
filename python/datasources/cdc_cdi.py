@@ -44,10 +44,12 @@ Notes:
   "data from" years from that column.
 """
 
+from typing import Literal, cast
 import numpy as np
 import pandas as pd
 from datasources.data_source import DataSource
 from ingestion import dataset_utils, gcs_to_bq_util, merge_utils
+from ingestion.het_types import GEO_TYPE
 from ingestion.table_metadata import make_table_meta
 from ingestion import standardized_columns as std_col
 from ingestion.constants import CURRENT, HISTORICAL, NATIONAL_LEVEL, STATE_LEVEL, US_FIPS, Sex
@@ -230,7 +232,7 @@ class CDCCdiData(DataSource):
         df = merge_utils.merge_state_ids(df)
 
         if demo_type in (std_col.SEX_COL, std_col.AGE_COL):
-            df = add_share_cols(df, demo_type, geo_level, len(group_map))
+            df = add_share_cols(df, cast(Literal["sex", "age"], demo_type), cast(GEO_TYPE, geo_level), len(group_map))
 
         if demo_type == std_col.RACE_OR_HISPANIC_COL:
             std_col.add_race_columns_from_category_id(df)
@@ -243,14 +245,16 @@ class CDCCdiData(DataSource):
         return df.sort_values(sort_cols).reset_index(drop=True)
 
 
-def add_share_cols(df: pd.DataFrame, demo_type: str, geo_level: str, group_count: int) -> pd.DataFrame:
+def add_share_cols(
+    df: pd.DataFrame, demo_type: Literal["sex", "age"], geo_level: GEO_TYPE, group_count: int
+) -> pd.DataFrame:
     """Adds each topic's `_estimated_total` and `_pct_share`, plus the adult population's count and
     share, for a sex or age breakdown. Every one is null for a place and year where any group lacks
     a rate, since shares of an incomplete set of groups would still total 100%."""
 
-    if demo_type == std_col.AGE_COL:
+    if demo_type == "age":
         # CDI's three age bins are themselves ACS age groups, so each year's population fits exactly
-        df = merge_utils.merge_yearly_pop_numbers(df, std_col.AGE_COL, geo_level)
+        df = merge_utils.merge_yearly_pop_numbers(df, demo_type, geo_level)
         df = df.drop(columns=[std_col.POPULATION_PCT_COL]).rename(
             columns={std_col.POPULATION_COL: std_col.CDI_18PLUS_POPULATION_RAW}
         )
