@@ -280,8 +280,8 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 // enabledDemographics mirrors getAllDemographicOptions: one data type's
 // options at the report's geography level, or, when comparing two data types,
 // the first's options at the first place followed by any the second adds at
-// the second place. Comparing two places on one data type applies a county's
-// restrictions to both. Empty when the build recorded none, which leaves the
+// the second place. Comparing two places on one data type uses the county's
+// options when either place is a county. Empty when the build recorded none, which leaves the
 // demographic as resolved.
 func (m *shareMeta) enabledDemographics(dataTypeIDs, placeCodes []string) []string {
 	first, last := placeCodes[0], placeCodes[len(placeCodes)-1]
