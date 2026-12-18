@@ -38,17 +38,14 @@ export const DatasetMetadataMapCovidCategory: Record<
 > = {
   'cdc_restricted_data-race_and_ethnicity_county_historical': {
     name: 'Monthly COVID-19 deaths, cases, and hospitalizations by race/ethnicity and county',
-    contains_nh: true,
     source_id: 'cdc_restricted',
   },
   'cdc_restricted_data-race_and_ethnicity_state_historical': {
     name: 'Monthly COVID-19 deaths, cases, and hospitalizations by race/ethnicity and state',
-    contains_nh: true,
     source_id: 'cdc_restricted',
   },
   'cdc_restricted_data-race_and_ethnicity_national_historical': {
     name: 'Monthly COVID-19 deaths, cases, and hospitalizations by race/ethnicity, nationally',
-    contains_nh: true,
     source_id: 'cdc_restricted',
   },
   'cdc_restricted_data-age_county_historical': {
@@ -77,18 +74,15 @@ export const DatasetMetadataMapCovidCategory: Record<
   },
   'cdc_restricted_data-race_and_ethnicity_county_cumulative': {
     name: 'COVID-19 deaths, cases, and hospitalizations since January 2020 by race/ethnicity and county',
-    contains_nh: true,
     source_id: 'cdc_restricted',
   },
   'cdc_restricted_data-race_and_ethnicity_state_cumulative-with_age_adjust': {
     name: 'COVID-19 deaths, cases, and hospitalizations with age-adjusted ratios since January 2020 by race/ethnicity and state',
-    contains_nh: true,
     source_id: 'cdc_restricted',
   },
   'cdc_restricted_data-race_and_ethnicity_national_cumulative-with_age_adjust':
     {
       name: 'COVID-19 deaths, cases, and hospitalizations with age-adjusted ratios since January 2020 by race/ethnicity, nationally',
-      contains_nh: true,
       source_id: 'cdc_restricted',
     },
   'cdc_restricted_data-age_county_cumulative': {
@@ -141,7 +135,6 @@ export const DatasetMetadataMapCovidCategory: Record<
   },
   'cdc_vaccination_county-alls_county_current': {
     name: 'COVID-19 vaccinations by county',
-    contains_nh: true,
     source_id: 'cdc_vaccination_county',
   },
   'cdc_vaccination_national-age_national_current': {
@@ -154,17 +147,14 @@ export const DatasetMetadataMapCovidCategory: Record<
   },
   'cdc_vaccination_national-race_and_ethnicity_national_current': {
     name: 'COVID-19 vaccinations by race and ethnicity, nationally',
-    contains_nh: true,
     source_id: 'cdc_vaccination_national',
   },
   'kff_vaccination-race_and_ethnicity_state_current': {
     name: 'COVID-19 vaccinations by race and ethnicity by state/territory',
-    contains_nh: true,
     source_id: 'kff_vaccination',
   },
   'kff_vaccination-alls_state_current': {
     name: 'COVID-19 vaccinations by state/territory',
-    contains_nh: true,
     source_id: 'kff_vaccination',
   },
 }

@@ -56,6 +56,18 @@ export const stripCountyFips = (
   return strippedData as DatasetId[]
 }
 
+// Whether any row the card loaded has a race label marked "(NH)", which the
+// pipeline appends to every race group that excludes Hispanic people
+export function hasNonHispanicRows(
+  queryResponses: MetricQueryResponse[],
+): boolean {
+  return queryResponses.some((response) =>
+    response.data.some((row) =>
+      String(row.race_and_ethnicity ?? '').endsWith('(NH)'),
+    ),
+  )
+}
+
 const YEAR_PATTERN = /^\d{4}$/
 
 // Labels from each response's manifest years, keyed by the dataset the

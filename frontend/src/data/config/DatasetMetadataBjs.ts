@@ -21,12 +21,10 @@ export const DatasetMetadataMapBjs: Record<DatasetIdBjs, DatasetMetadata> = {
   },
   'bjs_incarceration_data-race_and_ethnicity_national_current': {
     name: 'National rates of individuals under the jurisdiction of federal or state adult prison facilities or confined in local adult jail facilities, by race/ethnicity',
-    contains_nh: true,
     source_id: 'bjs',
   },
   'bjs_incarceration_data-race_and_ethnicity_state_current': {
     name: 'Rates of individuals under the jurisdiction of state or territory prison facilities or confined in local adult jail facilities, by race/ethnicity and state/territory',
-    contains_nh: true,
     source_id: 'bjs',
   },
   'bjs_incarceration_data-sex_national_current': {

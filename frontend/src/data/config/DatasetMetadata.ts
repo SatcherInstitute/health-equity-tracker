@@ -214,22 +214,18 @@ export const DatasetMetadataMap: Record<DatasetId, DatasetMetadata> = {
   },
   'census_pop_estimates-race_and_ethnicity': {
     name: 'Census County Population by Characteristics: 2010-2019',
-    contains_nh: true,
     source_id: 'census_pop_estimates',
   },
   'phrma_data-race_and_ethnicity_national_current': {
     name: 'medicare adherence by race/ethnicity, nationally',
-    contains_nh: true,
     source_id: 'phrma',
   },
   'phrma_data-race_and_ethnicity_state_current': {
     name: 'medicare adherence by race/ethnicity, by state',
-    contains_nh: true,
     source_id: 'phrma',
   },
   'phrma_data-race_and_ethnicity_county_current': {
     name: 'medicare adherence by race/ethnicity, by county',
-    contains_nh: true,
     source_id: 'phrma',
   },
   'phrma_data-age_national_current': {
@@ -302,62 +298,50 @@ export const DatasetMetadataMap: Record<DatasetId, DatasetMetadata> = {
   },
   'phrma_brfss_data-race_and_ethnicity_national_current-with_age_adjust': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by race/ethnicity, nationally',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-age_national_current': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by age, nationally',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-sex_national_current': {
     name: 'Screening adherence for colorectal and lung cancers, by sex, nationally',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-insurance_status_national_current': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by insurance status, nationally',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-income_national_current': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by income, nationally',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-education_national_current': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by education, nationally',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-race_and_ethnicity_state_current-with_age_adjust': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by race/ethnicity, by state',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-age_state_current': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by age, by state',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-sex_state_current': {
     name: 'Screening adherence for colorectal and lung cancers, by sex, by state',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-insurance_status_state_current': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by insurance status, by state',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-income_state_current': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by income, by state',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
   'phrma_brfss_data-education_state_current': {
     name: 'Screening adherence breast, prostate, lung, colorectal, and cervical cancers, by education, by state',
-    contains_nh: true,
     source_id: 'phrma_brfss',
   },
 }

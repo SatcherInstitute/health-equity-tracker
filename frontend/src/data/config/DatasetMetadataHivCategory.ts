@@ -42,42 +42,34 @@ export const DatasetMetadataMapHivCategory: Record<
 > = {
   'cdc_hiv_data-race_and_ethnicity_county_historical': {
     name: 'Yearly HIV diagnoses, deaths, prevalence, linkage to HIV care, and PrEP coverage by race/ethnicity and county',
-    contains_nh: true,
     source_id: 'cdc_atlas',
   },
   'cdc_hiv_data-race_and_ethnicity_state_historical': {
     name: 'Yearly HIV diagnoses, deaths, prevalence, linkage to HIV care, and PrEP coverage by race/ethnicity and state',
-    contains_nh: true,
     source_id: 'cdc_atlas',
   },
   'cdc_hiv_data-race_and_ethnicity_national_historical': {
     name: 'Yearly HIV diagnoses, deaths, prevalence, linkage to HIV care, stigma, and PrEP coverage by race/ethnicity nationally',
-    contains_nh: true,
     source_id: 'cdc_atlas',
   },
   'cdc_hiv_data-race_and_ethnicity_county_current': {
     name: 'HIV diagnoses, deaths, prevalence, linkage to HIV care, and PrEP coverage by race/ethnicity and county',
-    contains_nh: true,
     source_id: 'cdc_atlas',
   },
   'cdc_hiv_data-race_and_ethnicity_state_current': {
     name: 'HIV diagnoses, deaths, prevalence, linkage to HIV care, and PrEP coverage by race/ethnicity and state',
-    contains_nh: true,
     source_id: 'cdc_atlas',
   },
   'cdc_hiv_data-race_and_ethnicity_national_current': {
     name: 'HIV diagnoses, deaths, prevalence, linkage to HIV care, stigma, and PrEP coverage by race/ethnicity nationally',
-    contains_nh: true,
     source_id: 'cdc_atlas',
   },
   'cdc_hiv_data-race_and_ethnicity_state_current-with_age_adjust': {
     name: 'Age-adjusted HIV deaths and crude rates for HIV diagnoses, deaths, prevalence, linkage to HIV care, and PrEP coverage by race/ethnicity and state',
-    contains_nh: true,
     source_id: 'cdc_atlas',
   },
   'cdc_hiv_data-race_and_ethnicity_national_current-with_age_adjust': {
     name: 'Age-adjusted HIV deaths and crude rates for HIV diagnoses, deaths, prevalence, linkage to HIV care, stigma, and PrEP coverage by race/ethnicity nationally',
-    contains_nh: true,
     source_id: 'cdc_atlas',
   },
 

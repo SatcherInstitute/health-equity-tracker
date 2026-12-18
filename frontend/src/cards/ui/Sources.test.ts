@@ -3,12 +3,38 @@ import type {
   DatasetIdWithStateFIPSCode,
 } from '../../data/config/DatasetMetadata'
 import { MetricQueryResponse } from '../../data/query/MetricQuery'
+import { BLACK, BLACK_NH, HISPANIC } from '../../data/utils/Constants'
 import type { MapOfDatasetMetadata } from '../../data/utils/DatasetTypes'
 import {
   getDataSourceMapFromDatasetIds,
   getManifestSourceYears,
+  hasNonHispanicRows,
   stripCountyFips,
 } from './SourcesHelpers'
+
+describe('hasNonHispanicRows', () => {
+  const response = (rows: Array<Record<string, string>>) =>
+    new MetricQueryResponse(rows, [])
+
+  it('is true when a loaded race label is marked (NH)', () => {
+    expect(
+      hasNonHispanicRows([
+        response([
+          { race_and_ethnicity: HISPANIC },
+          { race_and_ethnicity: BLACK_NH },
+        ]),
+      ]),
+    ).toBe(true)
+  })
+  it('is false when no loaded race label is marked (NH)', () => {
+    expect(
+      hasNonHispanicRows([
+        response([{ race_and_ethnicity: BLACK }]),
+        response([{ age: '18-24' }]),
+      ]),
+    ).toBe(false)
+  })
+})
 
 describe('stripCountyFips', () => {
   it('Should return string without fips code', () => {

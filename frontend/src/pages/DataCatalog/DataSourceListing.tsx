@@ -45,7 +45,7 @@ function DownloadDatasetListItem(props: {
 
   const download = async () => {
     setDownloadStatus('loading')
-    const state = await downloadDataset(props.datasetId)
+    const state = await downloadDataset(props.datasetId, props.dataYears)
     setDownloadStatus(state ? 'loaded' : 'error')
   }
 
@@ -85,8 +85,7 @@ function DownloadDatasetListItem(props: {
         <>
           <ListItemIcon>{getIcon()}</ListItemIcon>
           <ListItemText
-            // TODO: figure out where the period before csv is coming from
-            primary={props.datasetMetadata.name + 'csv'}
+            primary={`${props.datasetMetadata.name}.csv`}
             secondary={
               props.dataYears && `Original data time range: ${props.dataYears}`
             }

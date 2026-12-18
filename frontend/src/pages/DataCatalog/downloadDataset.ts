@@ -18,14 +18,24 @@ function download(filename: string, content: string) {
   document.body.removeChild(element)
 }
 
+// The years go in the name because a current table's rows carry none, e.g.
+// "HET - Population by race/ethnicity and state (data from 2024).csv"
+export function getDownloadFilename(name: string, dataYears?: string): string {
+  const years = dataYears ? ` (data from ${dataYears})` : ''
+  return `HET - ${name}${years}.csv`
+}
+
 // Returns true if the dataset downloads successfully and otherwise false
 async function downloadDataset(
   datasetId: DatasetId | DatasetIdWithStateFIPSCode,
+  dataYears?: string,
 ) {
   try {
     const dataset = await getDataManager().loadDataset(datasetId)
-    // TODO: figure out where the period before csv is coming from
-    download('HET - ' + dataset.metadata.name + 'csv', dataset.toCsvString())
+    download(
+      getDownloadFilename(dataset.metadata.name, dataYears),
+      dataset.toCsvString(),
+    )
     return true
   } catch (_e) {
     return false

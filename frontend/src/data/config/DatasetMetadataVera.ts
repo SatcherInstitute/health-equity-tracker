@@ -13,42 +13,34 @@ export type DatasetIdVera =
 export const DatasetMetadataMapVera: Record<DatasetIdVera, DatasetMetadata> = {
   'vera_incarceration_county-race_and_ethnicity_county_historical': {
     name: 'Rates of individuals under the jurisdiction of a state prison system on charges arising from a criminal case in a specific county, or confined in local adult jail facilities, by race/ethnicity',
-    contains_nh: true,
     source_id: 'vera',
   },
   'vera_incarceration_county-race_and_ethnicity_county_current': {
     name: 'Rates of individuals under the jurisdiction of a state prison system on charges arising from a criminal case in a specific county, or confined in local adult jail facilities, by race/ethnicity',
-    contains_nh: true,
     source_id: 'vera',
   },
   'vera_incarceration_county-age_county_historical': {
     name: 'Rates of individuals under the jurisdiction of a state prison system on charges arising from a criminal case in a specific county, or confined in local adult jail facilities, by age',
-    contains_nh: true,
     source_id: 'vera',
   },
   'vera_incarceration_county-age_county_current': {
     name: 'Rates of individuals under the jurisdiction of a state prison system on charges arising from a criminal case in a specific county, or confined in local adult jail facilities, by age',
-    contains_nh: true,
     source_id: 'vera',
   },
   'vera_incarceration_county-sex_county_historical': {
     name: 'Rates of individuals under the jurisdiction of a state prison system on charges arising from a criminal case in a specific county, or confined in local adult jail facilities, by sex',
-    contains_nh: true,
     source_id: 'vera',
   },
   'vera_incarceration_county-sex_county_current': {
     name: 'Rates of individuals under the jurisdiction of a state prison system on charges arising from a criminal case in a specific county, or confined in local adult jail facilities, by sex',
-    contains_nh: true,
     source_id: 'vera',
   },
   'vera_incarceration_county-alls_county_historical': {
     name: 'Rates of individuals under the jurisdiction of a state prison system on charges arising from a criminal case in a specific county, or confined in local adult jail facilities',
-    contains_nh: true,
     source_id: 'vera',
   },
   'vera_incarceration_county-alls_county_current': {
     name: 'Rates of individuals under the jurisdiction of a state prison system on charges arising from a criminal case in a specific county, or confined in local adult jail facilities',
-    contains_nh: true,
     source_id: 'vera',
   },
 }

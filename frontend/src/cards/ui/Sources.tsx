@@ -1,9 +1,8 @@
 import { useAtomValue } from 'jotai'
 import { Link } from 'react-router'
-import {
-  type DatasetId,
-  type DatasetIdWithStateFIPSCode,
-  DatasetMetadataMap,
+import type {
+  DatasetId,
+  DatasetIdWithStateFIPSCode,
 } from '../../data/config/DatasetMetadata'
 import { PHRMA_DATATYPES } from '../../data/config/MetricConfigPhrma'
 import type { DataTypeConfig } from '../../data/config/MetricConfigTypes'
@@ -23,6 +22,7 @@ import {
   getDataSourceMapFromDatasetIds,
   getDatasetIdsFromResponses,
   getManifestSourceYears,
+  hasNonHispanicRows,
   stripCountyFips,
 } from './SourcesHelpers'
 import SourcesInfo from './SourcesInfo'
@@ -97,8 +97,7 @@ export function Sources(props: SourcesProps) {
   }
 
   const showNhFootnote =
-    !props.hideNH &&
-    datasetIds.some((id) => DatasetMetadataMap[id]?.contains_nh)
+    !props.hideNH && hasNonHispanicRows(props.queryResponses)
 
   return (
     <footer className='text-smallest px-1 py-0 text-left'>
