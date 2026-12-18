@@ -1,17 +1,17 @@
-time_period,state_fips,state_name,age,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed
-2022,12,Florida,18-44,12.1,
-2022,12,Florida,45-64,6.6,
-2022,12,Florida,65+,4.7,
-2022,12,Florida,All,7.9,
-2023,13,Georgia,18-44,13.4,
-2023,13,Georgia,45-64,7.5,
-2023,13,Georgia,65+,3.7,
-2023,13,Georgia,All,9.2,
-2023,42,Pennsylvania,18-44,,False
-2023,42,Pennsylvania,45-64,,False
-2023,42,Pennsylvania,65+,,False
-2023,42,Pennsylvania,All,,False
-2023,44,Rhode Island,18-44,11.3,
-2023,44,Rhode Island,45-64,6.6,
-2023,44,Rhode Island,65+,4.4,
-2023,44,Rhode Island,All,8.1,
+time_period,state_fips,state_name,age,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,cdi_18plus_population_estimated_total,lack_reliable_transportation_estimated_total,lack_reliable_transportation_pct_share,cdi_18plus_population_pct
+2022,12,Florida,18-44,12.1,,7241695.0,876245.0,60.0,41.6
+2022,12,Florida,45-64,6.6,,5636758.0,372026.0,25.5,32.4
+2022,12,Florida,65+,4.7,,4520647.0,212470.0,14.5,26.0
+2022,12,Florida,All,7.9,,17399100.0,1460741.0,100.0,100.0
+2023,13,Georgia,18-44,13.4,,3961648.0,530861.0,66.8,47.8
+2023,13,Georgia,45-64,7.5,,2737607.0,205321.0,25.8,33.1
+2023,13,Georgia,65+,3.7,,1581263.0,58507.0,7.4,19.1
+2023,13,Georgia,All,9.2,,8280518.0,794689.0,100.0,100.0
+2023,42,Pennsylvania,18-44,,False,,,,
+2023,42,Pennsylvania,45-64,,False,,,,
+2023,42,Pennsylvania,65+,,False,,,,
+2023,42,Pennsylvania,All,,False,,,,
+2023,44,Rhode Island,18-44,11.3,,398952.0,45082.0,61.9,45.0
+2023,44,Rhode Island,45-64,6.6,,288018.0,19009.0,26.1,32.5
+2023,44,Rhode Island,65+,4.4,,199921.0,8797.0,12.1,22.5
+2023,44,Rhode Island,All,8.1,,886891.0,72888.0,100.0,100.0

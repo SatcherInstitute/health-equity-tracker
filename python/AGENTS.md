@@ -44,6 +44,12 @@ Every `_current` table is built with `dataset_utils.build_current_table(df, topi
 - **Years.** Each topic keeps its own most recent year with data: a value, or a value the source withheld (suppression flag `True`). Population doesn't decide the year. A newest year with only "All" rows steps back to the latest year with group data. A population topic picks its own year as well, so a shared population share or rate denominator can sit a year off from a lagging topic. This is accepted (#5446): population changes little year to year, and `pct_relative_inequity` is computed within one year.
 - **Shape.** One row per place and group, no `time_period` column. The builder returns each topic's year instead, recorded as the table's metadata (below) and shown in card footers.
 
+## Estimated shares from survey rates
+
+A source that publishes rates but no counts (AHR, CDI) gets shares by estimating each group's count as its rate times its ACS population (`dataset_utils.generate_estimated_total_col`), then `generate_pct_share_col_of_summed_alls`. That helper rebuilds "All" from the groups present, so a group with no rate drops out and the rest still total 100%. Null the shares for any place and year where a group lacks a rate, as `cdc_cdi.add_share_cols` does.
+
+The denominator must count the same people as the rate. `merge_intersectional_pop(..., age_specific_group="18+")` reads ACS age-by-race tables, which have a non-Hispanic version only for White; every other `_NH` group gets a population that includes Hispanic people (nationally, about 2.8 times the non-Hispanic count for Two or more races). Don't use it for a source's non-Hispanic race groups (#5476).
+
 ## Table metadata
 
 `gcs_to_bq_util.add_df_to_bq` requires a `table_meta` keyword: each topic's years (`{"topics": {prefix: {"min", "max"}}}`, built with `table_metadata.make_table_meta`), stored as the BigQuery table description. Each DAG's final `publish-manifest` job (`.github/actions/publishSourceManifest`, the exporter's `/publish`) reads the descriptions into the source's manifest, `<dataset>-manifest.json`, the only source of card footer years. An `alls_` file gets the years of the table it was exported from, which the exporter records in the file's GCS metadata.

@@ -139,3 +139,41 @@ def test_alls_have_only_overall_rows():
     assert not {"race_and_ethnicity", "race_category_id", "sex", "age"} & set(df.columns)
     assert not df.duplicated(subset=["state_fips"]).any()
     assert df.set_index("state_fips").loc["13", RATE] == 9.2
+
+
+SHARE = "lack_reliable_transportation_pct_share"
+POP_SHARE = "cdi_18plus_population_pct"
+
+
+def test_shares_only_for_complete_groups():
+    df, _ = _run("age", "state")["age_state_current"]
+    ga = df[df["state_fips"] == "13"].set_index("age")
+    # 13.4% of 3,961,648 adults 18-44, of 794,689 estimated across the three bins
+    assert ga.loc["18-44", SHARE] == 66.8
+    assert ga.loc["18-44", POP_SHARE] == 47.8
+    assert ga.loc["All", SHARE] == 100.0
+
+    def _load_without_ga_65(*args, **kwargs):
+        source = _load_test_csv(*args, **kwargs)
+        is_ga_65 = (source["locationid"].astype(str) == "13") & (source["stratificationid1"] == "AGE65P")
+        source.loc[is_ga_65, "datavalue"] = None
+        source.loc[is_ga_65, "datavaluefootnotesymbol"] = "****"
+        return source
+
+    with mock.patch("ingestion.gcs_to_bq_util.add_df_to_bq", return_value=None) as mock_bq, mock.patch(
+        "ingestion.gcs_to_bq_util.load_csv_as_df_from_data_dir", side_effect=_load_without_ga_65
+    ):
+        CDCCdiData().write_to_bq("dataset", "gcs_bucket", demographic="age", geographic="state")
+    df = next(call[0][0] for call in mock_bq.call_args_list if call[0][2] == "age_state_current")
+
+    # a suppressed 65+ rate would leave two bins summing to 100%, so Georgia gets no shares
+    ga = df[df["state_fips"] == "13"]
+    assert ga[[SHARE, POP_SHARE]].isna().all().all()
+    assert ga.set_index("age").loc["18-44", RATE] == 13.4
+    # other states are unaffected
+    assert df.set_index(["state_fips", "age"]).loc[("44", "18-44"), SHARE] == 61.9
+
+
+def test_race_has_no_shares():
+    df, _ = _run("race_and_ethnicity", "national")["race_and_ethnicity_national_current-with_age_adjust"]
+    assert not {SHARE, POP_SHARE} & set(df.columns)

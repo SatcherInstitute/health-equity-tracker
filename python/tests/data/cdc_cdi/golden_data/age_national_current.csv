@@ -1,5 +1,5 @@
-time_period,state_fips,state_name,age,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed
-2023,00,United States,18-44,10.4,
-2023,00,United States,45-64,6.9,
-2023,00,United States,65+,4.3,
-2023,00,United States,All,7.8,
+time_period,state_fips,state_name,age,lack_reliable_transportation_pct_rate,lack_reliable_transportation_pct_rate_is_suppressed,cdi_18plus_population_estimated_total,lack_reliable_transportation_estimated_total,lack_reliable_transportation_pct_share,cdi_18plus_population_pct
+2023,00,United States,18-44,10.4,,120412200.0,12522869.0,60.3,46.1
+2023,00,United States,45-64,6.9,,84330607.0,5818812.0,28.0,32.3
+2023,00,United States,65+,4.3,,56710444.0,2438549.0,11.7,21.7
+2023,00,United States,All,7.8,,261453251.0,20780230.0,100.0,100.0

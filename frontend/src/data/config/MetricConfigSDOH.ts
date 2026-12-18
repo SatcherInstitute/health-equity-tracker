@@ -53,8 +53,11 @@ export type SDOHMetricId =
   | 'avoided_care_pct_rate_is_suppressed'
   | 'avoided_care_pct_share'
   | 'avoided_care_estimated_total'
+  | 'cdi_18plus_population_pct'
+  | 'lack_reliable_transportation_estimated_total'
   | 'lack_reliable_transportation_pct_rate'
   | 'lack_reliable_transportation_pct_rate_is_suppressed'
+  | 'lack_reliable_transportation_pct_share'
   | 'lack_reliable_transportation_ratio_age_adjusted'
   | 'poverty_count'
   | 'poverty_estimated_total'
@@ -405,6 +408,8 @@ export const PREVENTABLE_HOSP_METRICS: DataTypeConfig[] = [
 // County values come from CDC PLACES (Alls only); state and national values come
 // from CDC Chronic Disease Indicators (race/ethnicity, sex and age). Both draw on
 // the BRFSS Social Determinants and Health Equity module, which began in 2022.
+// Shares are estimated for sex and age only; race has no sound adult population
+// denominator yet (#5475), so its share card reports missing data.
 export const TRANSPORTATION_METRICS: DataTypeConfig[] = [
   {
     categoryId: 'sdoh',
@@ -441,12 +446,30 @@ export const TRANSPORTATION_METRICS: DataTypeConfig[] = [
         shortLabel: 'Ratio compared to White (NH)',
         type: 'age_adjusted_ratio',
       },
+      pct_share: {
+        chartTitle:
+          'Share of all adults lacking reliable transportation, by group',
+        metricId: 'lack_reliable_transportation_pct_share',
+        columnTitleHeader: 'Share of adults lacking reliable transportation',
+        shortLabel: '% of affected adults',
+        type: 'pct_share',
+        populationComparisonMetric: {
+          chartTitle:
+            'Adult population vs. distribution of adults lacking reliable transportation',
+          metricId: 'cdi_18plus_population_pct',
+          columnTitleHeader: adultPopulationPctTitle,
+          shortLabel: adultPopulationPctShortLabel,
+          type: 'pct_share',
+        },
+      },
     },
     geoOverrides: {
-      // PLACES publishes one modeled estimate per county, with no history
+      // PLACES publishes one modeled estimate per county, with no history and
+      // no demographic groups to share across
       county: {
         metrics: {
           pct_rate: { timeSeriesCadence: null },
+          pct_share: null,
         },
       },
     },
