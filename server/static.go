@@ -33,9 +33,9 @@ func staticHandler(staticDir string) http.HandlerFunc {
 				http.NotFound(w, r)
 				return
 			}
-			// Clean SPA routes (e.g. /explore-data) fall back to index.html.
-			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-			http.ServeFile(w, r, filepath.Join(staticDir, "index.html"))
+			// Clean SPA routes (e.g. /explore-data) fall back to index.html,
+			// with that route's link preview tags filled in (share.go).
+			serveIndex(w, r, staticDir)
 			return
 		}
 

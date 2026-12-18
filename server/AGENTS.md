@@ -92,6 +92,37 @@ The server handles all traffic on a single port:
   - Everything else — `public, max-age=7200`
   - Unknown paths → `index.html` (SPA client-side routing fallback)
 
+## Link previews
+
+Slack, iMessage, LinkedIn and X read a link's Open Graph tags from the HTML the server returns and never run the app (#2116). `index.html` keeps the site-wide default card between `<!-- share-meta:start -->` and `<!-- share-meta:end -->`; `serveIndex` (`share.go`) replaces that block on every SPA route, so `og:url` is always the page's own URL. On `/exploredata` it also resolves `mls`, `mlp`, `dt1`, `dt2` and `demo` the way the app does (unknown place → mode default, foreign data type → topic's first, unknown demographic → topic default) and writes that report's title, description and an `og:image` pointing at `/share-image.png`. An unknown topic gets the default card.
+
+The display names come from `share-meta.json`, which `frontend/scripts/share-meta/build-share-meta.ts` writes into the build after `vite build` from the same configs the report's browser title uses. The server never renders text taken from the URL. A build without the file still gets per-page `og:url`.
+
+`/share-image.png` (`share_image.go`) draws a 1200x630 PNG in DM Sans with the logos in `share_assets/` (embedded; the Dockerfile copies that directory). A single-place report also gets a bar chart of its rate by group (`share_chart.go`).
+
+The card reads what the app already defines from `share-meta.json` rather than keeping its own copy:
+
+- **Routing:** for every data type, demographic and geography level, the dataset id, rate column and source, from the frontend's own `getDatasetDetails`, `resolveDatasetId` and `getExclusionList`. The server reads the rows through `cachedDownload` (county files are per state, `<id>-<state fips>.json`).
+- **Groups:** the rate chart's exclusions (`RATE_BAR_EXCLUDED_GROUPS`, `RATE_BAR_DROPPED_GROUP` in `frontend/src/charts/rateBarChart/constants.ts`) and the short race labels (`raceNameToCodeMap`). Groups with no value get no bar, as in the app. On intersectional topics (`rateComparisonMetricForAlls`: HIV among Black women, gun deaths among Black men) the dataset's `All` row is the subgroup's own total, so it takes that label ("All Black Men").
+- **Wording:** data type and demographic names, place names as the app writes them in a sentence (`Fips.getSentenceDisplayName`), each topic's default demographic (`getDefaultDemographic`), and the demographics each data type offers at each geography level (`getAllDemographicOptions`). A demographic the report doesn't offer switches to the first it does, as the report does; comparing two places on one data type uses the county's options if either place is a county.
+- **Colors:** the design tokens in `frontend/src/styles/tokens/colors.ts`, by name (`newSharePalette`). A share-meta.json without them leaves the site on the default card.
+
+The card is a teaser that sends people to the report, not a copy of its chart: it shows the groups and the shape of the gaps, with no values or years. That keeps the server free of Go copies of the app's formatting and manifest logic.
+
+Bars use the rate chart's colors and rounded right ends (groups `altGreen`, `All` in `timeYellow`); `All` is drawn first as the reference, age groups keep their order, and other groups rank highest first. A chart with more than six bars shows five, fades out the sixth, and notes under the fade how many groups the app shows beyond them ("+3 more groups"), so the card invites the click without hiding that the chart continues. The chart's source goes in the footer under the domain. Bump `shareImageVersion` whenever the drawing changes, since crawlers cache the image by URL. Compare reports, an alls-only fallback table, or fewer than two groups with data keep the headline-only card.
+
+Images are cached in memory for a day, keyed by their canonical params and the dataset's GCS generation, so a DAG rewrite redraws them. When the data read fails the handler serves the headline card without caching it, with `Cache-Control: no-store` so nothing downstream keeps it either. To look at a design change:
+
+```bash
+SHARE_IMAGE_OUT=/some/dir go test -run TestWriteShareImageSamples
+
+# Real reports from a deployed site's data, with a local build's share-meta.json
+SHARE_IMAGE_OUT=/some/dir SHARE_IMAGE_LIVE=https://dev.healthequitytracker.org \
+  SHARE_META=../frontend/build/share-meta.json \
+  SHARE_IMAGE_QUERIES="mls=1.hiv-3.13121&demo=sex mls=1.poverty-3.00" \
+  go test -run TestWriteLiveShareImages -v
+```
+
 ## Insight generation deadlines
 
 Three deadlines stack on the generation path, and **each one must be strictly larger than

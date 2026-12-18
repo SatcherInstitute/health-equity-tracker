@@ -73,7 +73,7 @@
 		"build:localhost": "env-cmd -f .env.localhost npm run build",
 		"build:prod": "env-cmd -f .env.prod npm run build",
 		"build:dev": "env-cmd -f .env.dev npm run build",
-		"build": "vite build",
+		"build": "vite build && tsx scripts/share-meta/build-share-meta.ts",
 		"cleanup": "npx @biomejs/biome check --write  --unsafe ./src",
 		"cspell": "cspell '../**/*.{ts,tsx,css,md,py}' --no-progress --no-must-find-files --gitignore",
 		"dev": "npm run localhost",

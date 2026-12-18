@@ -19,6 +19,7 @@ WORKDIR /build
 COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server/*.go ./
+COPY server/share_assets ./share_assets
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o server .
 
 # Stage 3: Minimal runtime — no shell, no package manager, ~10 MB image

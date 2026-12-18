@@ -79,6 +79,9 @@ func newRouter(staticDir string) *chi.Mux {
 	// News (replaces frontend_server /het-news)
 	r.Get("/het-news", hetNewsHandler)
 
+	// Link preview image for a report (share.go, share_image.go)
+	r.Get(shareImagePath, shareImageHandler(staticDir))
+
 	// Static file serving with SPA fallback (replaces frontend_server static + catch-all)
 	r.Handle("/*", staticHandler(staticDir))
 

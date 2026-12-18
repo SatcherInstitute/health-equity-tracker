@@ -21,7 +21,7 @@ import {
   type DemographicType,
   resolveDemographicType,
 } from '../data/query/Breakdowns'
-import { AGE, RACE } from '../data/utils/Constants'
+import { RACE } from '../data/utils/Constants'
 import type { Fips } from '../data/utils/Fips'
 import InsightReportCard from '../pages/ExploreData/InsightReportCard'
 import InsightReportModal from '../pages/ExploreData/InsightReportModal'
@@ -37,6 +37,7 @@ import {
   selectedFipsAtom,
 } from '../utils/sharedSettingsState'
 import { DEMOGRAPHIC_PARAM, REPORT_INSIGHT_PARAM_KEY } from '../utils/urlutils'
+import { getDefaultDemographic } from './defaultDemographic'
 import { reportProviderSteps } from './ReportProviderSteps'
 import { getAllDemographicOptions } from './reportUtils'
 import ReportTopbarMobile from './ui/ReportTopbarMobile'
@@ -64,8 +65,7 @@ export interface ChartData {
 
 export function Report(props: ReportProps) {
   const isDesktopLayout = useIsBreakpointAndUp('md')
-  const isRaceBySex = props.dropdownVarId === 'hiv_black_women'
-  const defaultDemo = isRaceBySex ? AGE : RACE
+  const defaultDemo = getDefaultDemographic(props.dropdownVarId)
 
   const [demoParam, setDemographicType] = useParamState<DemographicType>(
     DEMOGRAPHIC_PARAM,

@@ -27,7 +27,7 @@ import {
 // dataset file. So a provider is selected by the topic it serves, and its
 // DataSourceConfig resolves the geography. Add new health topics here and in
 // their MetricConfig file — no subclass needed.
-const PROVIDER_REGISTRATIONS = [
+export const PROVIDER_REGISTRATIONS = [
   [
     'acs_condition_provider',
     ['health_insurance', 'poverty', 'unemployment'],
