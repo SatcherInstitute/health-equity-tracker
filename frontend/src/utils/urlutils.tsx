@@ -43,6 +43,10 @@ export const SHARE_GROUPS_2_PARAM = 'shareGroups2'
 // bogus groups on decode.
 const GROUP_LIST_SEPARATOR = '*'
 
+// Names the card a share-menu link points to, for the server's link preview;
+// removed from the address bar on load (shareCardParam.ts)
+export const SHARE_CARD_PARAM = 'card'
+
 // 'true' or 'false' will override the cookie to show or hide the onboarding flow
 export const SHOW_ONBOARDING_PARAM = 'onboard'
 

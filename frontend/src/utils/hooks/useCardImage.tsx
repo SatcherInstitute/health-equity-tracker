@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { reportProviderSteps } from '../../reports/ReportProviderSteps'
 import { saveCardImage } from '../cardImageExportUtils'
-import { SHARE_CARD_PARAM } from '../shareCardParam'
+import { SHARE_CARD_PARAM } from '../urlutils'
 import type { PopoverElements } from './usePopover'
 import type { ScrollableHashId } from './useStepObserver'
 
