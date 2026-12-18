@@ -15,7 +15,6 @@ export const DatasetMetadataMapCdcPlaces: Record<
 > = {
   'cdc_places_data-alls_county_current': {
     name: 'Lack of reliable transportation, by county (model-based estimates)',
-    original_data_sourced: PLACES_YEARS,
     source_id: 'cdc_places',
   },
 }

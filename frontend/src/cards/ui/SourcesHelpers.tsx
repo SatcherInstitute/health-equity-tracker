@@ -3,7 +3,10 @@ import type {
   DatasetIdWithStateFIPSCode,
 } from '../../data/config/DatasetMetadata'
 import { dataSourceMetadataMap } from '../../data/config/MetadataMap'
-import type { TimePeriodRange } from '../../data/loading/SourceManifest'
+import {
+  formatTimePeriodRange,
+  type TimePeriodRange,
+} from '../../data/loading/SourceManifest'
 import type { MetricQueryResponse } from '../../data/query/MetricQuery'
 import type { MapOfDatasetMetadata } from '../../data/utils/DatasetTypes'
 import { HET_URL } from '../../utils/internalRoutes'
@@ -53,41 +56,24 @@ export const stripCountyFips = (
   return strippedData as DatasetId[]
 }
 
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
+// Whether any row the card loaded has a race label marked "(NH)", which the
+// pipeline appends to every race group that excludes Hispanic people
+export function hasNonHispanicRows(
+  queryResponses: MetricQueryResponse[],
+): boolean {
+  return queryResponses.some((response) =>
+    response.data.some((row) =>
+      String(row.race_and_ethnicity ?? '').endsWith('(NH)'),
+    ),
+  )
+}
 
 const YEAR_PATTERN = /^\d{4}$/
-const YEAR_MONTH_PATTERN = /^\d{4}-\d{2}$/
-
-function formatTimePeriod(timePeriod: string): string {
-  if (!YEAR_MONTH_PATTERN.test(timePeriod)) return timePeriod
-  const [year, month] = timePeriod.split('-')
-  return `${MONTH_NAMES[Number(month) - 1]} ${year}`
-}
-
-function formatTimePeriodRange({ min, max }: TimePeriodRange): string {
-  if (min === max) return formatTimePeriod(min)
-  // Month ranges get spaced dashes to match the hand-written labels,
-  // e.g. "January 2020 - May 2024"
-  const separator = YEAR_MONTH_PATTERN.test(min) ? ' - ' : '-'
-  return `${formatTimePeriod(min)}${separator}${formatTimePeriod(max)}`
-}
 
 // Labels from each response's manifest years, keyed by the dataset the
-// provider actually loaded its rows from. Other consumed datasets (e.g. ACS
-// population) are not keyed, so they keep their metadata label.
+// provider actually loaded its rows from, so they cover only the card's
+// metrics. Other consumed datasets (e.g. ACS population) get the span of
+// their whole dataset from `useDatasetYears`.
 export function getManifestSourceYears(
   queryResponses: MetricQueryResponse[],
 ): Record<string, string> {
@@ -113,10 +99,12 @@ export function getManifestSourceYears(
   )
 }
 
+// `datasetYears` holds each dataset's label from its source's manifest; a
+// dataset without one (or whose manifest is still loading) adds no label.
 export function getDataSourceMapFromDatasetIds(
   datasetIds: string[],
   metadata: MapOfDatasetMetadata,
-  manifestSourceYears: Record<string, string> = {},
+  datasetYears: Record<string, string> = {},
 ): Record<string, DataSourceInfo> {
   const dataSourceMap: Record<string, DataSourceInfo> = {}
   datasetIds.forEach((datasetId) => {
@@ -125,17 +113,12 @@ export function getDataSourceMapFromDatasetIds(
     if (dataSourceId === undefined || dataSourceId === 'error') {
       return
     }
-    const label =
-      manifestSourceYears[datasetId] ??
-      metadata[datasetId].original_data_sourced
-    if (!dataSourceMap[dataSourceId]) {
-      dataSourceMap[dataSourceId] = {
-        name: dataSourceMetadataMap[dataSourceId]?.data_source_name || '',
-        updateTimes: label === 'unknown' ? new Set() : new Set([label]),
-      }
-    } else if (label !== 'unknown') {
-      dataSourceMap[dataSourceId].updateTimes.add(label)
+    dataSourceMap[dataSourceId] ??= {
+      name: dataSourceMetadataMap[dataSourceId]?.data_source_name || '',
+      updateTimes: new Set(),
     }
+    const label = datasetYears[datasetId]
+    if (label) dataSourceMap[dataSourceId].updateTimes.add(label)
   })
   return dataSourceMap
 }

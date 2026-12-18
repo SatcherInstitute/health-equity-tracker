@@ -5,7 +5,7 @@ import ingestion.standardized_columns as std_col
 from datasources.data_source import DataSource
 from ingestion import gcs_to_bq_util, github_util
 from ingestion.dataset_utils import declared_table_meta, generate_pct_rate_col
-from ingestion.merge_utils import merge_state_ids, merge_pop_numbers
+from ingestion.merge_utils import merge_state_ids, merge_pop_numbers_for_year
 from ingestion.constants import STATE_LEVEL, RACE, CURRENT
 
 BASE_KFF_URL_TOTALS_STATE = (
@@ -73,9 +73,10 @@ KFF_TERRITORIES = ["Guam", "Puerto Rico", "Northern Mariana Islands"]
 VACCINATED_FIRST_DOSE = "one_dose"
 
 # KFF's last vaccination rate and share files are dated 2022-07-11. The population shares they
-# are compared against (KFF's from 2021-11, and the current ACS) carry the vaccination month:
-# a footer dates the outcome data, and the methodology notes the population year.
+# are compared against (KFF's from 2021-11, and ACS 2022) carry the vaccination month: a footer
+# dates the outcome data, and the methodology notes KFF's population date.
 KFF_VACCINATION_MONTH = {"min": "2022-07", "max": "2022-07"}
+KFF_VACCINATION_YEAR = KFF_VACCINATION_MONTH["max"][:4]
 KFF_TOPIC_YEARS = {
     "vaccinated": KFF_VACCINATION_MONTH,
     "acs_vaccinated": KFF_VACCINATION_MONTH,
@@ -272,7 +273,7 @@ class KFFVaccination(DataSource):
         df[std_col.VACCINATED_PCT_RATE] = df[std_col.VACCINATED_PCT_RATE] * 100
 
         total_df = df.loc[~df[VACCINATED_FIRST_DOSE].isnull()].reset_index(drop=True)
-        total_df = merge_pop_numbers(total_df, RACE, STATE_LEVEL)
+        total_df = merge_pop_numbers_for_year(total_df, RACE, STATE_LEVEL, KFF_VACCINATION_YEAR)
         total_df = generate_pct_rate_col(
             total_df, VACCINATED_FIRST_DOSE, std_col.POPULATION_COL, std_col.VACCINATED_PCT_RATE
         )
@@ -282,7 +283,7 @@ class KFFVaccination(DataSource):
 
         df = df.drop(columns=std_col.POPULATION_PCT_COL)
 
-        df = merge_pop_numbers(df, RACE, STATE_LEVEL)
+        df = merge_pop_numbers_for_year(df, RACE, STATE_LEVEL, KFF_VACCINATION_YEAR)
         df = df.rename(
             columns={
                 std_col.POPULATION_PCT_COL: std_col.ACS_VACCINATED_POP_PCT,

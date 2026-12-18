@@ -1,13 +1,13 @@
 import { useAtomValue } from 'jotai'
 import { Link } from 'react-router'
-import {
-  type DatasetId,
-  type DatasetIdWithStateFIPSCode,
-  DatasetMetadataMap,
+import type {
+  DatasetId,
+  DatasetIdWithStateFIPSCode,
 } from '../../data/config/DatasetMetadata'
 import { PHRMA_DATATYPES } from '../../data/config/MetricConfigPhrma'
 import type { DataTypeConfig } from '../../data/config/MetricConfigTypes'
 import type { MetricQueryResponse } from '../../data/query/MetricQuery'
+import { useDatasetYears } from '../../data/react/useDatasetYears'
 import type { MapOfDatasetMetadata } from '../../data/utils/DatasetTypes'
 import { METHODOLOGY_PAGE_LINK } from '../../utils/internalRoutes'
 import {
@@ -22,6 +22,7 @@ import {
   getDataSourceMapFromDatasetIds,
   getDatasetIdsFromResponses,
   getManifestSourceYears,
+  hasNonHispanicRows,
   stripCountyFips,
 } from './SourcesHelpers'
 import SourcesInfo from './SourcesInfo'
@@ -38,11 +39,6 @@ interface SourcesProps {
 }
 
 export function Sources(props: SourcesProps) {
-  // If all data is missing, no need to show sources.
-  if (props.queryResponses.every((resp) => resp.dataIsMissing())) {
-    return <></>
-  }
-
   const unstrippedDatasetIds: Array<DatasetId | DatasetIdWithStateFIPSCode> =
     getDatasetIdsFromResponses(props.queryResponses)
   let datasetIds: DatasetId[] = stripCountyFips(unstrippedDatasetIds)
@@ -53,17 +49,25 @@ export function Sources(props: SourcesProps) {
     datasetIds.push('census_pop_estimates-race_and_ethnicity')
   }
 
-  const dataSourceMap = getDataSourceMapFromDatasetIds(
-    datasetIds,
-    props.metadata,
-    getManifestSourceYears(props.queryResponses),
-  )
+  const datasetYears = useDatasetYears(datasetIds)
 
   const selectedDataTypeConfigAtom = props.isCompareCard
     ? selectedDataTypeConfig2Atom
     : selectedDataTypeConfig1Atom
 
   const selectedDataTypeConfig = useAtomValue(selectedDataTypeConfigAtom)
+
+  // If all data is missing, no need to show sources.
+  if (props.queryResponses.every((resp) => resp.dataIsMissing())) {
+    return <></>
+  }
+
+  // The loaded dataset's years cover only the card's metrics, so they win
+  const dataSourceMap = getDataSourceMapFromDatasetIds(
+    datasetIds,
+    props.metadata,
+    { ...datasetYears, ...getManifestSourceYears(props.queryResponses) },
+  )
 
   const selectedDataTypeId = selectedDataTypeConfig?.dataTypeId
 
@@ -93,8 +97,7 @@ export function Sources(props: SourcesProps) {
   }
 
   const showNhFootnote =
-    !props.hideNH &&
-    datasetIds.some((id) => DatasetMetadataMap[id]?.contains_nh)
+    !props.hideNH && hasNonHispanicRows(props.queryResponses)
 
   return (
     <footer className='text-smallest px-1 py-0 text-left'>

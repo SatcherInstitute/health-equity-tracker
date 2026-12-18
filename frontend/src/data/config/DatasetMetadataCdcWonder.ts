@@ -24,82 +24,66 @@ export const DatasetMetadataMapCdcWonder: Record<
 > = {
   'cdc_wonder_data-age_national_current': {
     name: 'Cancer incidence by age, nationally',
-    original_data_sourced: '2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-age_national_historical': {
     name: 'Cancer incidence by age, nationally',
-    original_data_sourced: '1999-2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-age_state_current': {
     name: 'Cancer incidence by age and state',
-    original_data_sourced: '2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-age_state_historical': {
     name: 'Cancer incidence by age and state',
-    original_data_sourced: '1999-2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-race_and_ethnicity_national_current': {
     name: 'Cancer incidence by race and ethnicity, nationally',
-    original_data_sourced: '2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-race_and_ethnicity_national_historical': {
     name: 'Cancer incidence by race and ethnicity, nationally',
-    original_data_sourced: '1999-2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-race_and_ethnicity_state_current': {
     name: 'Cancer incidence by race and ethnicity and state',
-    original_data_sourced: '2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-race_and_ethnicity_state_historical': {
     name: 'Cancer incidence by race and ethnicity and state',
-    original_data_sourced: '1999-2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-sex_national_current': {
     name: 'Cancer incidence by sex, nationally',
-    original_data_sourced: '2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-sex_national_historical': {
     name: 'Cancer incidence by sex, nationally',
-    original_data_sourced: '1999-2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-sex_state_current': {
     name: 'Cancer incidence by sex and state',
-    original_data_sourced: '2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-sex_state_historical': {
     name: 'Cancer incidence by sex and state',
-    original_data_sourced: '1999-2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-alls_national_current': {
     name: 'Cancer incidence, nationally',
-    original_data_sourced: '2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-alls_national_historical': {
     name: 'Cancer incidence, nationally',
-    original_data_sourced: '1999-2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-alls_state_current': {
     name: 'Cancer incidence by state',
-    original_data_sourced: '2021',
     source_id: 'cdc_wonder',
   },
   'cdc_wonder_data-alls_state_historical': {
     name: 'Cancer incidence by state',
-    original_data_sourced: '1999-2021',
     source_id: 'cdc_wonder',
   },
 }
