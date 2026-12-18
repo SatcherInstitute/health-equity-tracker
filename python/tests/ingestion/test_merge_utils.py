@@ -9,7 +9,6 @@ import ingestion.standardized_columns as std_col  # type: ignore
 import numpy as np  # type: ignore
 import pandas as pd  # type: ignore
 
-
 _data_with_bad_county_names = [
     ["state_postal", "county_fips", "county_name"],
     ["CA", "06059", "drop-me"],
@@ -368,6 +367,27 @@ def testMergeYearlyPopNumbers():
     assert_frame_equal(df, expected_df, check_like=True, check_dtype=False)
 
 
+def testMergePopNumbersForYear():
+    # A single-release source's rows carry no year; they get the same population as dated rows
+    df_dated = gcs_to_bq_util.values_json_to_df(
+        StringIO(json.dumps(_data_time_series_without_pop_numbers)),
+        dtype={std_col.STATE_FIPS_COL: str, std_col.TIME_PERIOD_COL: str},
+    ).reset_index(drop=True)
+    df_dated = df_dated[df_dated[std_col.TIME_PERIOD_COL] == "2019"].reset_index(drop=True)
+
+    df = merge_utils.merge_pop_numbers_for_year(
+        df_dated.drop(columns=[std_col.TIME_PERIOD_COL]), "race", "state", "2019"
+    )
+
+    expected_df = merge_utils.merge_yearly_pop_numbers(df_dated, "race", "state").drop(
+        columns=[std_col.TIME_PERIOD_COL]
+    )
+
+    assert std_col.TIME_PERIOD_COL not in df.columns
+    assert df[std_col.POPULATION_COL].notna().all()
+    assert_frame_equal(df, expected_df, check_like=True, check_dtype=False)
+
+
 def testMergeYearlyCountyPopNumbers():
     df_no_pop = gcs_to_bq_util.values_json_to_df(
         StringIO(json.dumps(_data_county_time_series_without_pop_numbers)),
@@ -420,7 +440,7 @@ def test_state_sex_merge_intersectional_pop():
         "18plus_population": [1892453.0, 2063590.0, 3956043.0, 295296.0, 263231.0, 558527.0],
     }
     df = pd.DataFrame(fake_state_by_sex_data_with_only_rates)
-    (df, intersectional_pop_col) = merge_utils.merge_intersectional_pop(df, "state", "sex", age_specific_group="18+")
+    df, intersectional_pop_col = merge_utils.merge_intersectional_pop(df, "state", "sex", age_specific_group="18+")
     assert intersectional_pop_col == "18plus_population"
     assert_frame_equal(df, pd.DataFrame(fake_state_by_sex_data_with_rates_pop_18plus), check_like=True)
 

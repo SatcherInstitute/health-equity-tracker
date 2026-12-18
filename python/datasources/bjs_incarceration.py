@@ -9,7 +9,7 @@ from ingestion.dataset_utils import (
     generate_pct_share_col_with_unknowns,
     generate_pct_share_col_without_unknowns,
 )
-from ingestion.merge_utils import merge_state_ids, merge_pop_numbers
+from ingestion.merge_utils import merge_state_ids, merge_pop_numbers, merge_pop_numbers_for_year
 from ingestion.bjs_utils import (
     standardize_table_2_df,
     standardize_table_10_df,
@@ -148,6 +148,10 @@ def generate_raw_breakdown(demo, geo_level, table_list):
     return df
 
 
+BJS_PRISON_YEAR = "2020"
+BJS_JAIL_YEAR = "2019"
+
+
 def generate_raw_national_age_breakdown(table_list):
     """
     Takes standardized dataframes representing specific tables
@@ -225,12 +229,16 @@ def post_process(df, breakdown, geo, children_tables):
         group_col = breakdown
 
     df = merge_state_ids(df)
-    df = merge_pop_numbers(df, pop_breakdown, geo)
 
-    df[std_col.POPULATION_PCT_COL] = df[std_col.POPULATION_PCT_COL].astype(float)
-
-    df = generate_per_100k_col(df, RAW_PRISON_COL, std_col.POPULATION_COL, PRISON_PER_100K_COL)
+    # Each rate's denominator is the ACS population of its own data year
+    df = merge_pop_numbers_for_year(df, pop_breakdown, geo, BJS_JAIL_YEAR)
     df = generate_per_100k_col(df, RAW_JAIL_COL, std_col.POPULATION_COL, JAIL_PER_100K_COL)
+    df = df.drop(columns=[std_col.POPULATION_COL, std_col.POPULATION_PCT_COL])
+
+    # The prison year's population also serves as the share both prison and jail are compared with
+    df = merge_pop_numbers_for_year(df, pop_breakdown, geo, BJS_PRISON_YEAR)
+    df[std_col.POPULATION_PCT_COL] = df[std_col.POPULATION_PCT_COL].astype(float)
+    df = generate_per_100k_col(df, RAW_PRISON_COL, std_col.POPULATION_COL, PRISON_PER_100K_COL)
 
     raw_to_share_cols_map = {RAW_PRISON_COL: PRISON_PCT_SHARE_COL, RAW_JAIL_COL: JAIL_PCT_SHARE_COL}
 
@@ -283,14 +291,14 @@ def post_process(df, breakdown, geo, children_tables):
 
 
 # Prisoners in 2020 (BJS_PRISONERS_ZIP) and the Census of Jails, midyear 2019 (BJS_CENSUS_OF_JAILS_ZIP).
-# Confined children sum both. The incarceration population share (current ACS) is the comparison
+# Confined children sum both. The incarceration population share (ACS 2020) is the comparison
 # for the prison and jail shares, so it carries their years: a footer dates the outcome data,
-# and the methodology notes the population year.
+# and the methodology notes that jail shares are compared with the 2020 population.
 BJS_TOPIC_YEARS = {
-    std_col.PRISON_PREFIX: {"min": "2020", "max": "2020"},
-    std_col.JAIL_PREFIX: {"min": "2019", "max": "2019"},
-    std_col.CHILDREN_PREFIX: {"min": "2019", "max": "2020"},
-    std_col.INCARCERATION_PREFIX: {"min": "2019", "max": "2020"},
+    std_col.PRISON_PREFIX: {"min": BJS_PRISON_YEAR, "max": BJS_PRISON_YEAR},
+    std_col.JAIL_PREFIX: {"min": BJS_JAIL_YEAR, "max": BJS_JAIL_YEAR},
+    std_col.CHILDREN_PREFIX: {"min": BJS_JAIL_YEAR, "max": BJS_PRISON_YEAR},
+    std_col.INCARCERATION_PREFIX: {"min": BJS_JAIL_YEAR, "max": BJS_PRISON_YEAR},
 }
 
 

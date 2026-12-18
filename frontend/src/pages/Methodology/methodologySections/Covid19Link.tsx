@@ -216,7 +216,7 @@ export default function Covid19Link() {
           Accurate population estimates are essential for understanding the
           distribution of vaccinations and pinpointing disparities, especially
           among indigenous and underrepresented groups. For the state level, we
-          base our primary data on the most recent ACS 5-year estimates to
+          base our primary data on the ACS 5-year estimates from 2022 to
           calculate each state's total vaccinations. It's noteworthy that
           state-reported population categories sometimes differ from census
           categories, leading us to lean on the Kaiser Family Foundation's (KFF)
@@ -226,7 +226,7 @@ export default function Covid19Link() {
         </p>
         <blockquote className='font-medium italic'>
           However, since the KFF data doesn't comprehensively cover indigenous
-          groups, we supplement with the most recent ACS 5-year estimates for
+          groups, we supplement with the ACS 5-year estimates from 2022 for
           American Indian and Alaska Native, as well as Native Hawaiian and
           Pacific Islander groups.
         </blockquote>

@@ -200,6 +200,27 @@ def merge_yearly_pop_numbers(
     return df
 
 
+def merge_pop_numbers_for_year(
+    df: pd.DataFrame,
+    demo: Literal["age", "race", "sex"],
+    geo_level: Literal["county", "state", "national"],
+    year: str,
+) -> pd.DataFrame:
+    """Merges one year's population onto a df whose rows carry no `time_period`, for a
+    single-release source whose data year is older than the current ACS. Follows
+    `merge_yearly_pop_numbers`, so Island Areas get DECIA and later years get the current ACS.
+
+    df: pandas df with a demographic col and a fips col
+    demo: the demographic in the df
+    geo_level: the location level for the df
+    year: the 4 digit year of the source's data
+    """
+    df = df.copy()
+    df[std_col.TIME_PERIOD_COL] = year
+    df = merge_yearly_pop_numbers(df, demo, geo_level)
+    return df.drop(columns=[std_col.TIME_PERIOD_COL])
+
+
 def merge_multiple_pop_cols(
     df: pd.DataFrame, demo: Literal["age", "race", "sex", "race_and_ethnicity"], condition_cols: List[str]
 ):
