@@ -9,6 +9,9 @@ export default function DataMethodDefinitionsLink() {
   const datasetYears = useDatasetYears([ACS_DATASET_ID, SVI_DATASET_ID])
   const acsYear = datasetYears[ACS_DATASET_ID]
   const sviYear = datasetYears[SVI_DATASET_ID]
+  const acsLabel = acsYear
+    ? `the ACS 5-year estimates from ${acsYear}`
+    : 'the most recent ACS 5-year estimates'
 
   return (
     <section id='data-methods'>
@@ -39,6 +42,49 @@ export default function DataMethodDefinitionsLink() {
           population basis, and avoids overstating disadvantage for groups with
           younger age distributions.
         </p>
+
+        <h3 className='mt-8' id='population-years'>
+          When population years differ from the data
+        </h3>
+        <p>
+          Card footers give the years of the health data, not of the population
+          estimates it is compared with. These comparisons use population
+          estimates from a different year:
+        </p>
+        <ul>
+          <li>
+            <strong>Incarceration (BJS):</strong> state and national prison
+            counts from 2020 and jail counts from midyear 2019 are compared with
+            population from {acsLabel}.
+          </li>
+          <li>
+            <strong>Incarceration (Vera):</strong> county prison and jail counts
+            are compared with Vera's population estimates for people ages 15-64
+            from the most recent year Vera reports, which can be later than the
+            most recent prison or jail year.
+          </li>
+          <li>
+            <strong>COVID-19 vaccinations (KFF):</strong> state vaccinations as
+            of July 2022 are compared with KFF's November 2021 population
+            distribution, and with population from {acsLabel} for American
+            Indian and Alaska Native people and Native Hawaiian and Pacific
+            Islander people.
+          </li>
+          <li>
+            <strong>
+              America's Health Rankings and County Health Rankings:
+            </strong>{' '}
+            a measure whose most recent year is older than the source's
+            population estimates, such as voter participation, is compared with
+            the source's most recent population shares.
+          </li>
+          <li>
+            <strong>Island Areas:</strong> the ACS doesn't cover Guam, American
+            Samoa, the Northern Mariana Islands or the U.S. Virgin Islands, so
+            their population comes from the 2020 Decennial Census of Island
+            Areas (DECIA), even where a footer gives the ACS year.
+          </li>
+        </ul>
 
         <h2 className='text-title mt-12 font-medium'>
           Social Vulnerability Index (SVI)

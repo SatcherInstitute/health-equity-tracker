@@ -194,7 +194,7 @@ export default function Covid19Link() {
 
         <HetNotice
           className='my-12'
-          title='A note about the 2019 American Community Survey (ACS)'
+          title='A note about the American Community Survey (ACS)'
         >
           <p>
             While the American Community Survey (ACS) is a valuable resource for
@@ -216,18 +216,19 @@ export default function Covid19Link() {
           Accurate population estimates are essential for understanding the
           distribution of vaccinations and pinpointing disparities, especially
           among indigenous and underrepresented groups. For the state level, we
-          base our primary data on the ACS 2019 estimates to calculate each
-          state's total vaccinations. It's noteworthy that state-reported
-          population categories sometimes differ from census categories, leading
-          us to lean on the Kaiser Family Foundation's (KFF) tabulations. The
-          Kaiser Family Foundation provides detailed population counts for
-          specific demographic groups at the state level, including Asian,
-          Black, White, and Hispanic populations.
+          base our primary data on the most recent ACS 5-year estimates to
+          calculate each state's total vaccinations. It's noteworthy that
+          state-reported population categories sometimes differ from census
+          categories, leading us to lean on the Kaiser Family Foundation's (KFF)
+          tabulations. The Kaiser Family Foundation provides detailed population
+          counts for specific demographic groups at the state level, including
+          Asian, Black, White, and Hispanic populations.
         </p>
         <blockquote className='font-medium italic'>
           However, since the KFF data doesn't comprehensively cover indigenous
-          groups, we supplement with ACS 2019 estimates for American Indian and
-          Alaska Native, as well as Native Hawaiian and Pacific Islander groups.
+          groups, we supplement with the most recent ACS 5-year estimates for
+          American Indian and Alaska Native, as well as Native Hawaiian and
+          Pacific Islander groups.
         </blockquote>
 
         <p>
@@ -239,10 +240,10 @@ export default function Covid19Link() {
           metrics for Native Hawaiian and Pacific Islander, and American Indian
           and Alaska Native, are juxtaposed with ACS 5-year estimates, while the{' '}
           <HetTerm>Unrepresented Race</HetTerm> lacks a direct comparison
-          metric. For county-level insights, our data stems from the ACS 2019
-          population estimates. However, it's crucial to note that the CDC's
-          county-level vaccine dataset only presents overall vaccination figures
-          without any demographic breakdown.
+          metric. For county-level insights, our data stems from the most recent
+          ACS 5-year population estimates. However, it's crucial to note that
+          the CDC's county-level vaccine dataset only presents overall
+          vaccination figures without any demographic breakdown.
         </p>
 
         <h3 className='mt-12' id='covid-data-limitations'>
