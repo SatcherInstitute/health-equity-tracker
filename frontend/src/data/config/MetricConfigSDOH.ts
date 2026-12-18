@@ -447,11 +447,11 @@ export const TRANSPORTATION_METRICS: DataTypeConfig[] = [
         type: 'age_adjusted_ratio',
       },
       pct_share: {
-        chartTitle: 'Share of all adults lacking reliable transportation',
+        chartTitle:
+          'Share of all adults lacking reliable transportation, by group',
         metricId: 'lack_reliable_transportation_pct_share',
-        columnTitleHeader:
-          'Share of all adults lacking reliable transportation',
-        shortLabel: '% of adults lacking transportation',
+        columnTitleHeader: 'Share of adults lacking reliable transportation',
+        shortLabel: '% of affected adults',
         type: 'pct_share',
         populationComparisonMetric: {
           chartTitle:
