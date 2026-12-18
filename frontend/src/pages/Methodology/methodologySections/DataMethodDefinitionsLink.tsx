@@ -40,6 +40,50 @@ export default function DataMethodDefinitionsLink() {
           younger age distributions.
         </p>
 
+        <h3 className='mt-8' id='population-years'>
+          When population years differ from the data
+        </h3>
+        <p>
+          Card footers give the years of the health data, not of the population
+          estimates it is compared with. Rates use population from the data's
+          own year wherever it exists, but these comparisons still use
+          population estimates from a different year:
+        </p>
+        <ul>
+          <li>
+            <strong>Incarceration (BJS):</strong> prison rates for 2020 use ACS
+            5-year estimates from 2020, and jail rates for midyear 2019 use
+            estimates from 2019. Prison and jail shares are both compared with
+            the 2020 population share, a year after the jail data.
+          </li>
+          <li>
+            <strong>Incarceration (Vera):</strong> county rates and relative
+            inequity use Vera's population estimates for people ages 15-64 from
+            the same year. The population share shown next to prison data comes
+            from the most recent year Vera reports, which can be later than its
+            most recent prison year.
+          </li>
+          <li>
+            <strong>COVID-19 vaccinations (KFF):</strong> state vaccinations as
+            of July 2022 use ACS 5-year estimates from 2022, but their shares
+            are compared with KFF's November 2021 population distribution.
+          </li>
+          <li>
+            <strong>
+              America's Health Rankings and County Health Rankings:
+            </strong>{' '}
+            a measure whose most recent year is older than the source's
+            population estimates, such as voter participation, is compared with
+            the source's most recent population shares.
+          </li>
+          <li>
+            <strong>Island Areas:</strong> the ACS doesn't cover Guam, American
+            Samoa, the Northern Mariana Islands or the U.S. Virgin Islands, so
+            their population comes from the 2020 Decennial Census of Island
+            Areas (DECIA), even where a footer gives the ACS year.
+          </li>
+        </ul>
+
         <h2 className='text-title mt-12 font-medium'>
           Social Vulnerability Index (SVI)
         </h2>
