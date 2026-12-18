@@ -213,6 +213,19 @@ export const CDC_PLACES_CDI_CONFIG: DataSourceConfig = {
     default: 'cdc_cdi_data',
     county: 'cdc_places_data',
   }),
+  // Shares are estimated from ACS adult populations, so credit ACS beside CDI
+  getConsumedDatasetIds: (mainId, metricQuery) => {
+    const consumedDatasetIds: DatasetId[] = [mainId]
+    if (
+      metricQuery.metricIds.includes(
+        'lack_reliable_transportation_pct_share',
+      ) ||
+      metricQuery.metricIds.includes('cdi_18plus_population_pct')
+    ) {
+      addAcsIdToConsumed(metricQuery, consumedDatasetIds)
+    }
+    return consumedDatasetIds
+  },
   // County requests by race/sex/age fall back to the PLACES Alls table
   allowsBreakdowns: oneOfGeoWithSingleDemo(['county', 'state', 'national']),
 }
