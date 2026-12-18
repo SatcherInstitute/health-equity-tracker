@@ -70,6 +70,9 @@ interface ShareChart {
   allLabel?: string
 }
 
+// Report combinations the app has no dataset for, counted by datasetFor.
+let combinationsWithoutData = 0
+
 // The dataset a query reads, or undefined when the provider doesn't offer the
 // breakdown or only the alls fallback table has it.
 function datasetFor(
@@ -88,12 +91,23 @@ function datasetFor(
     providerConfig.getDatasetDetails(query)
   // No hash id, so no fallback to the alls table: a card with only the
   // overall rate has no breakdown to draw and keeps the headline layout.
-  const { datasetId, isFallbackId } = resolveDatasetId(
-    datasetName,
-    tablePrefix,
-    query,
-  )
-  return datasetId && !isFallbackId ? datasetId : undefined
+  // resolveDatasetId warns about every combination with no dataset, which the
+  // app treats as a bug but this script hits routinely by trying them all, so
+  // the warnings are counted instead of printed.
+  const warn = console.warn
+  console.warn = () => {
+    combinationsWithoutData++
+  }
+  try {
+    const { datasetId, isFallbackId } = resolveDatasetId(
+      datasetName,
+      tablePrefix,
+      query,
+    )
+    return datasetId && !isFallbackId ? datasetId : undefined
+  } finally {
+    console.warn = warn
+  }
 }
 
 function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
@@ -226,5 +240,5 @@ const chartCount = Object.values(dataTypes).reduce(
   0,
 )
 console.log(
-  `share-meta: ${Object.keys(topics).length} topics, ${Object.keys(dataTypes).length} data types, ${chartCount} charts, ${Object.keys(places).length} places -> ${outPath}`,
+  `share-meta: ${Object.keys(topics).length} topics, ${Object.keys(dataTypes).length} data types, ${chartCount} charts, ${Object.keys(places).length} places (${combinationsWithoutData} combinations have no dataset) -> ${outPath}`,
 )
