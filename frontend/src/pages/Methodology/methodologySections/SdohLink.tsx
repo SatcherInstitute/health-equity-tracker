@@ -340,6 +340,35 @@ function TransportationMethodology() {
         <Link to={AGE_ADJUSTMENT_LINK}>age-adjustment methodology</Link>). No
         ratio is shown for a group whose crude rate is suppressed.
       </p>
+      <h4 className='mt-8 font-medium'>Shares by sex and age</h4>
+      <p>
+        CDI publishes percentages, not counts. To show each group's share of the
+        adults lacking reliable transportation, the tracker estimates a count
+        for each group: the group's rate multiplied by its adult population from
+        the American Community Survey (ACS). Each group's share is its estimated
+        count divided by the sum of all groups' estimated counts, and it is
+        compared with the group's share of the adult population. Age groups use
+        the ACS population for the same year as the data. Sex groups use the
+        most recent ACS adult population, because ACS does not publish adult
+        populations by sex for each year. These are estimates, not reported
+        counts. BRFSS surveys adults outside institutions, while the ACS adult
+        population also includes people living in institutions such as nursing
+        homes and prisons.
+      </p>
+      <p>
+        Shares are shown only where every group in the breakdown has an
+        estimate. If one group's estimate is suppressed, the remaining groups'
+        shares would still add up to 100% and overstate each group's part, so
+        the tracker shows no shares for that place.
+      </p>
+      <p>
+        Shares are not shown by race and ethnicity. CDI reports race groups
+        other than Hispanic as non-Hispanic, but the ACS reports adult
+        populations by race only for groups that include Hispanic people, except
+        White. Using those populations would overstate the number of adults of
+        Two or more races, and of American Indian and Alaska Native adults, by a
+        large margin.
+      </p>
       <h4 className='mt-8 font-medium'>County data</h4>
       <p>
         County rates come from <a href={urlMap.cdcPlaces}>CDC PLACES</a>, which

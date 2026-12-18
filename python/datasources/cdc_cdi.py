@@ -24,6 +24,15 @@ Notes:
   - `#` (module not used by the state or territory) and `*` (no data available): missing,
     `_is_suppressed` False
   - `##` (estimate is 0.0% because no cases were reported): a real 0.0 value
+- Sex and age tables carry estimated counts and shares, the way AHR does for its BRFSS measures:
+  each group's crude rate times its ACS adult population (`_estimated_total`), each group's share
+  of the summed counts (`_pct_share`), and each group's share of the adult population
+  (`cdi_18plus_population_pct`). Age uses each year's ACS population for CDI's three adult bins; sex
+  uses the current ACS 18+ population, since ACS has no yearly adult population by sex. Shares are
+  left null for any place and year where a group has no rate: summing only the groups present would
+  inflate their shares while still totaling 100%. Race gets no shares: ACS reports adults by race
+  only for groups that include Hispanic people (except White), while CDI's groups are non-Hispanic,
+  which overstates the multiracial and AIAN denominators (#5475).
 - Suppression is read from the crude rows that supply the rate; a group can be suppressed for crude
   and not age-adjusted prevalence (or the reverse). When the crude rate is suppressed the age-adjusted
   ratio is nulled too, so a ratio never appears beside a suppressed rate.
@@ -127,15 +136,17 @@ class CDCCdiData(DataSource):
         source_df = self.load_source_df()
         df = self.generate_breakdown_df(source_df, demo_type, geo_level)
         prefixes = list(QUESTION_TO_PREFIX.values())
+        # the adult population columns are a topic of their own, present only in sex and age tables
+        table_prefixes = prefixes + [std_col.CDI_18PLUS_POPULATION_PREFIX]
         is_race = demo_type == std_col.RACE_OR_HISPANIC_COL
 
         for time_view in (CURRENT, HISTORICAL):
             if time_view == CURRENT:
                 df_for_bq, col_types = get_most_recent_by_place_df_and_cols(df, prefixes)
                 # places keep different years, so each topic reports the range they span
-                table_meta = make_table_meta(dataset_utils.topic_time_periods(df_for_bq, prefixes))
+                table_meta = make_table_meta(dataset_utils.topic_time_periods(df_for_bq, table_prefixes))
             else:
-                df_for_bq, col_types, table_meta = dataset_utils.get_timeview_df_and_cols(df, time_view, prefixes)
+                df_for_bq, col_types, table_meta = dataset_utils.get_timeview_df_and_cols(df, time_view, table_prefixes)
             df_for_bq = self.sort_df(df_for_bq, demo_type)
             if is_race:
                 df_for_bq = df_for_bq.drop(columns=[std_col.RACE_CATEGORY_ID_COL])
@@ -218,6 +229,9 @@ class CDCCdiData(DataSource):
         df = merge_utils.merge_dfs_list(topic_dfs, id_cols)
         df = merge_utils.merge_state_ids(df)
 
+        if demo_type in (std_col.SEX_COL, std_col.AGE_COL):
+            df = add_share_cols(df, demo_type, geo_level, len(group_map))
+
         if demo_type == std_col.RACE_OR_HISPANIC_COL:
             std_col.add_race_columns_from_category_id(df)
 
@@ -227,6 +241,47 @@ class CDCCdiData(DataSource):
         demo_col = std_col.RACE_CATEGORY_ID_COL if demo_type == std_col.RACE_OR_HISPANIC_COL else demo_type
         sort_cols = [col for col in (std_col.TIME_PERIOD_COL, std_col.STATE_FIPS_COL, demo_col) if col in df.columns]
         return df.sort_values(sort_cols).reset_index(drop=True)
+
+
+def add_share_cols(df: pd.DataFrame, demo_type: str, geo_level: str, group_count: int) -> pd.DataFrame:
+    """Adds each topic's `_estimated_total` and `_pct_share`, plus the adult population's count and
+    share, for a sex or age breakdown. Every one is null for a place and year where any group lacks
+    a rate, since shares of an incomplete set of groups would still total 100%."""
+
+    if demo_type == std_col.AGE_COL:
+        # CDI's three age bins are themselves ACS age groups, so each year's population fits exactly
+        df = merge_utils.merge_yearly_pop_numbers(df, std_col.AGE_COL, geo_level)
+        df = df.drop(columns=[std_col.POPULATION_PCT_COL]).rename(
+            columns={std_col.POPULATION_COL: std_col.CDI_18PLUS_POPULATION_RAW}
+        )
+    else:
+        df, pop_col = merge_utils.merge_intersectional_pop(df, geo_level, demo_type, age_specific_group="18+")
+        df = df.rename(columns={pop_col: std_col.CDI_18PLUS_POPULATION_RAW})
+
+    rate_to_raw = {
+        f"{prefix}_{std_col.PCT_RATE_SUFFIX}": f"{prefix}_{std_col.RAW_SUFFIX}"
+        for prefix in QUESTION_TO_PREFIX.values()
+    }
+    raw_to_share = {
+        raw_col: raw_col.replace(std_col.RAW_SUFFIX, std_col.PCT_SHARE_SUFFIX) for raw_col in rate_to_raw.values()
+    }
+    df = dataset_utils.generate_estimated_total_col(df, std_col.CDI_18PLUS_POPULATION_RAW, rate_to_raw)
+    df = dataset_utils.generate_pct_share_col_of_summed_alls(df, raw_to_share, demo_type)
+    df = dataset_utils.generate_pct_share_col_of_summed_alls(
+        df, {std_col.CDI_18PLUS_POPULATION_RAW: std_col.CDI_18PLUS_POPULATION_PCT}, demo_type
+    )
+
+    is_group = df[demo_type] != std_col.ALL_VALUE
+    place_year = [df[std_col.TIME_PERIOD_COL], df[std_col.STATE_FIPS_COL]]
+    any_topic_complete = pd.Series(False, index=df.index)
+    for rate_col, raw_col in rate_to_raw.items():
+        rated_groups = (is_group & df[rate_col].notna()).groupby(place_year).transform("sum")
+        complete = rated_groups == group_count
+        df.loc[~complete, [raw_col, raw_to_share[raw_col]]] = np.nan
+        any_topic_complete |= complete
+    df.loc[~any_topic_complete, [std_col.CDI_18PLUS_POPULATION_RAW, std_col.CDI_18PLUS_POPULATION_PCT]] = np.nan
+
+    return df
 
 
 def add_age_adjusted_ratio(df: pd.DataFrame, prefix: str) -> pd.DataFrame:
