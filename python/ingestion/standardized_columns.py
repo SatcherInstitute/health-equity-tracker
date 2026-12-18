@@ -136,6 +136,9 @@ AHR_18PLUS_POPULATION_RAW = "ahr_18plus_population_estimated_total"
 AHR_18PLUS_POPULATION_PCT = "ahr_18plus_population_pct"
 CHR_POPULATION_RAW = "chr_population_estimated_total"
 CHR_POPULATION_PCT = "chr_population_pct"
+CDI_18PLUS_POPULATION_PREFIX = "cdi_18plus_population"
+CDI_18PLUS_POPULATION_RAW = f"{CDI_18PLUS_POPULATION_PREFIX}_{RAW_SUFFIX}"
+CDI_18PLUS_POPULATION_PCT = f"{CDI_18PLUS_POPULATION_PREFIX}_pct"
 
 # Vaccination columns
 VACCINATED_RAW = "vaccinated_estimated_total"
