@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { reportProviderSteps } from '../../reports/ReportProviderSteps'
 import { saveCardImage } from '../cardImageExportUtils'
+import { SHARE_CARD_PARAM } from '../urlutils'
 import type { PopoverElements } from './usePopover'
 import type { ScrollableHashId } from './useStepObserver'
 
@@ -16,8 +17,7 @@ export function useCardImage(
   const [imgDataUrl, setImgDataUrl] = useState<string | null>(null)
 
   const cardName = reportProviderSteps[scrollToHash].label
-  const urlWithoutHash = window.location.href.split('#')[0]
-  const cardUrlWithHash = `${urlWithoutHash}#${scrollToHash}`
+  const cardUrlWithHash = cardLinkUrl(window.location.href, scrollToHash)
 
   const handleImageAction = async (
     destination: 'clipboard' | 'download',
@@ -80,4 +80,13 @@ export function useCardImage(
       setImgDataUrl(null)
     },
   }
+}
+
+// The link a card's share menu hands out: the card named in the `#hash` and in
+// the `card` param the server reads (see shareCardParam.ts).
+export function cardLinkUrl(href: string, cardId: ScrollableHashId): string {
+  const url = new URL(href)
+  url.searchParams.set(SHARE_CARD_PARAM, cardId)
+  url.hash = cardId
+  return url.toString()
 }

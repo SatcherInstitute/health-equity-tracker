@@ -111,6 +111,8 @@ The card is a teaser that sends people to the report, not a copy of its chart: i
 
 Bars use the rate chart's colors and rounded right ends (groups `altGreen`, `All` in `timeYellow`); `All` is drawn first as the reference, age groups keep their order, and other groups rank highest first. A chart with more than six bars shows five, fades out the sixth, and notes under the fade how many groups the app shows beyond them ("+3 more groups"), so the card invites the click without hiding that the chart continues. The chart's source goes in the footer under the domain. Bump `shareImageVersion` whenever the drawing changes, since crawlers cache the image by URL. Compare reports, an alls-only fallback table, or fewer than two groups with data keep the headline-only card.
 
+A card's share menu ("Copy link" and the share buttons, `cardLinkUrl` in `frontend/src/utils/hooks/useCardImage.tsx`) adds `card=<hash id>` to the link alongside its `#hash`, because browsers never send the fragment to the server. Every card gets the rate bar chart today; as cards get images of their own (#5465), the server reads `card` to pick one, and an unknown card or one without its own image keeps the bar chart. The app removes `card` from the address bar on load (`frontend/src/utils/shareCardParam.ts`), so a link copied from there carries none and keeps the bar chart too.
+
 Images are cached in memory for a day, keyed by their canonical params and the dataset's GCS generation, so a DAG rewrite redraws them. When the data read fails the handler serves the headline card without caching it, with `Cache-Control: no-store` so nothing downstream keeps it either. To look at a design change:
 
 ```bash
