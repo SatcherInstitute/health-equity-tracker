@@ -296,9 +296,10 @@ function TransportationMethodology() {
         group's rate times its adult population from the American Community
         Survey (ACS), for the data's year for age and the most recent year for
         sex. BRFSS excludes people living in institutions such as nursing homes
-        and prisons, while ACS includes them. Shares appear only where every
-        group has an estimate, since dropping a suppressed group would inflate
-        the others. There are no shares by race and ethnicity: ACS adult
+        and prisons, while ACS includes them. National shares apply the rate
+        from participating states to all U.S. adults. Shares appear only where
+        every group has an estimate, since dropping a suppressed group would
+        inflate the others. There are no shares by race and ethnicity: ACS adult
         populations by race include Hispanic people for every group but White,
         which would overstate the non-Hispanic groups CDI reports.
       </p>
