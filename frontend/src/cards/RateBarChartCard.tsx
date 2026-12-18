@@ -1,3 +1,7 @@
+import {
+  RATE_BAR_DROPPED_GROUP,
+  RATE_BAR_EXCLUDED_GROUPS,
+} from '../charts/rateBarChart/constants'
 import { RateBarChart } from '../charts/rateBarChart/Index'
 import { addComparisonAllsRowToIntersectionalData } from '../charts/sharedBarChartPieces/helpers'
 import { generateChartTitle, generateSubtitle } from '../charts/utils'
@@ -17,12 +21,7 @@ import {
   type DemographicType,
 } from '../data/query/Breakdowns'
 import { MetricQuery } from '../data/query/MetricQuery'
-import {
-  AIAN_API,
-  ALL,
-  NON_HISPANIC,
-  UNKNOWN_RACE,
-} from '../data/utils/Constants'
+import { ALL } from '../data/utils/Constants'
 import type { Fips } from '../data/utils/Fips'
 import type { ScrollableHashId } from '../utils/hooks/useStepObserver'
 import CardWrapper from './CardWrapper'
@@ -78,7 +77,7 @@ export default function RateBarChartCard(props: RateBarChartCardProps) {
 
   const breakdowns = Breakdowns.forFips(props.fips).addBreakdown(
     props.demographicType,
-    exclude(NON_HISPANIC, AIAN_API, UNKNOWN_RACE),
+    exclude(...RATE_BAR_EXCLUDED_GROUPS),
   )
 
   const query = new MetricQuery(
@@ -147,7 +146,9 @@ export default function RateBarChartCard(props: RateBarChartCardProps) {
         // for consistency, filter out any 'Unknown' rows that might have rates (like PHRMA)
         let data = rateQueryResponseRate
           .getValidRowsForField(rateConfig.metricId)
-          .filter((row) => row[props.demographicType] !== 'Unknown')
+          .filter(
+            (row) => row[props.demographicType] !== RATE_BAR_DROPPED_GROUP,
+          )
 
         if (rateComparisonConfig) {
           data = addComparisonAllsRowToIntersectionalData(

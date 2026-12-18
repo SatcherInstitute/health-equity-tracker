@@ -21,7 +21,7 @@ import {
   type DemographicType,
   resolveDemographicType,
 } from '../data/query/Breakdowns'
-import { AGE, RACE } from '../data/utils/Constants'
+import { RACE } from '../data/utils/Constants'
 import type { Fips } from '../data/utils/Fips'
 import { flag } from '../featureFlags'
 import ReportSidebarDesktop from '../pages/ui/ReportSidebarDesktop'
@@ -39,6 +39,7 @@ import {
   ContrastAvailableProvider,
 } from './CompareModeContext'
 import ContrastInsightSection from './ContrastInsightSection'
+import { getDefaultDemographic } from './defaultDemographic'
 import { reportProviderSteps } from './ReportProviderSteps'
 import RowOfTwoOptionalMetrics from './RowOfTwoOptionalMetrics'
 import { getAllDemographicOptions } from './reportUtils'
@@ -68,10 +69,10 @@ interface CompareReportProps {
 export default function CompareReport(props: CompareReportProps) {
   const isDesktopLayout = useIsBreakpointAndUp('md')
 
-  const isRaceBySex =
-    props.dropdownVarId1 === 'hiv_black_women' ||
-    props.dropdownVarId2 === 'hiv_black_women'
-  const defaultDemo = isRaceBySex ? AGE : RACE
+  const defaultDemo = getDefaultDemographic(
+    props.dropdownVarId1,
+    props.dropdownVarId2,
+  )
 
   const [demoParam, setDemographicType] = useParamState<DemographicType>(
     DEMOGRAPHIC_PARAM,
