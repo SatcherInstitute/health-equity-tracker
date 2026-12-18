@@ -37,7 +37,8 @@ const testShareMeta = `{
         "age|national": {"dataset": "cdc_hiv_data-black_women_by_age_national_current", "metric": "hiv_prevalence_black_women_per_100k", "label": "prevalence per 100k", "exclude": ["Unknown"], "source": "CDC",
           "allLabel": "All Black Women"}
       }},
-    "poverty": {"name": "People below the poverty line", "topic": "poverty"}
+    "poverty": {"name": "People below the poverty line", "topic": "poverty",
+      "demographics": {"national": ["race_and_ethnicity", "age", "sex"], "state": ["race_and_ethnicity", "age", "sex"], "county": ["race_and_ethnicity"]}}
   },
   "places": {"00": "the United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
   "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"},
@@ -198,6 +199,16 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			name:   "a demographic the topic doesn't offer switches to one it does",
 			target: "/exploredata?mls=1.hiv_black_women-3.13&demo=race_and_ethnicity",
 			title:  "HIV prevalence for Black (NH) women by age in Georgia",
+		},
+		{
+			name:   "comparing a state with a county keeps only what the county offers",
+			target: "/exploredata?mls=1.poverty-3.13-5.13121&mlp=comparegeos&demo=age",
+			title:  "People below the poverty line by race/ethnicity in Georgia and Fulton County, Georgia",
+		},
+		{
+			name:   "comparing two states keeps a demographic both offer",
+			target: "/exploredata?mls=1.poverty-3.13-5.06&mlp=comparegeos&demo=age",
+			title:  "People below the poverty line by age in Georgia and California",
 		},
 		{
 			name:   "compare topics opens on the second topic's own default",

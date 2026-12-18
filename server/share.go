@@ -278,20 +278,27 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 }
 
 // enabledDemographics mirrors getAllDemographicOptions: one data type's
-// options at the first place's geography level, or, when comparing two data
-// types, the first's options followed by any the second adds. Empty when the
-// build recorded none, which leaves the demographic as resolved.
+// options at the report's geography level, or, when comparing two data types,
+// the first's options at the first place followed by any the second adds at
+// the second place. Comparing two places on one data type applies a county's
+// restrictions to both. Empty when the build recorded none, which leaves the
+// demographic as resolved.
 func (m *shareMeta) enabledDemographics(dataTypeIDs, placeCodes []string) []string {
-	enabled := slices.Clone(m.DataTypes[dataTypeIDs[0]].Demographics[geoLevel(placeCodes[0])])
+	first, last := placeCodes[0], placeCodes[len(placeCodes)-1]
 	if len(dataTypeIDs) > 1 && dataTypeIDs[1] != dataTypeIDs[0] {
-		second := m.DataTypes[dataTypeIDs[1]].Demographics[geoLevel(placeCodes[len(placeCodes)-1])]
-		for _, d := range second {
+		enabled := slices.Clone(m.DataTypes[dataTypeIDs[0]].Demographics[geoLevel(first)])
+		for _, d := range m.DataTypes[dataTypeIDs[1]].Demographics[geoLevel(last)] {
 			if !slices.Contains(enabled, d) {
 				enabled = append(enabled, d)
 			}
 		}
+		return enabled
 	}
-	return enabled
+	level := geoLevel(first)
+	if geoLevel(last) == "county" {
+		level = "county"
+	}
+	return m.DataTypes[dataTypeIDs[0]].Demographics[level]
 }
 
 // placeName is the place as the app writes it in a sentence
