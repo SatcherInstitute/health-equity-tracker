@@ -36,11 +36,7 @@ export default function AhrMetrics({ category }: AhrMetricsProps) {
             avoidance due to cost and uninsured individuals are displayed as
             percentage rates with no conversion applied. Preventable
             hospitalization is provided as a rate per 100,000 fee-for-service
-            Medicare beneficiaries ages 18 and older. It is counted from
-            Medicare claims, which switched from ICD-9 to ICD-10 diagnosis codes
-            on October 1, 2015, so the change in rates between 2015 and 2016 may
-            partly reflect the new codes rather than a change in
-            hospitalizations.
+            Medicare beneficiaries ages 18 and older.
           </>
         )
       default:

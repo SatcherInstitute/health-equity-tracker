@@ -1,6 +1,8 @@
 from unittest import mock
 from pandas._testing import assert_frame_equal
 from datasources.chr import CHRData, CHR_DIR, CHR_FILE_LOOKUP
+from ingestion.chr_utils import get_primary_data_year_for_topic
+import ingestion.standardized_columns as std_col
 import pandas as pd
 import os
 from test_utils import _load_xlsx_as_df_from_real_data_dir
@@ -61,3 +63,10 @@ def test_write_to_bq_race_county(
         expected_historical_df,
         check_like=True,
     )
+
+
+def test_preventable_hosp_skips_per_1k_releases():
+    # Releases 2015-2018 report discharges per 1,000 Medicare enrollees, a different measure
+    for release_year in ["2015", "2016", "2017", "2018"]:
+        assert get_primary_data_year_for_topic(std_col.PREVENTABLE_HOSP_PREFIX, release_year) is None
+    assert get_primary_data_year_for_topic(std_col.PREVENTABLE_HOSP_PREFIX, "2019") == "2016"
