@@ -559,8 +559,12 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 	if minY > shareTrendsBaselineThreshold {
 		yMin = minY - shareTrendsBaselineBuffer
 	}
-	if maxX == minX || maxY == yMin {
+	if maxX == minX {
 		return
+	}
+	if maxY == yMin {
+		// Every value is the same (often all zero): flat lines along the bottom.
+		maxY = yMin + 1
 	}
 	at := func(p sharePoint) [2]float32 {
 		x := float64(plot.Min.X) + (p.x-minX)/(maxX-minX)*float64(plot.Dx())

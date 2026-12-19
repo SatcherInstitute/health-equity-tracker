@@ -18,6 +18,7 @@ import type { DropdownVarId } from '../../src/data/config/DropDownIds'
 import { dataSourceMetadataMap } from '../../src/data/config/MetadataMap'
 import { METRIC_CONFIG } from '../../src/data/config/MetricConfig'
 import {
+  CAWP_AIANNH,
   CAWP_METRICS,
   getWomenRaceLabel,
 } from '../../src/data/config/MetricConfigPDOH'
@@ -148,11 +149,21 @@ function trendsExclusions(metricId: MetricId): string[] {
 }
 
 // RateTrendsChartCard renames CAWP's race groups to women's labels
-// (getWomenRaceLabel), which is what its line colors are keyed by.
+// (getWomenRaceLabel), which is what its line colors are keyed by. CAWP's
+// data names some groups only by the label without " women", so those names
+// are read back from the labels.
+const WOMEN_SUFFIX = ' women'
+const CAWP_RACE_NAMES = [
+  ...Object.keys(raceNameToCodeMap),
+  ...Object.keys(GROUP_COLOR_MAP)
+    .filter((label) => label.endsWith(WOMEN_SUFFIX))
+    .map((label) => label.slice(0, -WOMEN_SUFFIX.length)),
+  CAWP_AIANNH,
+] as RaceAndEthnicityGroup[]
 const CAWP_COLOR_KEYS = Object.fromEntries(
-  (Object.keys(raceNameToCodeMap) as RaceAndEthnicityGroup[])
-    .map((race) => [race, getWomenRaceLabel(race)])
-    .filter(([race, label]) => race !== label && label in GROUP_COLOR_MAP),
+  CAWP_RACE_NAMES.map((race) => [race, getWomenRaceLabel(race)]).filter(
+    ([race, label]) => race !== label && label in GROUP_COLOR_MAP,
+  ),
 )
 
 function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {

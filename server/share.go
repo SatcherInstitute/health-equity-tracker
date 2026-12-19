@@ -353,11 +353,10 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			q.Set("v", shareImageVersion)
 			image = origin + shareImagePath + "?" + q.Encode()
 			imageAlt = "Health Equity Tracker: " + report.title()
-			switch {
-			case report.card == shareCardTrends:
-				imageAlt += ", with a line chart of " + report.chart.Label + " over time by group"
-			case report.chart != nil:
-				imageAlt += ", with a bar chart of " + report.chart.Label + " by group"
+			// Neutral on the chart's form: a series too short to draw falls
+			// back to the bar chart after these tags are written.
+			if report.chart != nil {
+				imageAlt += ", with a chart of " + report.chart.Label + " by group"
 			}
 			imageSized = true
 		}
