@@ -12,10 +12,15 @@ import {
   RATE_BAR_DROPPED_GROUP,
   RATE_BAR_EXCLUDED_GROUPS,
 } from '../../src/charts/rateBarChart/constants'
+import { GROUP_COLOR_MAP } from '../../src/charts/trendsChart/constants'
 import type { DatasetId } from '../../src/data/config/DatasetMetadata'
 import type { DropdownVarId } from '../../src/data/config/DropDownIds'
 import { dataSourceMetadataMap } from '../../src/data/config/MetadataMap'
 import { METRIC_CONFIG } from '../../src/data/config/MetricConfig'
+import {
+  CAWP_METRICS,
+  getWomenRaceLabel,
+} from '../../src/data/config/MetricConfigPDOH'
 import type {
   DataTypeConfig,
   DataTypeId,
@@ -34,9 +39,16 @@ import {
 } from '../../src/data/query/Breakdowns'
 import { MetricQuery, resolveDatasetId } from '../../src/data/query/MetricQuery'
 import {
+  AIAN_API,
   ALL,
+  NON_HISPANIC,
+  type RaceAndEthnicityGroup,
   raceNameToCodeMap,
   SHORT_INTERSECTIONAL_COMPARISON_LABELS,
+  UNKNOWN,
+  UNKNOWN_ETHNICITY,
+  UNKNOWN_RACE,
+  UNKNOWN_W,
 } from '../../src/data/utils/Constants'
 import { getExclusionList } from '../../src/data/utils/datasetutils'
 import { Fips } from '../../src/data/utils/Fips'
@@ -68,6 +80,17 @@ interface ShareChart {
   // Intersectional topics only (rateComparisonMetricForAlls): the dataset's
   // All row is the subgroup's own total, e.g. "All Black Men".
   allLabel?: string
+  // The rates over time card, when the data type has a time series here.
+  trends?: ShareTrends
+}
+
+// What the card's line chart reads (RateTrendsChartCard).
+interface ShareTrends {
+  dataset: string // the historical dataset id
+  exclude: string[] // groups the trends chart draws no line for
+  electionYears?: boolean // keeps only presidential election years
+  // Groups the chart colors by another name, as CAWP's women's labels.
+  colorKeys?: Record<string, string>
 }
 
 // Report combinations the app has no dataset for, counted by datasetFor.
@@ -79,6 +102,7 @@ function datasetFor(
   dataTypeId: DataTypeId,
   metricId: MetricId,
   breakdowns: Breakdowns,
+  timeView: 'current' | 'historical' = 'current',
 ): DatasetId | undefined {
   const providerEntry = PROVIDER_REGISTRATIONS.find(([, dataTypeIds]) =>
     (dataTypeIds as readonly string[]).includes(dataTypeId),
@@ -86,7 +110,7 @@ function datasetFor(
   if (!providerEntry) return undefined
   const providerConfig = providerEntry[2]
   if (!providerConfig.allowsBreakdowns(breakdowns, dataTypeId)) return undefined
-  const query = new MetricQuery([metricId], breakdowns, dataTypeId, 'current')
+  const query = new MetricQuery([metricId], breakdowns, dataTypeId, timeView)
   const { datasetName, tablePrefix = '' } =
     providerConfig.getDatasetDetails(query)
   // No hash id, so no fallback to the alls table: a card with only the
@@ -109,6 +133,27 @@ function datasetFor(
     console.warn = warn
   }
 }
+
+// The groups RateTrendsChartCard draws no line for: its query filter, and the
+// unknowns it moves to the bubbles below the chart. CAWP plots its unknowns as
+// lines, and its state legislature topic keeps unknown race too.
+function trendsExclusions(metricId: MetricId): string[] {
+  const exclude: string[] = [NON_HISPANIC, AIAN_API]
+  if (!CAWP_METRICS.includes(metricId)) {
+    exclude.push(UNKNOWN, UNKNOWN_RACE, UNKNOWN_ETHNICITY, UNKNOWN_W)
+  } else if (metricId !== 'state_leg_pct_share') {
+    exclude.push(UNKNOWN_RACE)
+  }
+  return exclude
+}
+
+// RateTrendsChartCard renames CAWP's race groups to women's labels
+// (getWomenRaceLabel), which is what its line colors are keyed by.
+const CAWP_COLOR_KEYS = Object.fromEntries(
+  (Object.keys(raceNameToCodeMap) as RaceAndEthnicityGroup[])
+    .map((race) => [race, getWomenRaceLabel(race)])
+    .filter(([race, label]) => race !== label && label in GROUP_COLOR_MAP),
+)
 
 function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
   const charts: Record<string, ShareChart> = {}
@@ -151,6 +196,15 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
       // The rate chart always draws the overall bar as the reference.
       exclude.delete(ALL)
 
+      const trendsDataset =
+        rate.timeSeriesCadence &&
+        datasetFor(
+          config.dataTypeId,
+          rate.metricId,
+          Breakdowns.forFips(fips).addBreakdown(demo),
+          'historical',
+        )
+
       charts[`${demo}|${geo}`] = {
         dataset: datasetId,
         metric: rate.metricId,
@@ -158,6 +212,20 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
         exclude: [...exclude],
         ...(source ? { source: source.data_source_acronym } : {}),
         ...(allLabel ? { allLabel } : {}),
+        ...(trendsDataset
+          ? {
+              trends: {
+                dataset: trendsDataset,
+                exclude: trendsExclusions(rate.metricId),
+                ...(CAWP_METRICS.includes(rate.metricId)
+                  ? { colorKeys: CAWP_COLOR_KEYS }
+                  : {}),
+                ...(rate.timeSeriesCadence === 'fourYearly'
+                  ? { electionYears: true }
+                  : {}),
+              },
+            }
+          : {}),
       }
     }
   }
@@ -229,6 +297,19 @@ writeFileSync(
     demographics: DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
     // The short race labels the site's chart legends use.
     groupShortLabels: raceNameToCodeMap,
+    // The trends chart's line color for each group. An intersectional topic's
+    // own total is keyed by its short label too, the way its All row is named.
+    groupColors: {
+      ...GROUP_COLOR_MAP,
+      ...Object.fromEntries(
+        Object.entries(SHORT_INTERSECTIONAL_COMPARISON_LABELS).map(
+          ([label, short]) => [
+            short,
+            GROUP_COLOR_MAP[label as keyof typeof GROUP_COLOR_MAP],
+          ],
+        ),
+      ),
+    },
     // What a report with no topic-specific default opens on.
     defaultDemographic: getDefaultDemographic(),
     // The site's design tokens, which the card draws in.

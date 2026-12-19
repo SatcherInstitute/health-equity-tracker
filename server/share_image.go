@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"log"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -49,6 +50,40 @@ const (
 type sharePalette struct {
 	altGreen, darkGreen, altBlack, altWhite, footer, groupGreen,
 	timePastel, altDark, timeYellow, exploreBg color.RGBA
+	// The trends chart's line colors, by group.
+	groups map[string]color.RGBA
+}
+
+func parseHexColor(s string) (color.RGBA, bool) {
+	hex := strings.TrimPrefix(s, "#")
+	v, err := strconv.ParseUint(hex, 16, 32)
+	if len(hex) != 6 || err != nil {
+		return color.RGBA{}, false
+	}
+	return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 0xff}, true
+}
+
+// parseGroupColors skips a color it can't read; that group's line falls back
+// to a neutral color.
+func parseGroupColors(hexes map[string]string) map[string]color.RGBA {
+	out := map[string]color.RGBA{}
+	for group, hex := range hexes {
+		if c, ok := parseHexColor(hex); ok {
+			out[group] = c
+		}
+	}
+	return out
+}
+
+// lineColor is a group's line color in the app's trends chart.
+func (p sharePalette) lineColor(line shareLine) color.RGBA {
+	if c, ok := p.groups[line.colorKey]; ok {
+		return c
+	}
+	if line.isAll {
+		return p.timeYellow
+	}
+	return p.altDark
 }
 
 func newSharePalette(tokens map[string]string) (sharePalette, error) {
@@ -65,12 +100,11 @@ func newSharePalette(tokens map[string]string) (sharePalette, error) {
 		"timeYellow":      &p.timeYellow,
 		"exploreBgColor":  &p.exploreBg,
 	} {
-		hex := strings.TrimPrefix(tokens[name], "#")
-		v, err := strconv.ParseUint(hex, 16, 32)
-		if len(hex) != 6 || err != nil {
+		c, ok := parseHexColor(tokens[name])
+		if !ok {
 			return p, fmt.Errorf("color token %s: %q is not a 6-digit hex color", name, tokens[name])
 		}
-		*dst = color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 0xff}
+		*dst = c
 	}
 	return p, nil
 }
@@ -292,7 +326,12 @@ func renderShareImage(report shareReport, chart *shareChartData, pal sharePalett
 	}
 
 	if chart != nil {
-		drawShareChart(img, assets, pal, chart, image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18))
+		panel := image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18)
+		if chart.lines != nil {
+			drawShareTrends(img, assets, pal, chart, panel)
+		} else {
+			drawShareChart(img, assets, pal, chart, panel)
+		}
 	}
 
 	// Footer: domain on the left, partner mark on the right.
@@ -445,6 +484,181 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 		fadeTop := rowsTop + shareChartFullRows*rowH - rowH/2
 		fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, rowsTop+n*rowH), pal.exploreBg)
 	}
+}
+
+const (
+	// shareLegendItems is how many groups the line chart's legend names
+	// before it notes the rest.
+	shareLegendItems = 8
+	shareLineWidth   = 4
+	shareLineDot     = 6
+)
+
+// drawShareTrends draws the rates over time card's teaser: one line per
+// group in the app's trends chart colors, with no axes or values, and a
+// legend naming each line. All is drawn last so the reference line sits on
+// top. A chart with more groups than the legend holds draws the first ones and
+// notes how many more the app shows.
+func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
+	fillRect(img, panel, pal.exploreBg)
+	pad := 24
+	inner := image.Rect(panel.Min.X+pad, panel.Min.Y+pad, panel.Max.X-pad, panel.Max.Y-pad)
+
+	titleFace, titleLines, titleSize := fitText(assets.bold, upperFirst(chart.label)+" over time", []float64{24, 22, 20}, inner.Dx(), 1)
+	defer titleFace.Close()
+	titleBase := inner.Min.Y + int(titleSize*0.8)
+	drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, titleLines[0])
+
+	lines := chart.lines
+	more := 0
+	if len(lines) > shareLegendItems {
+		lines = lines[:shareLegendItems-1]
+		more = len(chart.lines) - len(lines)
+	}
+
+	// Legend: two columns under the plot.
+	labelFace := newFace(assets.medium, 20)
+	defer labelFace.Close()
+	cells := len(lines)
+	if more > 0 {
+		cells++
+	}
+	legendRowH := 30
+	legendRows := (cells + 1) / 2
+	legendTop := inner.Max.Y - legendRows*legendRowH
+	colW := inner.Dx() / 2
+	swatchW := 22
+	for i, line := range lines {
+		x := inner.Min.X + (i%2)*colW
+		mid := legendTop + (i/2)*legendRowH + legendRowH/2
+		fillRect(img, image.Rect(x, mid-2, x+swatchW, mid+2), pal.lineColor(line))
+		label := truncateToWidth(labelFace, line.label, colW-swatchW-20)
+		drawText(img, labelFace, pal.altBlack, x+swatchW+8, mid+7, label)
+	}
+	if more > 0 {
+		moreFace := newFace(assets.bold, 20)
+		defer moreFace.Close()
+		i := len(lines)
+		x := inner.Min.X + (i%2)*colW
+		mid := legendTop + (i/2)*legendRowH + legendRowH/2
+		drawText(img, moreFace, pal.altGreen, x, mid+7, "+"+strconv.Itoa(more)+" more groups")
+	}
+
+	// Plot: the time span across, and the app's y range (from zero, or just
+	// under the lowest value when that is well above zero).
+	plot := image.Rect(inner.Min.X+shareLineDot, titleBase+24, inner.Max.X-shareLineDot, legendTop-20)
+	minX, maxX := math.Inf(1), math.Inf(-1)
+	minY, maxY := math.Inf(1), math.Inf(-1)
+	for _, line := range lines {
+		for _, p := range line.points {
+			minX, maxX = min(minX, p.x), max(maxX, p.x)
+			minY, maxY = min(minY, p.y), max(maxY, p.y)
+		}
+	}
+	yMin := min(minY, 0)
+	if minY > shareTrendsBaselineThreshold {
+		yMin = minY - shareTrendsBaselineBuffer
+	}
+	if maxX == minX || maxY == yMin {
+		return
+	}
+	at := func(p sharePoint) [2]float32 {
+		x := float64(plot.Min.X) + (p.x-minX)/(maxX-minX)*float64(plot.Dx())
+		y := float64(plot.Max.Y) - (p.y-yMin)/(maxY-yMin)*float64(plot.Dy())
+		return [2]float32{float32(x), float32(y)}
+	}
+
+	ordered := make([]shareLine, 0, len(lines))
+	for _, line := range lines {
+		if !line.isAll {
+			ordered = append(ordered, line)
+		}
+	}
+	for _, line := range lines {
+		if line.isAll {
+			ordered = append(ordered, line)
+		}
+	}
+	for _, line := range ordered {
+		z := vector.NewRasterizer(panel.Dx(), panel.Dy())
+		offset := [2]float32{float32(panel.Min.X), float32(panel.Min.Y)}
+		var run [][2]float32
+		flush := func() {
+			strokePolyline(z, run, shareLineWidth, offset)
+			run = run[:0]
+		}
+		for i, p := range line.points {
+			// A gap in the series breaks the line, as in the app.
+			if i > 0 && p.x-line.points[i-1].x > chart.maxGap+1e-9 {
+				flush()
+			}
+			run = append(run, at(p))
+		}
+		flush()
+		end := at(line.points[len(line.points)-1])
+		addPolygon(z, circle(end, shareLineDot), offset)
+		z.Draw(img, panel, &image.Uniform{pal.lineColor(line)}, image.Point{})
+	}
+}
+
+// The trends chart's y range starts just under the lowest value when that
+// value is well above zero (BASELINE_THRESHOLD_Y_AXIS_ZERO in the app).
+const (
+	shareTrendsBaselineThreshold = 5
+	shareTrendsBaselineBuffer    = 2
+)
+
+// strokePolyline adds a round-jointed line through pts to z. Every shape is
+// added with the same winding, so overlaps fill rather than cancel.
+func strokePolyline(z *vector.Rasterizer, pts [][2]float32, width float32, offset [2]float32) {
+	r := width / 2
+	for i, p := range pts {
+		addPolygon(z, circle(p, r), offset)
+		if i == 0 {
+			continue
+		}
+		q := pts[i-1]
+		dx, dy := p[0]-q[0], p[1]-q[1]
+		length := float32(math.Hypot(float64(dx), float64(dy)))
+		if length == 0 {
+			continue
+		}
+		nx, ny := -dy/length*r, dx/length*r
+		addPolygon(z, [][2]float32{
+			{q[0] + nx, q[1] + ny}, {p[0] + nx, p[1] + ny},
+			{p[0] - nx, p[1] - ny}, {q[0] - nx, q[1] - ny},
+		}, offset)
+	}
+}
+
+func circle(c [2]float32, r float32) [][2]float32 {
+	const sides = 24
+	pts := make([][2]float32, sides)
+	for i := range pts {
+		a := 2 * math.Pi * float64(i) / sides
+		pts[i] = [2]float32{c[0] + r*float32(math.Cos(a)), c[1] + r*float32(math.Sin(a))}
+	}
+	return pts
+}
+
+// addPolygon adds pts to z, relative to offset, always clockwise on screen.
+func addPolygon(z *vector.Rasterizer, pts [][2]float32, offset [2]float32) {
+	area := float32(0)
+	for i, p := range pts {
+		q := pts[(i+1)%len(pts)]
+		area += p[0]*q[1] - q[0]*p[1]
+	}
+	at := func(i int) (float32, float32) {
+		if area < 0 {
+			i = len(pts) - 1 - i
+		}
+		return pts[i][0] - offset[0], pts[i][1] - offset[1]
+	}
+	z.MoveTo(at(0))
+	for i := 1; i < len(pts); i++ {
+		z.LineTo(at(i))
+	}
+	z.ClosePath()
 }
 
 var shareImageCache = newByteCache(32*1024*1024, shareImageMaxAge)
