@@ -38,6 +38,8 @@ const (
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
 	shareImageVersion = "9"
+	// The card param naming the rates over time card (#5465).
+	shareCardTrends = "rates-over-time"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -59,6 +61,8 @@ type shareMeta struct {
 	Places           map[string]string `json:"places"`
 	Demographics     map[string]string `json:"demographics"`
 	GroupShortLabels map[string]string `json:"groupShortLabels"`
+	// The trends chart's line color for each group, as hex.
+	GroupColors map[string]string `json:"groupColors"`
 	// The demographic a report opens on when no topic in it has its own.
 	DefaultDemographic string            `json:"defaultDemographic"`
 	Colors             map[string]string `json:"colors"`
@@ -106,6 +110,7 @@ func loadShareSite(staticDir string) (*shareSite, error) {
 		} else if m.palette, err = newSharePalette(m.Colors); err != nil {
 			log.Printf("share meta: %v", err)
 		} else {
+			m.palette.groups = parseGroupColors(m.GroupColors)
 			site.meta = &m
 		}
 	}
@@ -143,7 +148,10 @@ type shareReport struct {
 	params url.Values
 	// What the image's chart reads. A compare report has two places or two
 	// topics and no single breakdown to draw, so chart is nil for those.
-	chart     *shareChartSpec
+	chart *shareChartSpec
+	// The card the link points to, when it has a share image of its own;
+	// empty for the rate bar chart.
+	card      string
 	placeCode string
 	demo      string
 	demoName  string
@@ -272,6 +280,11 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 		report.placeCode = canonical[3]
 		if spec, ok := m.DataTypes[params.Get("dt1")].Charts[demo+"|"+geoLevel(report.placeCode)]; ok {
 			report.chart = &spec
+			// Any other card, or one with no series here, keeps the bar chart.
+			if q.Get("card") == shareCardTrends && spec.Trends != nil {
+				report.card = shareCardTrends
+				params.Set("card", shareCardTrends)
+			}
 		}
 	}
 	return report, true
@@ -340,8 +353,10 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			q.Set("v", shareImageVersion)
 			image = origin + shareImagePath + "?" + q.Encode()
 			imageAlt = "Health Equity Tracker: " + report.title()
+			// Neutral on the chart's form: a series too short to draw falls
+			// back to the bar chart after these tags are written.
 			if report.chart != nil {
-				imageAlt += ", with a bar chart of " + report.chart.Label + " by group"
+				imageAlt += ", with a chart of " + report.chart.Label + " by group"
 			}
 			imageSized = true
 		}
