@@ -74,6 +74,10 @@ AHR_MEASURES_TO_RATES_MAP_CITIZENS_18PLUS = {
     "Voter Participation (Presidential)": "voter_participation_pct_rate",
 }
 
+# cSpell:ignore PQI
+# Preventable hospitalizations uses only the PQI 90 measures (per 100,000 fee-for-service Medicare
+# beneficiaries 18+). Legacy ID 150 is a different measure (discharges per 1,000 Medicare enrollees,
+# 1999-2015) published only for the whole population, so it is left out.
 AHR_MEASURES_TO_RATES_MAP_MEDICARE_18PLUS = {
     "Preventable Hospitalizations": "preventable_hospitalizations_per_100k",
 }
