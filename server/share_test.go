@@ -389,6 +389,26 @@ func TestShareImage(t *testing.T) {
 	}
 }
 
+func TestShareImageDrawsTrends(t *testing.T) {
+	// Runs drawShareTrends in CI: the sample tests that also draw it skip without env vars.
+	useTestShareObjects(t)
+	rr := httptest.NewRecorder()
+	shareImageHandler(writeShareSite(t, true)).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, shareImagePath+"?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=rates-over-time", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	if cc := rr.Header().Get("Cache-Control"); cc != "public, max-age=86400" {
+		t.Errorf("Cache-Control %q; the trend data didn't load", cc)
+	}
+	img, err := png.Decode(bytes.NewReader(rr.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if b := img.Bounds(); b.Dx() != shareImageWidth || b.Dy() != shareImageHeight {
+		t.Errorf("size %dx%d", b.Dx(), b.Dy())
+	}
+}
+
 func TestShareImageWithoutItsDataIsNotCached(t *testing.T) {
 	// The diabetes county file isn't in the fixtures, so the chart read fails.
 	// The headline card is served, but nobody downstream may keep it.
