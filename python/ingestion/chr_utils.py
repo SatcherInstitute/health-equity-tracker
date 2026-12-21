@@ -66,6 +66,11 @@ def get_race_map(year: str, sheet_name: str) -> dict[str, str]:
     return CHR_RACE_MAPS.get((year, normalized_sheet), DEFAULT_RACE_MAP)
 
 
+# cSpell:ignore PQI
+# Preventable hospitalizations starts with the 2019 release (primary data year 2016). Releases 2015-2018
+# report a different measure (discharges per 1,000 Medicare enrollees) instead of the PQI-based rate per
+# 100,000 fee-for-service Medicare beneficiaries, so they are left out.
+
 # Key: (chr_release_year, sheet_name)
 # Value: dict of {
 # 	topic_prefix: {
@@ -122,10 +127,6 @@ CHR_METRIC_CONFIG = {
             "source_all_col": "% Excessive Drinking",
             "primary_data_year": "2012",
         },
-        std_col.PREVENTABLE_HOSP_PREFIX: {
-            "source_all_col": "Preventable Hosp. Rate",
-            "primary_data_year": "2012",
-        },
     },
     ("2015", ADDITIONAL_SHEET): {
         std_col.DIABETES_PREFIX: {
@@ -137,10 +138,6 @@ CHR_METRIC_CONFIG = {
         std_col.EXCESSIVE_DRINKING_PREFIX: {
             "source_all_col": "% Excessive Drinking",
             "primary_data_year": "2014",
-        },
-        std_col.PREVENTABLE_HOSP_PREFIX: {
-            "source_all_col": "Preventable Hosp. Rate",
-            "primary_data_year": "2013",
         },
     },
     ("2016", ADDITIONAL_SHEET): {
@@ -157,10 +154,6 @@ CHR_METRIC_CONFIG = {
         std_col.EXCESSIVE_DRINKING_PREFIX: {
             "source_all_col": "% Excessive Drinking",
             "primary_data_year": "2015",
-        },
-        std_col.PREVENTABLE_HOSP_PREFIX: {
-            "source_all_col": "Preventable Hosp. Rate",
-            "primary_data_year": "2014",
         },
     },
     ("2017", ADDITIONAL_SHEET): {
@@ -182,10 +175,6 @@ CHR_METRIC_CONFIG = {
         std_col.EXCESSIVE_DRINKING_PREFIX: {
             "source_all_col": "% Excessive Drinking",
             "primary_data_year": "2016",
-        },
-        std_col.PREVENTABLE_HOSP_PREFIX: {
-            "source_all_col": "Preventable Hosp. Rate",
-            "primary_data_year": "2015",
         },
     },
     ("2018", ADDITIONAL_SHEET): {
