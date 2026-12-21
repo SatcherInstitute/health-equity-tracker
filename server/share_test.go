@@ -471,13 +471,14 @@ func TestDrawableTrends(t *testing.T) {
 		t.Error("one group besides All should not draw")
 	}
 
-	// Nine groups: the image draws seven, all in 2020; only the last two reach 2021.
+	// A legend past its limit: every drawn line is in 2020, and only the two
+	// left out reach 2021.
 	var lines []shareLine
-	for range 7 {
+	for range shareLegendItems {
 		lines = append(lines, line(2020))
 	}
 	lines = append(lines, line(2020, 2021), line(2020, 2021))
-	if drawn, more := drawnShareLines(lines); len(drawn) != shareLegendItems-1 || more != 2 {
+	if drawn, more := drawnShareLines(lines); len(drawn) != shareLegendItems || more != len(lines)-shareLegendFullItems {
 		t.Fatalf("drawn %d, more %d", len(drawn), more)
 	}
 	if drawableTrends(lines) {

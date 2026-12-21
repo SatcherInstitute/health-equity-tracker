@@ -433,7 +433,7 @@ func truncateToWidth(face font.Face, text string, maxWidth int) string {
 const (
 	// shareChartFullRows is how many bars a long chart shows in full before
 	// the faded one.
-	shareChartFullRows = 5
+	shareChartFullRows = 4
 	// shareBarRadius rounds the bar ends. The app uses 4px on bars about 48px
 	// tall; previews show this image at about half size, so it is a little
 	// larger here to read the same.
@@ -539,22 +539,23 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 }
 
 const (
-	// shareLegendItems is how many groups the line chart's legend names
-	// before it notes the rest.
-	shareLegendItems = 8
-	shareLineWidth   = 4
-	shareLineDot     = 6
+	// shareLegendItems is how many groups the line chart's legend names; a
+	// longer chart names shareLegendFullItems in full, fades out the next row,
+	// and notes the rest.
+	shareLegendItems     = 6
+	shareLegendFullItems = 4
+	shareLineWidth       = 4
+	shareLineDot         = 6
 )
 
 // drawnShareLines is the lines the trends image draws: every line when the
-// legend holds them all, else the first shareLegendItems-1, with how many
-// more the app shows.
+// legend holds them all, else the first shareLegendItems, with how many the
+// app shows beyond the ones named in full.
 func drawnShareLines(lines []shareLine) (drawn []shareLine, more int) {
 	if len(lines) <= shareLegendItems {
 		return lines, 0
 	}
-	drawn = lines[:shareLegendItems-1]
-	return drawn, len(lines) - len(drawn)
+	return lines[:shareLegendItems], len(lines) - shareLegendFullItems
 }
 
 // drawableTrends reports whether the lines the image draws show a trend: at
@@ -576,8 +577,8 @@ func drawableTrends(lines []shareLine) bool {
 // drawShareTrends draws the rates over time card's teaser: one line per
 // group in the app's trends chart colors, with no axes or values, and a
 // legend naming each line. All is drawn last so the reference line sits on
-// top. A chart with more groups than the legend holds draws the first ones and
-// notes how many more the app shows.
+// top. A chart with more groups than the legend holds draws the first ones,
+// fades out the legend's last row, and notes how many more the app shows.
 func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
 	fillRect(img, panel, pal.exploreBg)
 	pad := 24
@@ -593,16 +594,23 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 	lineColors := pal.lineColors(chart.lines)
 	lines, more := drawnShareLines(chart.lines)
 
-	// Legend: two columns under the plot.
+	// Legend: two columns under the plot. A long one fades out its last row
+	// into a note of how many groups the app shows beyond it, as the bar
+	// chart does.
 	labelFace := newFace(assets.medium, 20)
 	defer labelFace.Close()
-	cells := len(lines)
-	if more > 0 {
-		cells++
-	}
 	legendRowH := 30
-	legendRows := (cells + 1) / 2
-	legendTop := inner.Max.Y - legendRows*legendRowH
+	legendRows := (len(lines) + 1) / 2
+	legendBottom := inner.Max.Y
+	if more > 0 {
+		moreFace := newFace(assets.bold, 20)
+		defer moreFace.Close()
+		moreText := "+" + strconv.Itoa(more) + " more groups"
+		moreW := font.MeasureString(moreFace, moreText).Ceil()
+		drawText(img, moreFace, pal.altGreen, inner.Min.X+(inner.Dx()-moreW)/2, inner.Max.Y-2, moreText)
+		legendBottom -= legendRowH
+	}
+	legendTop := legendBottom - legendRows*legendRowH
 	colW := inner.Dx() / 2
 	swatchW := 22
 	for i, line := range lines {
@@ -613,12 +621,8 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 		drawText(img, labelFace, pal.altBlack, x+swatchW+8, mid+7, label)
 	}
 	if more > 0 {
-		moreFace := newFace(assets.bold, 20)
-		defer moreFace.Close()
-		i := len(lines)
-		x := inner.Min.X + (i%2)*colW
-		mid := legendTop + (i/2)*legendRowH + legendRowH/2
-		drawText(img, moreFace, pal.altGreen, x, mid+7, "+"+strconv.Itoa(more)+" more groups")
+		fadeTop := legendTop + shareLegendFullItems/2*legendRowH
+		fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, legendBottom), pal.exploreBg)
 	}
 
 	// Plot: the time span across, and the app's y range (from zero, or just
