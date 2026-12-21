@@ -84,6 +84,20 @@ interface ShareChart {
   allLabel?: string
   // The rates over time card, when the data type has a time series here.
   trends?: ShareTrends
+  // The population vs. distribution card, when the data type has share
+  // figures and a population to compare them with here.
+  shares?: ShareShares
+}
+
+// What the card's paired bars read (StackedSharesBarChartCard).
+interface ShareShares {
+  dataset: string
+  title: string // e.g. "Population vs. distribution of total HIV diagnoses"
+  share: string // the dark bar: each group's share of the outcome
+  shareLabel: string
+  population: string // the light bar: each group's share of the population
+  populationLabel: string
+  exclude: string[] // groups the card draws no bars for
 }
 
 // What the card's line chart reads (RateTrendsChartCard).
@@ -167,6 +181,46 @@ const CAWP_COLOR_KEYS = Object.fromEntries(
   ),
 )
 
+// The population vs. distribution card's bars at one place, or undefined when
+// the data type has no share figures there or nothing to compare them with.
+function sharesFor(
+  config: DataTypeConfig,
+  demo: DemographicType,
+  fips: Fips,
+): ShareShares | undefined {
+  const shareConfig = config.metrics?.pct_share
+  const population = shareConfig?.populationComparisonMetric
+  if (!shareConfig || !population) return undefined
+  const share = shareConfig.knownBreakdownComparisonMetric ?? shareConfig
+  const dataset = datasetFor(
+    config.dataTypeId,
+    shareConfig.metricId,
+    Breakdowns.forFips(fips).addBreakdown(demo),
+  )
+  if (!dataset) return undefined
+  return {
+    dataset,
+    title: population.chartTitle,
+    share: share.metricId,
+    shareLabel: share.shortLabel,
+    population: population.metricId,
+    populationLabel: population.shortLabel,
+    // The card's query filter, and the unknowns splitIntoKnownsAndUnknowns
+    // moves out of the chart.
+    exclude: [
+      ...new Set([
+        ...getExclusionList(config, demo, fips),
+        ALL,
+        NON_HISPANIC,
+        UNKNOWN,
+        UNKNOWN_RACE,
+        UNKNOWN_ETHNICITY,
+        UNKNOWN_W,
+      ]),
+    ],
+  }
+}
+
 function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
   const charts: Record<string, ShareChart> = {}
 
@@ -216,6 +270,7 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
           Breakdowns.forFips(fips).addBreakdown(demo),
           'historical',
         )
+      const shares = sharesFor(resolved, demo, fips)
 
       charts[`${demo}|${geo}`] = {
         dataset: datasetId,
@@ -238,6 +293,7 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
               },
             }
           : {}),
+        ...(shares ? { shares } : {}),
       }
     }
   }

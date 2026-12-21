@@ -38,8 +38,9 @@ const (
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
 	shareImageVersion = "11"
-	// The card param naming the rates over time card (#5465).
+	// The card params naming cards with share images of their own (#5465).
 	shareCardTrends = "rates-over-time"
+	shareCardShares = "population-vs-distribution"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -283,10 +284,10 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 		report.placeCode = canonical[3]
 		if spec, ok := m.DataTypes[params.Get("dt1")].Charts[demo+"|"+geoLevel(report.placeCode)]; ok {
 			report.chart = &spec
-			// Any other card, or one with no series here, keeps the bar chart.
-			if q.Get("card") == shareCardTrends && spec.Trends != nil {
-				report.card = shareCardTrends
-				params.Set("card", shareCardTrends)
+			// Any other card, or one with nothing to draw here, keeps the bar chart.
+			if card := q.Get("card"); spec.hasCard(card) {
+				report.card = card
+				params.Set("card", card)
 			}
 		}
 	}

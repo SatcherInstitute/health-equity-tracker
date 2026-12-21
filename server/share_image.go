@@ -51,7 +51,7 @@ const (
 // card follows any change to the site's palette.
 type sharePalette struct {
 	altGreen, darkGreen, altBlack, altWhite, footer, groupGreen,
-	timePastel, altDark, timeYellow, exploreBg color.RGBA
+	timePastel, altDark, timeYellow, exploreBg, barLight, barDark color.RGBA
 	// The trends chart's line colors, by group.
 	groups map[string]color.RGBA
 	// The colors for a group with none of its own, in the order the app hands them out.
@@ -151,6 +151,8 @@ func newSharePalette(tokens map[string]string) (sharePalette, error) {
 		"altDark":         &p.altDark,
 		"timeYellow":      &p.timeYellow,
 		"exploreBgColor":  &p.exploreBg,
+		"barChartLight":   &p.barLight,
+		"barChartDark":    &p.barDark,
 	} {
 		c, ok := parseHexColor(tokens[name])
 		if !ok {
@@ -293,6 +295,14 @@ func fillBar(dst *image.RGBA, r image.Rectangle, radius float32, c color.Color) 
 	z.LineTo(0, h)
 	z.ClosePath()
 	z.Draw(dst, r, &image.Uniform{c}, image.Point{})
+}
+
+// fillCircle draws a filled circle of radius r centered at (x, y).
+func fillCircle(dst *image.RGBA, x, y int, r float32, c color.Color) {
+	bounds := image.Rect(x-int(r)-1, y-int(r)-1, x+int(r)+1, y+int(r)+1)
+	z := vector.NewRasterizer(bounds.Dx(), bounds.Dy())
+	addPolygon(z, circle([2]float32{float32(x), float32(y)}, r), [2]float32{float32(bounds.Min.X), float32(bounds.Min.Y)})
+	z.Draw(dst, bounds, &image.Uniform{c}, image.Point{})
 }
 
 // fadeDown blends the rectangle into c from top to bottom, clear at the top
@@ -444,16 +454,47 @@ const (
 // measure on top, then one row per group with its label and bar. It is a
 // teaser for the report's chart, so it shows the shape of the gaps and leaves
 // the numbers to the report. Colors match the app's rate bar chart: groups in
-// altGreen, All in timeYellow as the reference.
+// altGreen, All in timeYellow as the reference. A chart with pairLabels is the
+// population vs. distribution card instead: each row pairs the group's share
+// of the population (light) with its share of the outcome (dark), under a
+// legend naming the two.
 func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
 	fillRect(img, panel, pal.exploreBg)
 	pad := 24
 	inner := image.Rect(panel.Min.X+pad, panel.Min.Y+pad, panel.Max.X-pad, panel.Max.Y-pad)
 
-	titleFace, titleLines, titleSize := fitText(assets.bold, upperFirst(chart.label), []float64{24, 22, 20}, inner.Dx(), 1)
+	titleSizes := []float64{24, 22, 20}
+	titleFace, titleLines, titleSize := fitText(assets.bold, upperFirst(chart.label), titleSizes, inner.Dx(), 1)
+	// The population vs. distribution card's title runs long ("Population vs.
+	// distribution of total COVID-19 deaths"), so rather than cut it short it
+	// wraps to a second line.
+	if chart.pairLabels != nil && strings.HasSuffix(titleLines[0], "…") {
+		titleFace.Close()
+		titleFace, titleLines, titleSize = fitText(assets.bold, upperFirst(chart.label), titleSizes[1:], inner.Dx(), 2)
+	}
 	defer titleFace.Close()
 	titleBase := inner.Min.Y + int(titleSize*0.8)
-	drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, titleLines[0])
+	for i, line := range titleLines {
+		if i > 0 {
+			titleBase += int(titleSize * 1.25)
+		}
+		drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, line)
+	}
+
+	rowsTop := titleBase + 18
+	if chart.pairLabels != nil {
+		legendFace := newFace(assets.medium, 18)
+		defer legendFace.Close()
+		mid := titleBase + 30
+		x := inner.Min.X
+		for i, label := range chart.pairLabels {
+			swatch := []color.RGBA{pal.barLight, pal.barDark}[i]
+			// Circles, as the app's legend draws them.
+			fillCircle(img, x+7, mid, 7, swatch)
+			x = drawText(img, legendFace, pal.altBlack, x+20, mid+6, label) + 24
+		}
+		rowsTop = mid + 18
+	}
 
 	// A long chart shows its first rows and fades out the last one, and says
 	// how many groups the full chart in the app has beyond what is legible.
@@ -464,7 +505,6 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 		more = len(chart.bars) - shareChartFullRows
 	}
 
-	rowsTop := titleBase + 18
 	rowsBottom := inner.Max.Y
 	if more > 0 {
 		moreFace := newFace(assets.bold, 20)
@@ -508,10 +548,21 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 	barLeft := inner.Min.X + labelW + 12
 	maxValue := 0.0
 	for _, bar := range chart.bars {
-		maxValue = max(maxValue, bar.value)
+		maxValue = max(maxValue, bar.value, bar.population)
 	}
 	barMax := inner.Max.X - barLeft
+	if chart.pairLabels != nil {
+		// Two bars a row, each a little thinner than a single bar.
+		maxBarH = maxBarH * 3 / 2
+	}
 	barH := min(rowH*6/10, maxBarH)
+	// barWidth is a value's length; any value above zero stays visible.
+	barWidth := func(v float64) int {
+		if maxValue <= 0 {
+			return 3
+		}
+		return max(3, int(float64(barMax)*v/maxValue))
+	}
 
 	for i, bar := range bars {
 		rowTop := rowsTop + i*rowH
@@ -522,15 +573,23 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 		lw := font.MeasureString(labelFace, label).Ceil()
 		drawText(img, labelFace, pal.altBlack, barLeft-12-lw, baseline, label)
 
-		w := 3
-		if maxValue > 0 {
-			w = max(w, int(float64(barMax)*bar.value/maxValue))
+		if chart.pairLabels != nil {
+			// As in the app, a share of zero or none draws no bar.
+			const gap = 3
+			half := (barH - gap) / 2
+			if bar.population > 0 {
+				fillBar(img, image.Rect(barLeft, mid-gap/2-half, barLeft+barWidth(bar.population), mid-gap/2), shareBarRadius, pal.barLight)
+			}
+			if bar.value > 0 {
+				fillBar(img, image.Rect(barLeft, mid+gap-gap/2, barLeft+barWidth(bar.value), mid+gap-gap/2+half), shareBarRadius, pal.barDark)
+			}
+			continue
 		}
 		barColor := pal.altGreen
 		if bar.isAll {
 			barColor = pal.timeYellow
 		}
-		fillBar(img, image.Rect(barLeft, mid-barH/2, barLeft+w, mid+barH/2), shareBarRadius, barColor)
+		fillBar(img, image.Rect(barLeft, mid-barH/2, barLeft+barWidth(bar.value), mid+barH/2), shareBarRadius, barColor)
 	}
 	if more > 0 {
 		fadeTop := rowsTop + shareChartFullRows*rowH - rowH/2
