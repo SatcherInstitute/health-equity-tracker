@@ -63,6 +63,8 @@ type shareMeta struct {
 	GroupShortLabels map[string]string `json:"groupShortLabels"`
 	// The trends chart's line color for each group, as hex.
 	GroupColors map[string]string `json:"groupColors"`
+	// The colors for a group GroupColors lacks, in the order the app hands them out.
+	FallbackGroupColors []string `json:"fallbackGroupColors"`
 	// The demographic a report opens on when no topic in it has its own.
 	DefaultDemographic string            `json:"defaultDemographic"`
 	Colors             map[string]string `json:"colors"`
@@ -111,6 +113,7 @@ func loadShareSite(staticDir string) (*shareSite, error) {
 			log.Printf("share meta: %v", err)
 		} else {
 			m.palette.groups = parseGroupColors(m.GroupColors)
+			m.palette.fallback = parseColorList(m.FallbackGroupColors)
 			site.meta = &m
 		}
 	}

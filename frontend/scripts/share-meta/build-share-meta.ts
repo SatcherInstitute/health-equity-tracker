@@ -13,6 +13,7 @@ import {
   RATE_BAR_EXCLUDED_GROUPS,
 } from '../../src/charts/rateBarChart/constants'
 import { GROUP_COLOR_MAP } from '../../src/charts/trendsChart/constants'
+import { FALLBACK_GROUP_COLORS } from '../../src/charts/trendsChart/groupColors'
 import type { DatasetId } from '../../src/data/config/DatasetMetadata'
 import type { DropdownVarId } from '../../src/data/config/DropDownIds'
 import { dataSourceMetadataMap } from '../../src/data/config/MetadataMap'
@@ -321,6 +322,9 @@ writeFileSync(
         ),
       ),
     },
+    // The colors for a group the map above doesn't name, in the order the
+    // trends chart hands them out (see assignGroupColors).
+    fallbackGroupColors: FALLBACK_GROUP_COLORS,
     // What a report with no topic-specific default opens on.
     defaultDemographic: getDefaultDemographic(),
     // The site's design tokens, which the card draws in.

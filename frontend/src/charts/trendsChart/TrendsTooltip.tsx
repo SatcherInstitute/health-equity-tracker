@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { raceNameToCodeMap } from '../../data/utils/Constants'
-import { COLORS as C, FORMATTERS as F, TYPES } from './constants'
+import { FORMATTERS as F, TYPES } from './constants'
+import { useGroupColor } from './groupColors'
 import {
   getAmountsByDate,
   getWidthHundredK,
@@ -23,6 +24,7 @@ export function TrendsTooltip({
   axisConfig,
   isSkinny,
 }: TrendsTooltipProps) {
+  const groupColor = useGroupColor()
   const { type, yAxisLabel = '' } = axisConfig || {}
 
   const zeroTranslate = () => 0
@@ -92,7 +94,7 @@ export function TrendsTooltip({
                   <div>{raceNameToCodeMap[group] ?? group}</div>
                   <div
                     style={{
-                      backgroundColor: C(group),
+                      backgroundColor: groupColor(group),
                       width: TYPE_CONFIG[type]?.width(d, selectedDate, data),
                       transform: `translateX(${TYPE_CONFIG[type]?.translate_x(
                         d,

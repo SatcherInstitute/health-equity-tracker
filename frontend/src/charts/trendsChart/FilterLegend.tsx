@@ -19,7 +19,7 @@ import {
 } from '../../data/utils/Constants'
 import { getMinMaxGroups } from '../../data/utils/DatasetTimeUtils'
 import { colors } from '../../styles/tokens/colors'
-import { COLORS as C } from './constants'
+import { useGroupColor } from './groupColors'
 /* Constants */
 import type { TrendsData } from './types'
 
@@ -45,6 +45,7 @@ export function FilterLegend({
   demographicType,
   legendId,
 }: FilterLegendProps) {
+  const groupColor = useGroupColor()
   const isComparing = window.location.href.includes('compare')
 
   const groupsAreMinMax =
@@ -137,7 +138,7 @@ export function FilterLegend({
                 aria-hidden={true}
                 style={{
                   backgroundImage: isUnknown ? gradient : undefined,
-                  backgroundColor: isUnknown ? undefined : C(group),
+                  backgroundColor: isUnknown ? undefined : groupColor(group),
                 }}
               />
               {/* Legend Item Label */}

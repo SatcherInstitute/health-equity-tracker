@@ -1,4 +1,4 @@
-import { format, scaleOrdinal, utcFormat } from 'd3'
+import { format, utcFormat } from 'd3'
 import type { MetricType } from '../../data/config/MetricConfigTypes'
 
 import {
@@ -148,11 +148,6 @@ export const GROUP_COLOR_MAP: Partial<Record<DemographicGroup, string>> = {
   'Non-Metro': colors.altBlack,
 }
 
-const COLOR_DOMAIN = Object.keys(GROUP_COLOR_MAP)
-const COLOR_RANGE = Object.values(GROUP_COLOR_MAP)
-
-const COLORS = scaleOrdinal(COLOR_DOMAIN, COLOR_RANGE)
-
 const UNKNOWN_GROUP_COLOR_EXTENT: [string, string] = [
   colors.unknownMapLeast,
   colors.unknownMapMost,
@@ -233,7 +228,6 @@ const BASELINE_THRESHOLD_Y_AXIS_ZERO = 5
 
 export {
   BASELINE_THRESHOLD_Y_AXIS_ZERO,
-  COLORS,
   CONFIG,
   FORMATTERS,
   TYPES,

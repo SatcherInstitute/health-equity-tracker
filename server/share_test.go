@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"image/png"
 	"math"
 	"net/http"
@@ -46,6 +47,7 @@ const testShareMeta = `{
   "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"},
   "groupShortLabels": {"Black or African American (NH)": "Black (NH)", "Hispanic or Latino": "Hisp/Lat", "White (NH)": "White (NH)", "Asian (NH)": "Asian (NH)"},
   "groupColors": {"All": "#fcb431", "Black or African American (NH)": "#a5cdc0", "Hispanic or Latino": "#b0619d"},
+  "fallbackGroupColors": ["#00bcd4", "#547d6b", "#e9628b"],
   "defaultDemographic": "race_and_ethnicity",
   "colors": {"altGreen": "#0b5240", "darkGreen": "#083f31", "altBlack": "#383838", "altWhite": "#fefefe", "footerColor": "#edf3f0", "groupGreen": "#7db640", "timePastelGreen": "#547d6b", "altDark": "#5f6368", "timeYellow": "#fcb431", "exploreBgColor": "#f1f4f8"}
 }`
@@ -409,6 +411,46 @@ func TestShareImageDrawsTrends(t *testing.T) {
 	}
 }
 
+// Mirrors "gives unmapped groups distinct fallback colors" in groupColors.test.ts:
+// Female's mapped color is the first fallback color, so the unmapped groups
+// take the second and third, in name order.
+func TestLineColors(t *testing.T) {
+	first, second, third := color.RGBA{0x11, 0x11, 0x11, 0xff}, color.RGBA{0x22, 0x22, 0x22, 0xff}, color.RGBA{0x33, 0x33, 0x33, 0xff}
+	neutral, yellow := color.RGBA{0x5f, 0x63, 0x68, 0xff}, color.RGBA{0xfc, 0xb4, 0x31, 0xff}
+	pal := sharePalette{
+		altDark: neutral, timeYellow: yellow,
+		groups:   map[string]color.RGBA{"Female": first},
+		fallback: []color.RGBA{first, second, third},
+	}
+	line := func(key string) shareLine { return shareLine{colorKey: key} }
+
+	got := pal.lineColors([]shareLine{line("Zebra"), line("Female"), line("Apple"), {colorKey: "All", isAll: true}})
+	want := []color.RGBA{third, first, second, yellow}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("line %d: got %v, want %v", i, got[i], want[i])
+		}
+	}
+
+	// The order of the lines doesn't change a group's color.
+	flipped := pal.lineColors([]shareLine{line("Apple"), line("Female"), line("Zebra")})
+	if flipped[0] != second || flipped[2] != third {
+		t.Errorf("flipped order: got %v", flipped)
+	}
+
+	// Colors repeat only after the fallbacks run out.
+	many := pal.lineColors([]shareLine{line("a"), line("b"), line("c"), line("d"), line("Female")})
+	if many[0] != second || many[1] != third || many[2] != second || many[3] != third {
+		t.Errorf("past the fallbacks: got %v", many)
+	}
+
+	// With no fallback colors an unmapped group is the neutral color.
+	pal.fallback = nil
+	if c := pal.lineColors([]shareLine{line("Zebra")})[0]; c != neutral {
+		t.Errorf("no fallbacks: got %v, want neutral", c)
+	}
+}
+
 func TestShareImageWithoutItsDataIsNotCached(t *testing.T) {
 	// The diabetes county file isn't in the fixtures, so the chart read fails.
 	// The headline card is served, but nobody downstream may keep it.
@@ -687,6 +729,7 @@ func TestWriteLiveShareImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	meta.palette.groups = parseGroupColors(meta.GroupColors)
+	meta.palette.fallback = parseColorList(meta.FallbackGroupColors)
 	orig := readShareChartData
 	t.Cleanup(func() { readShareChartData = orig })
 	readShareChartData = func(ctx context.Context, name string) ([]byte, int64, error) {

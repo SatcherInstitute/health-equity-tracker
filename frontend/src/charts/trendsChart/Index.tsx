@@ -16,6 +16,7 @@ import { Axes } from './Axes'
 import { CircleChart } from './CircleChart'
 import { BASELINE_THRESHOLD_Y_AXIS_ZERO, CONFIG } from './constants'
 import { FilterLegend } from './FilterLegend'
+import { assignGroupColors, GroupColorProvider } from './groupColors'
 import { HoverCircles } from './HoverCircles'
 import {
   filterDataByGroup,
@@ -62,6 +63,10 @@ export function TrendsChart({
   const { groupLabel } = axisConfig ?? {}
 
   const allPossibleGroups = data.map(([group]) => group)
+  const groupColors = useMemo(
+    () => assignGroupColors(data.map(([group]) => group)),
+    [data],
+  )
 
   const defaultGroups: DemographicGroup[] = []
   const [selectedTrendGroups, setSelectedTrendGroups] =
@@ -204,108 +209,113 @@ export function TrendsChart({
     `chart-title-label-${axisConfig.type}-${isCompareCard ? '2' : '1'}`
 
   return (
-    <figure className='font-sans-text m-0 font-normal' ref={containerRef}>
-      <div className={isSkinny ? 'mb-5 ml-2' : 'mb-5 ml-12'}>
-        {isSm && (
-          <ChartTitle
-            id={chartTitleId}
-            title={chartTitle}
-            subtitle={chartSubTitle}
-          />
-        )}
-        {data && !(data.length === 1 && data[0][0] === ALL) && (
-          <FilterLegend
-            data={data}
-            selectedGroups={selectedTrendGroups}
-            handleClick={handleClick}
-            handleMinMaxClick={handleMinMaxClick}
-            groupLabel={groupLabel}
-            isSkinny={isSkinny}
-            chartWidth={width}
-            demographicType={demographicType}
-            legendId={`legend-filter-label-${axisConfig.type}-${
-              isCompareCard ? '2' : '1'
-            }`}
-          />
-        )}
-        {!isSm && (
-          <ChartTitle
-            id={chartTitleId}
-            title={chartTitle}
-            subtitle={chartSubTitle}
-          />
-        )}
-      </div>
-      <HetChartHoverTooltip x={tooltipPos?.x ?? null} y={tooltipPos?.y ?? null}>
-        {hoveredDate && (
-          <TrendsTooltip
-            data={filteredData}
-            axisConfig={axisConfig}
-            isSkinny={isSkinny}
-            selectedDate={hoveredDate}
-          />
-        )}
-      </HetChartHoverTooltip>
-      {filteredData && xScale && yScale && (
-        <svg
-          height={CONFIG.HEIGHT}
-          width={width}
-          onMouseMove={handleMousemove}
-          onMouseLeave={hideTooltip}
-          aria-labelledby={chartTitleId}
-        >
-          <Axes
-            data={filteredData}
-            xScale={xScale}
-            yScale={yScale}
-            width={width}
-            marginBottom={marginBottom}
-            marginLeft={marginLeft}
-            marginRight={marginRight}
-            axisConfig={axisConfig}
-            isSkinny={isSkinny}
-            yMin={yMin}
-          />
-          <LineChart
-            data={filteredData}
-            xScale={xScale}
-            yScale={yScale}
-            valuesArePct={axisConfig.type === 'pct_share'}
-            keepOnlyElectionYears={keepOnlyElectionYears}
-          />
-          <g
-            className='transition-transform duration-300 ease-linear'
-            style={{
-              transform: `translateX(${xScale(new Date(hoveredDate ?? ''))}px)`,
-              opacity: hoveredDate ? 1 : 0,
-            }}
-          >
-            <line
-              className='transition-opacity delay-300 duration-200 ease-linear'
-              y1={HEIGHT - marginBottom}
-              y2={MARGIN.top}
-              x1={0}
-              x2={0}
-            />
-            <HoverCircles
-              data={filteredData}
-              selectedDate={hoveredDate}
-              yScale={yScale}
-            />
-          </g>
-          {showUnknowns && (
-            <CircleChart
-              data={filterUnknownsByTimePeriod(unknown, dates)}
-              xScale={xScale}
-              width={width}
-              isSkinny={isSkinny}
-              groupLabel={groupLabel}
-              selectedDate={hoveredDate}
-              circleId={`${axisConfig.type}-${isCompareCard ? 'b' : 'a'}`}
+    <GroupColorProvider value={groupColors}>
+      <figure className='font-sans-text m-0 font-normal' ref={containerRef}>
+        <div className={isSkinny ? 'mb-5 ml-2' : 'mb-5 ml-12'}>
+          {isSm && (
+            <ChartTitle
+              id={chartTitleId}
+              title={chartTitle}
+              subtitle={chartSubTitle}
             />
           )}
-        </svg>
-      )}
-    </figure>
+          {data && !(data.length === 1 && data[0][0] === ALL) && (
+            <FilterLegend
+              data={data}
+              selectedGroups={selectedTrendGroups}
+              handleClick={handleClick}
+              handleMinMaxClick={handleMinMaxClick}
+              groupLabel={groupLabel}
+              isSkinny={isSkinny}
+              chartWidth={width}
+              demographicType={demographicType}
+              legendId={`legend-filter-label-${axisConfig.type}-${
+                isCompareCard ? '2' : '1'
+              }`}
+            />
+          )}
+          {!isSm && (
+            <ChartTitle
+              id={chartTitleId}
+              title={chartTitle}
+              subtitle={chartSubTitle}
+            />
+          )}
+        </div>
+        <HetChartHoverTooltip
+          x={tooltipPos?.x ?? null}
+          y={tooltipPos?.y ?? null}
+        >
+          {hoveredDate && (
+            <TrendsTooltip
+              data={filteredData}
+              axisConfig={axisConfig}
+              isSkinny={isSkinny}
+              selectedDate={hoveredDate}
+            />
+          )}
+        </HetChartHoverTooltip>
+        {filteredData && xScale && yScale && (
+          <svg
+            height={CONFIG.HEIGHT}
+            width={width}
+            onMouseMove={handleMousemove}
+            onMouseLeave={hideTooltip}
+            aria-labelledby={chartTitleId}
+          >
+            <Axes
+              data={filteredData}
+              xScale={xScale}
+              yScale={yScale}
+              width={width}
+              marginBottom={marginBottom}
+              marginLeft={marginLeft}
+              marginRight={marginRight}
+              axisConfig={axisConfig}
+              isSkinny={isSkinny}
+              yMin={yMin}
+            />
+            <LineChart
+              data={filteredData}
+              xScale={xScale}
+              yScale={yScale}
+              valuesArePct={axisConfig.type === 'pct_share'}
+              keepOnlyElectionYears={keepOnlyElectionYears}
+            />
+            <g
+              className='transition-transform duration-300 ease-linear'
+              style={{
+                transform: `translateX(${xScale(new Date(hoveredDate ?? ''))}px)`,
+                opacity: hoveredDate ? 1 : 0,
+              }}
+            >
+              <line
+                className='transition-opacity delay-300 duration-200 ease-linear'
+                y1={HEIGHT - marginBottom}
+                y2={MARGIN.top}
+                x1={0}
+                x2={0}
+              />
+              <HoverCircles
+                data={filteredData}
+                selectedDate={hoveredDate}
+                yScale={yScale}
+              />
+            </g>
+            {showUnknowns && (
+              <CircleChart
+                data={filterUnknownsByTimePeriod(unknown, dates)}
+                xScale={xScale}
+                width={width}
+                isSkinny={isSkinny}
+                groupLabel={groupLabel}
+                selectedDate={hoveredDate}
+                circleId={`${axisConfig.type}-${isCompareCard ? 'b' : 'a'}`}
+              />
+            )}
+          </svg>
+        )}
+      </figure>
+    </GroupColorProvider>
   )
 }

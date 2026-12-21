@@ -11,6 +11,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,6 +53,8 @@ type sharePalette struct {
 	timePastel, altDark, timeYellow, exploreBg color.RGBA
 	// The trends chart's line colors, by group.
 	groups map[string]color.RGBA
+	// The colors for a group with none of its own, in the order the app hands them out.
+	fallback []color.RGBA
 }
 
 func parseHexColor(s string) (color.RGBA, bool) {
@@ -75,15 +78,71 @@ func parseGroupColors(hexes map[string]string) map[string]color.RGBA {
 	return out
 }
 
-// lineColor is a group's line color in the app's trends chart.
-func (p sharePalette) lineColor(line shareLine) color.RGBA {
-	if c, ok := p.groups[line.colorKey]; ok {
-		return c
+// parseColorList skips a color it can't read.
+func parseColorList(hexes []string) []color.RGBA {
+	var out []color.RGBA
+	for _, hex := range hexes {
+		if c, ok := parseHexColor(hex); ok {
+			out = append(out, c)
+		}
 	}
-	if line.isAll {
-		return p.timeYellow
+	return out
+}
+
+// lineColors is each line's color in the app's trends chart, in the order of
+// lines, which must be every line the chart has: an unmapped group's color
+// depends on the others. A mapped group keeps its color. The unmapped groups,
+// in name order, take the fallback colors the mapped groups aren't using, so
+// no two lines share a color until the fallbacks run out. This is
+// assignGroupColors in frontend/src/charts/trendsChart/groupColors.ts; keep
+// the two in step (TestLineColors and groupColors.test.ts share a scenario).
+// With no fallback colors, an unmapped group is the neutral color.
+func (p sharePalette) lineColors(lines []shareLine) []color.RGBA {
+	out := make([]color.RGBA, len(lines))
+	used := map[color.RGBA]bool{}
+	unmapped := map[string]bool{}
+	for i, line := range lines {
+		if c, ok := p.groups[line.colorKey]; ok {
+			out[i] = c
+		} else if line.isAll {
+			out[i] = p.timeYellow
+		} else {
+			unmapped[line.colorKey] = true
+			continue
+		}
+		used[out[i]] = true
 	}
-	return p.altDark
+	if len(unmapped) == 0 {
+		return out
+	}
+
+	pool := make([]color.RGBA, 0, len(p.fallback))
+	for _, c := range p.fallback {
+		if !used[c] {
+			pool = append(pool, c)
+		}
+	}
+	if len(pool) == 0 {
+		pool = p.fallback
+	}
+	byKey := map[string]color.RGBA{}
+	keys := make([]string, 0, len(unmapped))
+	for key := range unmapped {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for i, key := range keys {
+		byKey[key] = p.altDark
+		if len(pool) > 0 {
+			byKey[key] = pool[i%len(pool)]
+		}
+	}
+	for i, line := range lines {
+		if _, ok := p.groups[line.colorKey]; !ok && !line.isAll {
+			out[i] = byKey[line.colorKey]
+		}
+	}
+	return out
 }
 
 func newSharePalette(tokens map[string]string) (sharePalette, error) {
@@ -509,6 +568,7 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 	titleBase := inner.Min.Y + int(titleSize*0.8)
 	drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, titleLines[0])
 
+	lineColors := pal.lineColors(chart.lines)
 	lines := chart.lines
 	more := 0
 	if len(lines) > shareLegendItems {
@@ -531,7 +591,7 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 	for i, line := range lines {
 		x := inner.Min.X + (i%2)*colW
 		mid := legendTop + (i/2)*legendRowH + legendRowH/2
-		fillRect(img, image.Rect(x, mid-2, x+swatchW, mid+2), pal.lineColor(line))
+		fillRect(img, image.Rect(x, mid-2, x+swatchW, mid+2), lineColors[i])
 		label := truncateToWidth(labelFace, line.label, colW-swatchW-20)
 		drawText(img, labelFace, pal.altBlack, x+swatchW+8, mid+7, label)
 	}
@@ -572,18 +632,19 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 		return [2]float32{float32(x), float32(y)}
 	}
 
-	ordered := make([]shareLine, 0, len(lines))
-	for _, line := range lines {
+	ordered := make([]int, 0, len(lines))
+	for i, line := range lines {
 		if !line.isAll {
-			ordered = append(ordered, line)
+			ordered = append(ordered, i)
 		}
 	}
-	for _, line := range lines {
+	for i, line := range lines {
 		if line.isAll {
-			ordered = append(ordered, line)
+			ordered = append(ordered, i)
 		}
 	}
-	for _, line := range ordered {
+	for _, idx := range ordered {
+		line := lines[idx]
 		z := vector.NewRasterizer(panel.Dx(), panel.Dy())
 		offset := [2]float32{float32(panel.Min.X), float32(panel.Min.Y)}
 		var run [][2]float32
@@ -601,7 +662,7 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 		flush()
 		end := at(line.points[len(line.points)-1])
 		addPolygon(z, circle(end, shareLineDot), offset)
-		z.Draw(img, panel, &image.Uniform{pal.lineColor(line)}, image.Point{})
+		z.Draw(img, panel, &image.Uniform{lineColors[idx]}, image.Point{})
 	}
 }
 
