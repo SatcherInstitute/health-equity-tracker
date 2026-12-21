@@ -9,7 +9,10 @@ import (
 	"image/color"
 	"image/png"
 	"log"
+	"math"
 	"net/http"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,6 +52,90 @@ const (
 type sharePalette struct {
 	altGreen, darkGreen, altBlack, altWhite, footer, groupGreen,
 	timePastel, altDark, timeYellow, exploreBg color.RGBA
+	// The trends chart's line colors, by group.
+	groups map[string]color.RGBA
+	// The colors for a group with none of its own, in the order the app hands them out.
+	fallback []color.RGBA
+}
+
+func parseHexColor(s string) (color.RGBA, bool) {
+	hex := strings.TrimPrefix(s, "#")
+	v, err := strconv.ParseUint(hex, 16, 32)
+	if len(hex) != 6 || err != nil {
+		return color.RGBA{}, false
+	}
+	return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 0xff}, true
+}
+
+// parseGroupColors skips a color it can't read; that group's line falls back
+// to a neutral color.
+func parseGroupColors(hexes map[string]string) map[string]color.RGBA {
+	out := map[string]color.RGBA{}
+	for group, hex := range hexes {
+		if c, ok := parseHexColor(hex); ok {
+			out[group] = c
+		}
+	}
+	return out
+}
+
+// parseColorList skips a color it can't read.
+func parseColorList(hexes []string) []color.RGBA {
+	var out []color.RGBA
+	for _, hex := range hexes {
+		if c, ok := parseHexColor(hex); ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// lineColors is each line's color in the app's trends chart, in the order of
+// lines, which must be every line the chart has: an unmapped group's color
+// depends on the others. A mapped group keeps its color. The unmapped groups,
+// in name order, take the fallback colors the mapped groups aren't using, so
+// no two lines share a color until the fallbacks run out. This is
+// assignGroupColors in frontend/src/charts/trendsChart/groupColors.ts; keep
+// the two in step (TestLineColors and groupColors.test.ts share a scenario).
+// With no fallback colors, an unmapped group is the neutral color.
+func (p sharePalette) lineColors(lines []shareLine) []color.RGBA {
+	assigned := map[string]color.RGBA{}
+	used := map[color.RGBA]bool{}
+	var unmapped []string
+	for _, line := range lines {
+		c, ok := p.groups[line.colorKey]
+		if !ok && line.isAll {
+			c, ok = p.timeYellow, true
+		}
+		if ok {
+			assigned[line.colorKey], used[c] = c, true
+		} else if !slices.Contains(unmapped, line.colorKey) {
+			unmapped = append(unmapped, line.colorKey)
+		}
+	}
+
+	var pool []color.RGBA
+	for _, c := range p.fallback {
+		if !used[c] {
+			pool = append(pool, c)
+		}
+	}
+	if len(pool) == 0 {
+		pool = p.fallback
+	}
+	sort.Strings(unmapped)
+	for i, key := range unmapped {
+		assigned[key] = p.altDark
+		if len(pool) > 0 {
+			assigned[key] = pool[i%len(pool)]
+		}
+	}
+
+	out := make([]color.RGBA, len(lines))
+	for i, line := range lines {
+		out[i] = assigned[line.colorKey]
+	}
+	return out
 }
 
 func newSharePalette(tokens map[string]string) (sharePalette, error) {
@@ -65,12 +152,11 @@ func newSharePalette(tokens map[string]string) (sharePalette, error) {
 		"timeYellow":      &p.timeYellow,
 		"exploreBgColor":  &p.exploreBg,
 	} {
-		hex := strings.TrimPrefix(tokens[name], "#")
-		v, err := strconv.ParseUint(hex, 16, 32)
-		if len(hex) != 6 || err != nil {
+		c, ok := parseHexColor(tokens[name])
+		if !ok {
 			return p, fmt.Errorf("color token %s: %q is not a 6-digit hex color", name, tokens[name])
 		}
-		*dst = color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 0xff}
+		*dst = c
 	}
 	return p, nil
 }
@@ -292,7 +378,12 @@ func renderShareImage(report shareReport, chart *shareChartData, pal sharePalett
 	}
 
 	if chart != nil {
-		drawShareChart(img, assets, pal, chart, image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18))
+		panel := image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18)
+		if chart.lines != nil {
+			drawShareTrends(img, assets, pal, chart, panel)
+		} else {
+			drawShareChart(img, assets, pal, chart, panel)
+		}
 	}
 
 	// Footer: domain on the left, partner mark on the right.
@@ -342,7 +433,7 @@ func truncateToWidth(face font.Face, text string, maxWidth int) string {
 const (
 	// shareChartFullRows is how many bars a long chart shows in full before
 	// the faded one.
-	shareChartFullRows = 5
+	shareChartFullRows = 4
 	// shareBarRadius rounds the bar ends. The app uses 4px on bars about 48px
 	// tall; previews show this image at about half size, so it is a little
 	// larger here to read the same.
@@ -445,6 +536,215 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 		fadeTop := rowsTop + shareChartFullRows*rowH - rowH/2
 		fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, rowsTop+n*rowH), pal.exploreBg)
 	}
+}
+
+const (
+	// shareLegendItems is how many groups the line chart's legend names; a
+	// longer chart names shareLegendFullItems in full, fades out the next row,
+	// and notes the rest.
+	shareLegendItems     = 6
+	shareLegendFullItems = 4
+	shareLineWidth       = 4
+	shareLineDot         = 6
+)
+
+// drawnShareLines is the lines the trends image draws: every line when the
+// legend holds them all, else the first shareLegendItems, with how many the
+// app shows beyond the ones named in full.
+func drawnShareLines(lines []shareLine) (drawn []shareLine, more int) {
+	if len(lines) <= shareLegendItems {
+		return lines, 0
+	}
+	return lines[:shareLegendItems], len(lines) - shareLegendFullItems
+}
+
+// drawableTrends reports whether the lines the image draws show a trend: at
+// least two groups besides All, across at least two time periods.
+func drawableTrends(lines []shareLine) bool {
+	drawn, _ := drawnShareLines(lines)
+	groups, times := 0, map[float64]bool{}
+	for _, line := range drawn {
+		if !line.isAll {
+			groups++
+		}
+		for _, p := range line.points {
+			times[p.x] = true
+		}
+	}
+	return groups >= shareChartMinGroups && len(times) >= 2
+}
+
+// drawShareTrends draws the rates over time card's teaser: one line per
+// group in the app's trends chart colors, with no axes or values, and a
+// legend naming each line. All is drawn last so the reference line sits on
+// top. A chart with more groups than the legend holds draws the first ones,
+// fades out the legend's last row, and notes how many more the app shows.
+func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
+	fillRect(img, panel, pal.exploreBg)
+	pad := 24
+	inner := image.Rect(panel.Min.X+pad, panel.Min.Y+pad, panel.Max.X-pad, panel.Max.Y-pad)
+
+	titleFace, titleLines, titleSize := fitText(assets.bold, upperFirst(chart.label)+" over time", []float64{24, 22, 20}, inner.Dx(), 1)
+	defer titleFace.Close()
+	titleBase := inner.Min.Y + int(titleSize*0.8)
+	drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, titleLines[0])
+
+	// Colors come from every line, since an unmapped group's color depends on
+	// the others, even those the image leaves out.
+	lineColors := pal.lineColors(chart.lines)
+	lines, more := drawnShareLines(chart.lines)
+
+	// Legend: two columns under the plot. A long one fades out its last row
+	// into a note of how many groups the app shows beyond it, as the bar
+	// chart does.
+	labelFace := newFace(assets.medium, 20)
+	defer labelFace.Close()
+	legendRowH := 30
+	legendRows := (len(lines) + 1) / 2
+	legendBottom := inner.Max.Y
+	if more > 0 {
+		moreFace := newFace(assets.bold, 20)
+		defer moreFace.Close()
+		moreText := "+" + strconv.Itoa(more) + " more groups"
+		moreW := font.MeasureString(moreFace, moreText).Ceil()
+		drawText(img, moreFace, pal.altGreen, inner.Min.X+(inner.Dx()-moreW)/2, inner.Max.Y-2, moreText)
+		legendBottom -= legendRowH
+	}
+	legendTop := legendBottom - legendRows*legendRowH
+	colW := inner.Dx() / 2
+	swatchW := 22
+	for i, line := range lines {
+		x := inner.Min.X + (i%2)*colW
+		mid := legendTop + (i/2)*legendRowH + legendRowH/2
+		fillRect(img, image.Rect(x, mid-2, x+swatchW, mid+2), lineColors[i])
+		label := truncateToWidth(labelFace, line.label, colW-swatchW-20)
+		drawText(img, labelFace, pal.altBlack, x+swatchW+8, mid+7, label)
+	}
+	if more > 0 {
+		fadeTop := legendTop + shareLegendFullItems/2*legendRowH
+		fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, legendBottom), pal.exploreBg)
+	}
+
+	// Plot: the time span across, and the app's y range (from zero, or just
+	// under the lowest value when that is well above zero).
+	plot := image.Rect(inner.Min.X+shareLineDot, titleBase+24, inner.Max.X-shareLineDot, legendTop-20)
+	minX, maxX := math.Inf(1), math.Inf(-1)
+	minY, maxY := math.Inf(1), math.Inf(-1)
+	for _, line := range lines {
+		for _, p := range line.points {
+			minX, maxX = min(minX, p.x), max(maxX, p.x)
+			minY, maxY = min(minY, p.y), max(maxY, p.y)
+		}
+	}
+	yMin := min(minY, 0)
+	if minY > shareTrendsBaselineThreshold {
+		yMin = minY - shareTrendsBaselineBuffer
+	}
+	if maxX == minX {
+		return
+	}
+	if maxY == yMin {
+		// Every value is the same (often all zero): flat lines along the bottom.
+		maxY = yMin + 1
+	}
+	at := func(p sharePoint) [2]float32 {
+		x := float64(plot.Min.X) + (p.x-minX)/(maxX-minX)*float64(plot.Dx())
+		y := float64(plot.Max.Y) - (p.y-yMin)/(maxY-yMin)*float64(plot.Dy())
+		return [2]float32{float32(x), float32(y)}
+	}
+
+	ordered := make([]int, 0, len(lines))
+	for i, line := range lines {
+		if !line.isAll {
+			ordered = append(ordered, i)
+		}
+	}
+	for i, line := range lines {
+		if line.isAll {
+			ordered = append(ordered, i)
+		}
+	}
+	for _, idx := range ordered {
+		line := lines[idx]
+		z := vector.NewRasterizer(panel.Dx(), panel.Dy())
+		offset := [2]float32{float32(panel.Min.X), float32(panel.Min.Y)}
+		var run [][2]float32
+		flush := func() {
+			strokePolyline(z, run, shareLineWidth, offset)
+			run = run[:0]
+		}
+		for i, p := range line.points {
+			// A gap in the series breaks the line, as in the app.
+			if i > 0 && p.x-line.points[i-1].x > chart.maxGap+1e-9 {
+				flush()
+			}
+			run = append(run, at(p))
+		}
+		flush()
+		end := at(line.points[len(line.points)-1])
+		addPolygon(z, circle(end, shareLineDot), offset)
+		z.Draw(img, panel, &image.Uniform{lineColors[idx]}, image.Point{})
+	}
+}
+
+// The trends chart's y range starts just under the lowest value when that
+// value is well above zero (BASELINE_THRESHOLD_Y_AXIS_ZERO in the app).
+const (
+	shareTrendsBaselineThreshold = 5
+	shareTrendsBaselineBuffer    = 2
+)
+
+// strokePolyline adds a round-jointed line through pts to z. Every shape is
+// added with the same winding, so overlaps fill rather than cancel.
+func strokePolyline(z *vector.Rasterizer, pts [][2]float32, width float32, offset [2]float32) {
+	r := width / 2
+	for i, p := range pts {
+		addPolygon(z, circle(p, r), offset)
+		if i == 0 {
+			continue
+		}
+		q := pts[i-1]
+		dx, dy := p[0]-q[0], p[1]-q[1]
+		length := float32(math.Hypot(float64(dx), float64(dy)))
+		if length == 0 {
+			continue
+		}
+		nx, ny := -dy/length*r, dx/length*r
+		addPolygon(z, [][2]float32{
+			{q[0] + nx, q[1] + ny}, {p[0] + nx, p[1] + ny},
+			{p[0] - nx, p[1] - ny}, {q[0] - nx, q[1] - ny},
+		}, offset)
+	}
+}
+
+func circle(c [2]float32, r float32) [][2]float32 {
+	const sides = 24
+	pts := make([][2]float32, sides)
+	for i := range pts {
+		a := 2 * math.Pi * float64(i) / sides
+		pts[i] = [2]float32{c[0] + r*float32(math.Cos(a)), c[1] + r*float32(math.Sin(a))}
+	}
+	return pts
+}
+
+// addPolygon adds pts to z, relative to offset, always clockwise on screen.
+func addPolygon(z *vector.Rasterizer, pts [][2]float32, offset [2]float32) {
+	area := float32(0)
+	for i, p := range pts {
+		q := pts[(i+1)%len(pts)]
+		area += p[0]*q[1] - q[0]*p[1]
+	}
+	at := func(i int) (float32, float32) {
+		if area < 0 {
+			i = len(pts) - 1 - i
+		}
+		return pts[i][0] - offset[0], pts[i][1] - offset[1]
+	}
+	z.MoveTo(at(0))
+	for i := 1; i < len(pts); i++ {
+		z.LineTo(at(i))
+	}
+	z.ClosePath()
 }
 
 var shareImageCache = newByteCache(32*1024*1024, shareImageMaxAge)

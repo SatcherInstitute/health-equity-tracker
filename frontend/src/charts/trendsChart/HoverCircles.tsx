@@ -12,7 +12,7 @@
 import type { DemographicGroup } from '../../data/utils/Constants'
 import { colors } from '../../styles/tokens/colors'
 /* Helpers */
-import { COLORS as C } from './constants'
+import { useGroupColor } from './groupColors'
 /* Constants */
 import { getAmountsByDate } from './helpers'
 import type { TrendsData, YScale } from './types'
@@ -30,6 +30,7 @@ export function HoverCircles({
   yScale,
   selectedDate,
 }: HoverCirclesProps) {
+  const groupColor = useGroupColor()
   return (
     <g>
       {/* iterate over data and draw circle for each group */}
@@ -50,7 +51,7 @@ export function HoverCircles({
                     transform={`translate(0,${
                       yScale(getAmountsByDate(d, selectedDate)) ?? 0
                     })`}
-                    fill={C(group)}
+                    fill={groupColor(group)}
                     stroke={colors.altWhite}
                   />
                 </>

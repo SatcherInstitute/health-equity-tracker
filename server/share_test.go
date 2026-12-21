@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"image/png"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -28,7 +32,8 @@ const testShareMeta = `{
     }},
     "hiv_prevalence": {"name": "HIV prevalence", "topic": "hiv"},
     "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv", "charts": {
-      "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC"},
+      "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC",
+        "trends": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "exclude": ["Unknown", "Not Hispanic or Latino"]}},
       "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown"], "source": "CDC"}
     }},
     "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women",
@@ -43,6 +48,8 @@ const testShareMeta = `{
   "places": {"00": "the United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
   "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"},
   "groupShortLabels": {"Black or African American (NH)": "Black (NH)", "Hispanic or Latino": "Hisp/Lat", "White (NH)": "White (NH)", "Asian (NH)": "Asian (NH)"},
+  "groupColors": {"All": "#fcb431", "Black or African American (NH)": "#a5cdc0", "Hispanic or Latino": "#b0619d"},
+  "fallbackGroupColors": ["#00bcd4", "#547d6b", "#e9628b"],
   "defaultDemographic": "race_and_ethnicity",
   "colors": {"altGreen": "#0b5240", "darkGreen": "#083f31", "altBlack": "#383838", "altWhite": "#fefefe", "footerColor": "#edf3f0", "groupGreen": "#7db640", "timePastelGreen": "#547d6b", "altDark": "#5f6368", "timeYellow": "#fcb431", "exploreBgColor": "#f1f4f8"}
 }`
@@ -71,6 +78,20 @@ var testShareObjects = map[string]string{
 {"state_fips":"00","race_and_ethnicity":"Unrepresented race (NH)","hiv_diagnoses_per_100k":3.0}
 {"state_fips":"00","race_and_ethnicity":"Indigenous (NH)","hiv_diagnoses_per_100k":null}
 {"state_fips":"00","race_and_ethnicity":"All","hiv_diagnoses_per_100k":12.7}
+`,
+	// 2021 is missing for Hispanic or Latino, so its line breaks there.
+	"cdc_hiv_data-race_and_ethnicity_national_historical.json": `{"state_fips":"00","time_period":"2019","race_and_ethnicity":"All","hiv_diagnoses_per_100k":13.2}
+{"state_fips":"00","time_period":"2020","race_and_ethnicity":"All","hiv_diagnoses_per_100k":11.1}
+{"state_fips":"00","time_period":"2021","race_and_ethnicity":"All","hiv_diagnoses_per_100k":12.7}
+{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":42.0}
+{"state_fips":"00","time_period":"2021","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":40.1}
+{"state_fips":"00","time_period":"2020","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":36.5}
+{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":21.0}
+{"state_fips":"00","time_period":"2022","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":20.4}
+{"state_fips":"00","time_period":"2020","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":null}
+{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Unknown","hiv_diagnoses_per_100k":3.0}
+{"state_fips":"00","time_period":"2019","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":5.0}
+{"state_fips":"00","time_period":"2020","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":4.8}
 `,
 	"cdc_hiv_data-sex_county_current-13.json": `{"county_fips":"13089","sex":"Male","hiv_diagnoses_per_100k":70.0}
 {"county_fips":"13121","sex":"Female","hiv_diagnoses_per_100k":19.1}
@@ -170,6 +191,22 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			// share image of its own keeps the rate bar chart's image.
 			name:   "card without its own share image keeps the bar chart",
 			target: "/exploredata?mls=1.diabetes-3.13&demo=sex&card=rate-map",
+			title:  "Diabetes by sex in Georgia",
+			imageParams: url.Values{
+				"mls": {"1.diabetes-3.13"}, "dt1": {"diabetes"}, "demo": {"sex"}, "v": {shareImageVersion},
+			},
+		},
+		{
+			name:   "the rates over time card gets its own image",
+			target: "/exploredata?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=rates-over-time",
+			title:  "New HIV diagnoses by race/ethnicity in the United States",
+			imageParams: url.Values{
+				"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "demo": {"race_and_ethnicity"}, "card": {"rates-over-time"}, "v": {shareImageVersion},
+			},
+		},
+		{
+			name:   "the rates over time card without a series keeps the bar chart",
+			target: "/exploredata?mls=1.diabetes-3.13&demo=sex&card=rates-over-time",
 			title:  "Diabetes by sex in Georgia",
 			imageParams: url.Values{
 				"mls": {"1.diabetes-3.13"}, "dt1": {"diabetes"}, "demo": {"sex"}, "v": {shareImageVersion},
@@ -356,6 +393,109 @@ func TestShareImage(t *testing.T) {
 	}
 }
 
+func TestShareImageDrawsTrends(t *testing.T) {
+	// Runs drawShareTrends in CI: the sample tests that also draw it skip without env vars.
+	useTestShareObjects(t)
+	rr := httptest.NewRecorder()
+	shareImageHandler(writeShareSite(t, true)).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, shareImagePath+"?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=rates-over-time", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	if cc := rr.Header().Get("Cache-Control"); cc != "public, max-age=86400" {
+		t.Errorf("Cache-Control %q; the trend data didn't load", cc)
+	}
+	img, err := png.Decode(bytes.NewReader(rr.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if b := img.Bounds(); b.Dx() != shareImageWidth || b.Dy() != shareImageHeight {
+		t.Errorf("size %dx%d", b.Dx(), b.Dy())
+	}
+}
+
+// Mirrors "gives unmapped groups distinct fallback colors" in groupColors.test.ts:
+// Female's mapped color is the first fallback color, so the unmapped groups
+// take the second and third, in name order.
+func TestLineColors(t *testing.T) {
+	first, second, third := color.RGBA{0x11, 0x11, 0x11, 0xff}, color.RGBA{0x22, 0x22, 0x22, 0xff}, color.RGBA{0x33, 0x33, 0x33, 0xff}
+	neutral, yellow := color.RGBA{0x5f, 0x63, 0x68, 0xff}, color.RGBA{0xfc, 0xb4, 0x31, 0xff}
+	pal := sharePalette{
+		altDark: neutral, timeYellow: yellow,
+		groups:   map[string]color.RGBA{"Female": first},
+		fallback: []color.RGBA{first, second, third},
+	}
+	line := func(key string) shareLine { return shareLine{colorKey: key} }
+
+	got := pal.lineColors([]shareLine{line("Zebra"), line("Female"), line("Apple"), {colorKey: "All", isAll: true}})
+	want := []color.RGBA{third, first, second, yellow}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("line %d: got %v, want %v", i, got[i], want[i])
+		}
+	}
+
+	// The order of the lines doesn't change a group's color.
+	flipped := pal.lineColors([]shareLine{line("Apple"), line("Female"), line("Zebra")})
+	if flipped[0] != second || flipped[2] != third {
+		t.Errorf("flipped order: got %v", flipped)
+	}
+
+	// Colors repeat only after the fallbacks run out.
+	many := pal.lineColors([]shareLine{line("a"), line("b"), line("c"), line("d"), line("Female")})
+	if many[0] != second || many[1] != third || many[2] != second || many[3] != third {
+		t.Errorf("past the fallbacks: got %v", many)
+	}
+
+	// With no fallback colors an unmapped group is the neutral color.
+	pal.fallback = nil
+	if c := pal.lineColors([]shareLine{line("Zebra")})[0]; c != neutral {
+		t.Errorf("no fallbacks: got %v, want neutral", c)
+	}
+}
+
+// The image checks for a trend on the lines it draws: past the legend's
+// limit, the lines it leaves out can't supply the second time period.
+func TestAgeStartOrdersUnderBucketsFirst(t *testing.T) {
+	labels := []string{"65+", "20-24", "<20", "25-29"}
+	sort.SliceStable(labels, func(i, j int) bool { return ageStart(labels[i]) < ageStart(labels[j]) })
+	if want := []string{"<20", "20-24", "25-29", "65+"}; !slices.Equal(labels, want) {
+		t.Errorf("got %v, want %v", labels, want)
+	}
+}
+
+func TestDrawableTrends(t *testing.T) {
+	line := func(xs ...float64) shareLine {
+		l := shareLine{}
+		for _, x := range xs {
+			l.points = append(l.points, sharePoint{x, 1})
+		}
+		return l
+	}
+	if !drawableTrends([]shareLine{line(2020), line(2021)}) {
+		t.Error("two groups across two periods should draw")
+	}
+	if drawableTrends([]shareLine{line(2020), line(2020)}) {
+		t.Error("one period should not draw")
+	}
+	if drawableTrends([]shareLine{{isAll: true, points: []sharePoint{{2020, 1}, {2021, 1}}}, line(2020, 2021)}) {
+		t.Error("one group besides All should not draw")
+	}
+
+	// A legend past its limit: every drawn line is in 2020, and only the two
+	// left out reach 2021.
+	var lines []shareLine
+	for range shareLegendItems {
+		lines = append(lines, line(2020))
+	}
+	lines = append(lines, line(2020, 2021), line(2020, 2021))
+	if drawn, more := drawnShareLines(lines); len(drawn) != shareLegendItems || more != len(lines)-shareLegendFullItems {
+		t.Fatalf("drawn %d, more %d", len(drawn), more)
+	}
+	if drawableTrends(lines) {
+		t.Error("a trend only in the groups left out should not draw")
+	}
+}
+
 func TestShareImageWithoutItsDataIsNotCached(t *testing.T) {
 	// The diabetes county file isn't in the fixtures, so the chart read fails.
 	// The headline card is served, but nobody downstream may keep it.
@@ -443,9 +583,13 @@ func TestWriteShareImageSamples(t *testing.T) {
 		"chart-sex":     {shareReport{headline: "New HIV diagnoses", subhead: "by sex in Fulton County, Georgia"}, sexChart},
 		"chart-age":     {shareReport{headline: "Diabetes", subhead: "by age in Georgia"}, ageChart},
 		"chart-longest": {shareReport{headline: "Adherence to renin angiotensin system antagonists", subhead: "by race/ethnicity in Southeast Fairbanks Census Area, Alaska"}, raceChart},
+		"trends-race":   {shareReport{headline: "HIV prevalence", subhead: "by race/ethnicity in the United States"}, trendsChart(10)},
+		"trends-sex":    {shareReport{headline: "New HIV diagnoses", subhead: "by sex in Fulton County, Georgia"}, trendsChart(3)},
 	}
 	for name, sample := range samples {
-		data, err := renderShareImage(sample.report, sample.chart, testPalette(t))
+		pal := testPalette(t)
+		pal.groups = parseGroupColors(sampleGroupColors)
+		data, err := renderShareImage(sample.report, sample.chart, pal)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -453,6 +597,35 @@ func TestWriteShareImageSamples(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// The app's trends colors for the sample groups.
+var sampleGroupColors = map[string]string{
+	"All": "#fcb431", "g1": "#a5cdc0", "g2": "#b0619d", "g3": "#00bcd4", "g4": "#547d6b",
+	"g5": "#e9628b", "g6": "#ad3d4f", "g7": "#ef7d45", "g8": "#255792", "g9": "#383838",
+}
+
+// trendsChart is a sample line chart of n series, All first, with a gap.
+func trendsChart(n int) *shareChartData {
+	chart := &shareChartData{label: "HIV prevalence per 100k", source: "Source: CDC", maxGap: 1}
+	var lines []shareLine
+	for i := range n {
+		line := shareLine{label: fmt.Sprintf("Group %d (NH)", i), colorKey: fmt.Sprintf("g%d", i)}
+		if i == 0 {
+			line = shareLine{label: "All", colorKey: "All", isAll: true}
+		}
+		base := 1200.0 / float64(i+1)
+		for year := 2008; year <= 2021; year++ {
+			if i == 2 && year == 2014 {
+				continue
+			}
+			trend := 1 - 0.02*float64(year-2008)*float64(i%3)
+			line.points = append(line.points, sharePoint{float64(year), base*trend + 40*math.Sin(float64(year+i))})
+		}
+		lines = append(lines, line)
+	}
+	chart.lines = lines
+	return chart
 }
 
 func TestLoadShareChart(t *testing.T) {
@@ -521,6 +694,44 @@ func TestLoadShareChart(t *testing.T) {
 		}
 	})
 
+	t.Run("rates over time draws a line per group", func(t *testing.T) {
+		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {"rates-over-time"}})
+		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		if err != nil || chart == nil || chart.lines == nil {
+			t.Fatalf("chart=%+v err=%v", chart, err)
+		}
+		var got []string
+		for _, l := range chart.lines {
+			var xs []string
+			for _, p := range l.points {
+				xs = append(xs, fmt.Sprint(p.x))
+			}
+			got = append(got, l.label+" "+strings.Join(xs, "/"))
+		}
+		// All first, then by latest value; points in time order; excluded
+		// groups and missing values dropped.
+		want := "All 2019/2020/2021, Black (NH) 2019/2020/2021, Hisp/Lat 2019/2022, White (NH) 2019/2020"
+		if strings.Join(got, ", ") != want {
+			t.Errorf("lines:\n got %s\nwant %s", strings.Join(got, ", "), want)
+		}
+		if chart.maxGap != 1 {
+			t.Errorf("maxGap = %v", chart.maxGap)
+		}
+	})
+
+	t.Run("time periods read as years", func(t *testing.T) {
+		for in, want := range map[any]float64{"2019": 2019, "2020-07": 2020.5, 2016.0: 2016} {
+			if got, ok := timePeriodYears(in); !ok || got != want {
+				t.Errorf("timePeriodYears(%v) = %v, %v", in, got, ok)
+			}
+		}
+		for _, in := range []any{"", "20x9", "2020-13", nil} {
+			if _, ok := timePeriodYears(in); ok {
+				t.Errorf("timePeriodYears(%v) should fail", in)
+			}
+		}
+	})
+
 	t.Run("compare reports and unrecorded breakdowns draw no chart", func(t *testing.T) {
 		for _, q := range []url.Values{
 			{"mls": {"1.hiv-3.13-5.06"}, "mlp": {"comparegeos"}, "dt1": {"hiv_diagnoses"}},
@@ -562,6 +773,8 @@ func TestWriteLiveShareImages(t *testing.T) {
 	if meta.palette, err = newSharePalette(meta.Colors); err != nil {
 		t.Fatal(err)
 	}
+	meta.palette.groups = parseGroupColors(meta.GroupColors)
+	meta.palette.fallback = parseColorList(meta.FallbackGroupColors)
 	orig := readShareChartData
 	t.Cleanup(func() { readShareChartData = orig })
 	readShareChartData = func(ctx context.Context, name string) ([]byte, int64, error) {
@@ -610,7 +823,7 @@ func TestWriteLiveShareImages(t *testing.T) {
 			t.Fatal(err)
 		}
 		if chart != nil {
-			t.Logf("%s: %s (%d bars, %s)", query, report.title(), len(chart.bars), chart.source)
+			t.Logf("%s: %s (%d bars, %d lines, %s)", query, report.title(), len(chart.bars), len(chart.lines), chart.source)
 		} else {
 			t.Logf("%s: %s (no chart)", query, report.title())
 		}

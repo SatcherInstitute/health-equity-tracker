@@ -61,13 +61,16 @@ export const CAWP_DATA_TYPES: DataTypeId[] = [
   'women_state_executives',
 ]
 
+// CAWP's own name for Indigenous women's race group.
+export const CAWP_AIANNH = 'Native American, Alaska Native, & Native Hawaiian'
+
 export function getWomenRaceLabel(
   raceLabel: RaceAndEthnicityGroup,
 ): RaceAndEthnicityGroup {
   switch (raceLabel) {
     case 'American Indian, Alaska Native, Asian & Pacific Islander':
       return AIAN_API_W
-    case 'Native American, Alaska Native, & Native Hawaiian':
+    case CAWP_AIANNH:
       return AIANNH_W
     case MULTI:
       return MULTI_W

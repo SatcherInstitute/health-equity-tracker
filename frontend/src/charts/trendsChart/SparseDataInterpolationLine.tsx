@@ -1,6 +1,6 @@
 import { UNKNOWN_W } from '../../data/utils/Constants'
 import { colors } from '../../styles/tokens/colors'
-import { COLORS as C } from './constants'
+import { useGroupColor } from './groupColors'
 import { createLineGenerator } from './helpers'
 import StyledPath from './StyledPath'
 import type { XScale, YScale } from './types'
@@ -20,9 +20,10 @@ export default function SparseDataInterpolationLine({
   xScale,
   yScale,
 }: SparseDataInterpolationLineProps) {
+  const groupColor = useGroupColor()
   const isUnknown = group === UNKNOWN_W
   const lineGen = createLineGenerator(xScale, yScale)
-  const color = C(group)
+  const color = groupColor(group)
 
   if (segments.length <= 1) return null
 

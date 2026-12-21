@@ -1,5 +1,5 @@
 import { UNKNOWN_W } from '../../data/utils/Constants'
-import { COLORS as C } from './constants'
+import { useGroupColor } from './groupColors'
 import {
   createLineGenerator,
   getGroupAccessibilityDescription,
@@ -27,6 +27,7 @@ export default function GroupLine({
   valuesArePct,
   keepOnlyElectionYears,
 }: GroupLineProps) {
+  const groupColor = useGroupColor()
   const validData = data.filter(
     ([date, amount]) => date != null && amount != null,
   )
@@ -39,7 +40,7 @@ export default function GroupLine({
   )
   const shouldShowDots = hasDataGaps(segments)
   const lineGen = createLineGenerator(xScale, yScale)
-  const color = C(group)
+  const color = groupColor(group)
 
   const a11yDescription = getGroupAccessibilityDescription(
     group,

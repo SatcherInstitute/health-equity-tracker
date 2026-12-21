@@ -30,6 +30,20 @@ type shareChartSpec struct {
 	// men) only: what the dataset's All row is, e.g. "All Black Men". It is
 	// the subgroup's own total, not the general population's.
 	AllLabel string `json:"allLabel"`
+	// The rates over time card's series, when the data type has one at this
+	// geography level.
+	Trends *shareTrendsSpec `json:"trends"`
+}
+
+// shareTrendsSpec is what the rates over time card reads: the same rate
+// column from the historical dataset, without the groups it draws no line for.
+type shareTrendsSpec struct {
+	Dataset       string   `json:"dataset"`
+	Exclude       []string `json:"exclude"`
+	ElectionYears bool     `json:"electionYears"`
+	// Groups whose line color is keyed by another name, as CAWP's
+	// women's labels.
+	ColorKeys map[string]string `json:"colorKeys"`
 }
 
 type shareBar struct {
@@ -38,10 +52,25 @@ type shareBar struct {
 	isAll bool
 }
 
+// shareLine is one group's series on the rates over time card. x is the
+// time period in years, with months as twelfths.
+type shareLine struct {
+	label    string
+	colorKey string // the group as the dataset names it, for its line color
+	isAll    bool
+	points   []sharePoint
+}
+
+type sharePoint struct{ x, y float64 }
+
 type shareChartData struct {
 	label  string // what the bars measure, e.g. "HIV diagnoses per 100k"
 	bars   []shareBar
 	source string // e.g. "Source: CDC"
+	// A line chart instead of bars, for the rates over time card. maxGap is
+	// the longest step in years a line spans without a break.
+	lines  []shareLine
+	maxGap float64
 }
 
 const (
@@ -82,6 +111,13 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 	spec := report.chart
 	if spec == nil {
 		return nil, 0, nil
+	}
+	if report.card == shareCardTrends {
+		chart, gen, err := loadShareTrends(ctx, report, shortLabels)
+		if err != nil || chart != nil {
+			return chart, gen, err
+		}
+		// No trend to draw: the bar chart instead.
 	}
 	raw, gen, err := readShareChartData(ctx, datasetObjectName(spec.Dataset, report.placeCode))
 	if err != nil {
@@ -140,6 +176,120 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 	return &shareChartData{label: spec.Label, bars: bars, source: source}, gen, nil
 }
 
+// loadShareTrends reads the report's historical rows into one line per group,
+// as the rates over time card draws them.
+func loadShareTrends(ctx context.Context, report shareReport, shortLabels map[string]string) (*shareChartData, int64, error) {
+	spec := report.chart
+	trends := spec.Trends
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(trends.Dataset, report.placeCode))
+	if err != nil {
+		return nil, 0, err
+	}
+	excluded := map[string]bool{}
+	for _, g := range trends.Exclude {
+		excluded[g] = true
+	}
+
+	byGroup := map[string]*shareLine{}
+	var order []string
+	err = eachPlaceRow(raw, report.placeCode, func(row map[string]any) {
+		group, _ := row[report.demo].(string)
+		if group == "" || excluded[group] {
+			return
+		}
+		x, ok := timePeriodYears(row["time_period"])
+		if !ok || (trends.ElectionYears && int(x)%4 != 0) {
+			return
+		}
+		v, ok := row[spec.Metric].(float64)
+		if !ok || math.IsNaN(v) {
+			return
+		}
+		line := byGroup[group]
+		if line == nil {
+			line = &shareLine{label: group, colorKey: group, isAll: group == "All"}
+			if key, ok := trends.ColorKeys[group]; ok {
+				line.colorKey = key
+			}
+			if short, ok := shortLabels[group]; ok && !line.isAll {
+				line.label = short
+			}
+			if line.isAll && spec.AllLabel != "" {
+				line.label, line.colorKey = spec.AllLabel, spec.AllLabel
+			}
+			byGroup[group] = line
+			order = append(order, group)
+		}
+		line.points = append(line.points, sharePoint{x, v})
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	lines := make([]shareLine, 0, len(order))
+	for _, group := range order {
+		line := byGroup[group]
+		sort.Slice(line.points, func(i, j int) bool { return line.points[i].x < line.points[j].x })
+		lines = append(lines, *line)
+	}
+	sortShareLines(lines, report.demo)
+	// Checked on the lines the image draws, which a long legend cuts short.
+	if !drawableTrends(lines) {
+		return nil, gen, nil
+	}
+
+	maxGap := 1.0
+	if trends.ElectionYears {
+		maxGap = 4
+	}
+	source := ""
+	if spec.Source != "" {
+		source = "Source: " + spec.Source
+	}
+	return &shareChartData{label: spec.Label, lines: lines, maxGap: maxGap, source: source}, gen, nil
+}
+
+// timePeriodYears reads a time_period ("2019" or "2019-05") as years.
+func timePeriodYears(v any) (float64, bool) {
+	s, ok := v.(string)
+	if !ok {
+		if f, ok := v.(float64); ok {
+			return f, true
+		}
+		return 0, false
+	}
+	yearText, monthText, hasMonth := strings.Cut(s, "-")
+	year, err := strconv.Atoi(yearText)
+	if err != nil {
+		return 0, false
+	}
+	x := float64(year)
+	if hasMonth {
+		month, err := strconv.Atoi(monthText)
+		if err != nil || month < 1 || month > 12 {
+			return 0, false
+		}
+		x += float64(month-1) / 12
+	}
+	return x, true
+}
+
+// sortShareLines orders the legend as the bars are: All first, age groups
+// youngest first, other groups highest latest value first.
+func sortShareLines(lines []shareLine, demo string) {
+	last := func(l shareLine) float64 { return l.points[len(l.points)-1].y }
+	sort.SliceStable(lines, func(i, j int) bool {
+		a, b := lines[i], lines[j]
+		if a.isAll != b.isAll {
+			return a.isAll
+		}
+		if demo == "age" {
+			return ageStart(a.label) < ageStart(b.label)
+		}
+		return last(a) > last(b)
+	})
+}
+
 // eachPlaceRow calls fn with each NDJSON row for the place. National files
 // carry state_fips "00"; county rows are matched on county_fips.
 func eachPlaceRow(raw []byte, placeCode string, fn func(map[string]any)) error {
@@ -180,7 +330,10 @@ func sortShareBars(bars []shareBar, demo string) {
 	})
 }
 
+// ageStart is the youngest age in a bucket label, for ordering. A "<20"
+// bucket sorts just below 20, ahead of "20-24".
 func ageStart(label string) int {
+	under := strings.HasPrefix(label, "<")
 	digits := strings.TrimLeftFunc(label, func(r rune) bool { return r < '0' || r > '9' })
 	end := strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' })
 	if end >= 0 {
@@ -189,6 +342,9 @@ func ageStart(label string) int {
 	n, err := strconv.Atoi(digits)
 	if err != nil {
 		return math.MaxInt
+	}
+	if under {
+		return n - 1
 	}
 	return n
 }
