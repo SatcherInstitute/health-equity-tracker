@@ -90,6 +90,14 @@ function SdohLink() {
         </p>
         <NoteBrfss />
         <AhrMetrics category='social-determinants' />
+        <p>
+          Preventable hospitalization data from both AHR and CHR is counted from
+          Medicare claims, which switched from ICD-9 to ICD-10 diagnosis codes
+          on October 1, 2015, so the change in rates between 2015 and 2016 may
+          partly reflect the new codes rather than a change in hospitalizations.
+          County data starts in 2016, since earlier CHR releases used a
+          different measure.
+        </p>
 
         <h3
           className='text-title mt-12 font-medium'

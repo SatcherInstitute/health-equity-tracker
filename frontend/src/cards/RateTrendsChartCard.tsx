@@ -223,13 +223,6 @@ export default function RateTrendsChartCard(props: RateTrendsChartCardProps) {
           ratesData = [...referenceRows, ...ratesData]
         }
 
-        // TODO: this is a stop-gap to deal with sketchy data. we should solve a different way
-        if (
-          props.dataTypeConfig.dataTypeId === 'preventable_hospitalizations'
-        ) {
-          ratesData = ratesData.filter((row) => row[TIME_PERIOD] >= 2016)
-        }
-
         const pctShareData = isCawp
           ? ratesData
           : metricConfigPctShares &&

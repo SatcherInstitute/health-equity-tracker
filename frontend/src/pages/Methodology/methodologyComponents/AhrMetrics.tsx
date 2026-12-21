@@ -35,7 +35,8 @@ export default function AhrMetrics({ category }: AhrMetricsProps) {
             via their <a href={urlMap.ahrGraphQl}>GraphQL API</a>. Care
             avoidance due to cost and uninsured individuals are displayed as
             percentage rates with no conversion applied. Preventable
-            hospitalization is provided as a rate per 100,000 people.
+            hospitalization is provided as a rate per 100,000 fee-for-service
+            Medicare beneficiaries ages 18 and older.
           </>
         )
       default:
