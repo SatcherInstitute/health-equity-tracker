@@ -451,6 +451,38 @@ func TestLineColors(t *testing.T) {
 	}
 }
 
+// Mirrors "gives each unmapped cancer age bucket its own color" in groupColors.test.ts:
+// the cancer-by-age topics have age buckets GROUP_COLOR_MAP doesn't name, which
+// all drew in the neutral color before.
+func TestLineColorsAreDistinct(t *testing.T) {
+	pal := sharePalette{
+		altDark: color.RGBA{0x5f, 0x63, 0x68, 0xff}, timeYellow: color.RGBA{0xfc, 0xb4, 0x31, 0xff},
+		groups: map[string]color.RGBA{"All": {0xfc, 0xb4, 0x31, 0xff}},
+	}
+	for i := range 9 {
+		pal.fallback = append(pal.fallback, color.RGBA{uint8(0x10 * (i + 1)), 0x40, 0x80, 0xff})
+	}
+	for topic, buckets := range map[string][]string{
+		"prostate":   {"<55", "55-59", "60-64", "65-69", "70+"},
+		"colorectal": {"<45", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74"},
+		"breast":     {"<50", "50-54", "55-59", "60-64", "65-69", "70-74"},
+		"lung":       {"<50", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79"},
+		"cervical":   {"45-49", "50-54", "55-59", "60-64"},
+	} {
+		lines := []shareLine{{colorKey: "All", isAll: true}}
+		for _, bucket := range buckets {
+			lines = append(lines, shareLine{colorKey: bucket})
+		}
+		seen := map[color.RGBA]string{}
+		for i, c := range pal.lineColors(lines) {
+			if other, dup := seen[c]; dup {
+				t.Errorf("%s: %q and %q both draw %v", topic, lines[i].colorKey, other, c)
+			}
+			seen[c] = lines[i].colorKey
+		}
+	}
+}
+
 func TestShareImageWithoutItsDataIsNotCached(t *testing.T) {
 	// The diabetes county file isn't in the fixtures, so the chart read fails.
 	// The headline card is served, but nobody downstream may keep it.

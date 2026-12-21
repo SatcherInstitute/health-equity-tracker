@@ -21,6 +21,23 @@ describe('assignGroupColors', () => {
     expect(assigned.Zebra).toBe(FALLBACK_GROUP_COLORS[2])
   })
 
+  // The cancer-by-age buckets (CDC WONDER) that have no entry in GROUP_COLOR_MAP.
+  // Mirrored by TestLineColorsAreDistinct in server/share_test.go.
+  it('gives each unmapped cancer age bucket its own color', () => {
+    const buckets = {
+      prostate: ['<55', '55-59', '60-64', '65-69', '70+'],
+      colorectal: ['<45', '45-49', '50-54', '55-59', '60-64', '65-69', '70-74'],
+      breast: ['<50', '50-54', '55-59', '60-64', '65-69', '70-74'],
+      lung: ['<50', '50-54', '55-59', '60-64', '65-69', '70-74', '75-79'],
+      cervical: ['45-49', '50-54', '55-59', '60-64'],
+    }
+    for (const [topic, groups] of Object.entries(buckets)) {
+      const assigned = assignGroupColors(['All', ...groups])
+      const lineColors = Object.values(assigned)
+      expect(new Set(lineColors).size, topic).toBe(lineColors.length)
+    }
+  })
+
   it('does not depend on the order of the groups', () => {
     expect(assignGroupColors(['Zebra', 'Apple', 'Mango'])).toEqual(
       assignGroupColors(['Mango', 'Zebra', 'Apple']),
