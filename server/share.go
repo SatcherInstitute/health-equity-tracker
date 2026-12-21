@@ -341,6 +341,16 @@ func requestOrigin(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
+// chartSubject is what the image's chart shows, for its alt text: the rate,
+// or for the population vs. distribution card its own title.
+func (r shareReport) chartSubject() string {
+	if r.card == shareCardShares && r.chart.Shares.Title != "" {
+		title := r.chart.Shares.Title
+		return strings.ToLower(title[:1]) + title[1:]
+	}
+	return r.chart.Label
+}
+
 func (s *shareSite) renderTags(r *http.Request) string {
 	origin := requestOrigin(r)
 	title := s.defaults.title
@@ -360,7 +370,7 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			// Neutral on the chart's form: a series too short to draw falls
 			// back to the bar chart after these tags are written.
 			if report.chart != nil {
-				imageAlt += ", with a chart of " + report.chart.Label + " by group"
+				imageAlt += ", with a chart of " + report.chartSubject() + " by group"
 			}
 			imageSized = true
 		}

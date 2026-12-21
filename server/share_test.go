@@ -179,6 +179,7 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 	tests := []struct {
 		name, target, title string
 		imageParams         url.Values
+		imageAlt            string
 	}{
 		{
 			name:   "disparity report",
@@ -205,6 +206,7 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			imageParams: url.Values{
 				"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "demo": {"race_and_ethnicity"}, "card": {"rates-over-time"}, "v": {shareImageVersion},
 			},
+			imageAlt: "Health Equity Tracker: New HIV diagnoses by race/ethnicity in the United States, with a chart of HIV diagnoses per 100k by group",
 		},
 		{
 			name:   "the population vs. distribution card gets its own image",
@@ -213,6 +215,7 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			imageParams: url.Values{
 				"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "demo": {"race_and_ethnicity"}, "card": {"population-vs-distribution"}, "v": {shareImageVersion},
 			},
+			imageAlt: "Health Equity Tracker: New HIV diagnoses by race/ethnicity in the United States, with a chart of population vs. distribution of total HIV diagnoses by group",
 		},
 		{
 			name:   "the population vs. distribution card without shares keeps the bar chart",
@@ -302,6 +305,11 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 				u, _ := url.Parse(strings.ReplaceAll(image, "&amp;", "&"))
 				if got, want := u.Query().Encode(), tc.imageParams.Encode(); got != want {
 					t.Errorf("og:image params = %q, want %q", got, want)
+				}
+			}
+			if tc.imageAlt != "" {
+				if got := metaContent(t, page, "og:image:alt"); got != tc.imageAlt {
+					t.Errorf("og:image:alt = %q, want %q", got, tc.imageAlt)
 				}
 			}
 			if metaContent(t, page, "og:image:width") != "1200" {

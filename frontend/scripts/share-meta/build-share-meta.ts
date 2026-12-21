@@ -206,10 +206,10 @@ function sharesFor(
     population: population.metricId,
     populationLabel: population.shortLabel,
     // The card's query filter, and the unknowns splitIntoKnownsAndUnknowns
-    // moves out of the chart.
+    // moves out of the chart. Unlike the rate chart, the card applies no
+    // topic exclusions (getExclusionList), so neither does the image.
     exclude: [
       ...new Set([
-        ...getExclusionList(config, demo, fips),
         ALL,
         NON_HISPANIC,
         UNKNOWN,
