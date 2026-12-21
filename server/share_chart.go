@@ -226,24 +226,17 @@ func loadShareTrends(ctx context.Context, report shareReport, shortLabels map[st
 		return nil, 0, err
 	}
 
-	var lines []shareLine
-	groups, times := 0, map[float64]bool{}
+	lines := make([]shareLine, 0, len(order))
 	for _, group := range order {
 		line := byGroup[group]
 		sort.Slice(line.points, func(i, j int) bool { return line.points[i].x < line.points[j].x })
-		for _, p := range line.points {
-			times[p.x] = true
-		}
-		if !line.isAll {
-			groups++
-		}
 		lines = append(lines, *line)
 	}
-	// A single time period has no trend to show.
-	if groups < shareChartMinGroups || len(times) < 2 {
+	sortShareLines(lines, report.demo)
+	// Checked on the lines the image draws, which a long legend cuts short.
+	if !drawableTrends(lines) {
 		return nil, gen, nil
 	}
-	sortShareLines(lines, report.demo)
 
 	maxGap := 1.0
 	if trends.ElectionYears {

@@ -3,18 +3,19 @@ import type { DemographicGroup } from '../../data/utils/Constants'
 import { colors } from '../../styles/tokens/colors'
 import { GROUP_COLOR_MAP } from './constants'
 
-// Colors for groups GROUP_COLOR_MAP doesn't name, handed out in this order.
-// All's yellow and the intersectional subgroup's green stay out, since those
-// two colors mean something on their own.
+// Colors for groups GROUP_COLOR_MAP doesn't name, handed out in this order:
+// distinct hues, each at least 3:1 against the chart background. All's yellow
+// and the intersectional subgroup's green stay out, since those two colors
+// mean something on their own.
 export const FALLBACK_GROUP_COLORS = [
-  colors.timeCyanBlue,
-  colors.timePurple,
-  colors.timePink,
+  colors.darkBlue,
+  colors.mapMedicareMid,
   colors.timePastelGreen,
+  colors.timePurple,
+  colors.mapWomenDarker,
+  colors.mapWomenMid,
   colors.timeDarkRed,
   colors.redOrange,
-  colors.mapLight,
-  colors.darkBlue,
   colors.altBlack,
 ]
 

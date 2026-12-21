@@ -11,6 +11,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -98,25 +99,22 @@ func parseColorList(hexes []string) []color.RGBA {
 // the two in step (TestLineColors and groupColors.test.ts share a scenario).
 // With no fallback colors, an unmapped group is the neutral color.
 func (p sharePalette) lineColors(lines []shareLine) []color.RGBA {
-	out := make([]color.RGBA, len(lines))
+	assigned := map[string]color.RGBA{}
 	used := map[color.RGBA]bool{}
-	unmapped := map[string]bool{}
-	for i, line := range lines {
-		if c, ok := p.groups[line.colorKey]; ok {
-			out[i] = c
-		} else if line.isAll {
-			out[i] = p.timeYellow
-		} else {
-			unmapped[line.colorKey] = true
-			continue
+	var unmapped []string
+	for _, line := range lines {
+		c, ok := p.groups[line.colorKey]
+		if !ok && line.isAll {
+			c, ok = p.timeYellow, true
 		}
-		used[out[i]] = true
-	}
-	if len(unmapped) == 0 {
-		return out
+		if ok {
+			assigned[line.colorKey], used[c] = c, true
+		} else if !slices.Contains(unmapped, line.colorKey) {
+			unmapped = append(unmapped, line.colorKey)
+		}
 	}
 
-	pool := make([]color.RGBA, 0, len(p.fallback))
+	var pool []color.RGBA
 	for _, c := range p.fallback {
 		if !used[c] {
 			pool = append(pool, c)
@@ -125,22 +123,17 @@ func (p sharePalette) lineColors(lines []shareLine) []color.RGBA {
 	if len(pool) == 0 {
 		pool = p.fallback
 	}
-	byKey := map[string]color.RGBA{}
-	keys := make([]string, 0, len(unmapped))
-	for key := range unmapped {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for i, key := range keys {
-		byKey[key] = p.altDark
+	sort.Strings(unmapped)
+	for i, key := range unmapped {
+		assigned[key] = p.altDark
 		if len(pool) > 0 {
-			byKey[key] = pool[i%len(pool)]
+			assigned[key] = pool[i%len(pool)]
 		}
 	}
+
+	out := make([]color.RGBA, len(lines))
 	for i, line := range lines {
-		if _, ok := p.groups[line.colorKey]; !ok && !line.isAll {
-			out[i] = byKey[line.colorKey]
-		}
+		out[i] = assigned[line.colorKey]
 	}
 	return out
 }
@@ -553,6 +546,33 @@ const (
 	shareLineDot     = 6
 )
 
+// drawnShareLines is the lines the trends image draws: every line when the
+// legend holds them all, else the first shareLegendItems-1, with how many
+// more the app shows.
+func drawnShareLines(lines []shareLine) (drawn []shareLine, more int) {
+	if len(lines) <= shareLegendItems {
+		return lines, 0
+	}
+	drawn = lines[:shareLegendItems-1]
+	return drawn, len(lines) - len(drawn)
+}
+
+// drawableTrends reports whether the lines the image draws show a trend: at
+// least two groups besides All, across at least two time periods.
+func drawableTrends(lines []shareLine) bool {
+	drawn, _ := drawnShareLines(lines)
+	groups, times := 0, map[float64]bool{}
+	for _, line := range drawn {
+		if !line.isAll {
+			groups++
+		}
+		for _, p := range line.points {
+			times[p.x] = true
+		}
+	}
+	return groups >= shareChartMinGroups && len(times) >= 2
+}
+
 // drawShareTrends draws the rates over time card's teaser: one line per
 // group in the app's trends chart colors, with no axes or values, and a
 // legend naming each line. All is drawn last so the reference line sits on
@@ -568,13 +588,10 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 	titleBase := inner.Min.Y + int(titleSize*0.8)
 	drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, titleLines[0])
 
+	// Colors come from every line, since an unmapped group's color depends on
+	// the others, even those the image leaves out.
 	lineColors := pal.lineColors(chart.lines)
-	lines := chart.lines
-	more := 0
-	if len(lines) > shareLegendItems {
-		lines = lines[:shareLegendItems-1]
-		more = len(chart.lines) - len(lines)
-	}
+	lines, more := drawnShareLines(chart.lines)
 
 	// Legend: two columns under the plot.
 	labelFace := newFace(assets.medium, 20)

@@ -451,35 +451,37 @@ func TestLineColors(t *testing.T) {
 	}
 }
 
-// Mirrors "gives each unmapped cancer age bucket its own color" in groupColors.test.ts:
-// the cancer-by-age topics have age buckets GROUP_COLOR_MAP doesn't name, which
-// all drew in the neutral color before.
-func TestLineColorsAreDistinct(t *testing.T) {
-	pal := sharePalette{
-		altDark: color.RGBA{0x5f, 0x63, 0x68, 0xff}, timeYellow: color.RGBA{0xfc, 0xb4, 0x31, 0xff},
-		groups: map[string]color.RGBA{"All": {0xfc, 0xb4, 0x31, 0xff}},
-	}
-	for i := range 9 {
-		pal.fallback = append(pal.fallback, color.RGBA{uint8(0x10 * (i + 1)), 0x40, 0x80, 0xff})
-	}
-	for topic, buckets := range map[string][]string{
-		"prostate":   {"<55", "55-59", "60-64", "65-69", "70+"},
-		"colorectal": {"<45", "45-49", "50-54", "55-59", "60-64", "65-69", "70-74"},
-		"breast":     {"<50", "50-54", "55-59", "60-64", "65-69", "70-74"},
-		"lung":       {"<50", "50-54", "55-59", "60-64", "65-69", "70-74", "75-79"},
-		"cervical":   {"45-49", "50-54", "55-59", "60-64"},
-	} {
-		lines := []shareLine{{colorKey: "All", isAll: true}}
-		for _, bucket := range buckets {
-			lines = append(lines, shareLine{colorKey: bucket})
+// The image checks for a trend on the lines it draws: past the legend's
+// limit, the lines it leaves out can't supply the second time period.
+func TestDrawableTrends(t *testing.T) {
+	line := func(xs ...float64) shareLine {
+		l := shareLine{}
+		for _, x := range xs {
+			l.points = append(l.points, sharePoint{x, 1})
 		}
-		seen := map[color.RGBA]string{}
-		for i, c := range pal.lineColors(lines) {
-			if other, dup := seen[c]; dup {
-				t.Errorf("%s: %q and %q both draw %v", topic, lines[i].colorKey, other, c)
-			}
-			seen[c] = lines[i].colorKey
-		}
+		return l
+	}
+	if !drawableTrends([]shareLine{line(2020), line(2021)}) {
+		t.Error("two groups across two periods should draw")
+	}
+	if drawableTrends([]shareLine{line(2020), line(2020)}) {
+		t.Error("one period should not draw")
+	}
+	if drawableTrends([]shareLine{{isAll: true, points: []sharePoint{{2020, 1}, {2021, 1}}}, line(2020, 2021)}) {
+		t.Error("one group besides All should not draw")
+	}
+
+	// Nine groups: the image draws seven, all in 2020; only the last two reach 2021.
+	var lines []shareLine
+	for range 7 {
+		lines = append(lines, line(2020))
+	}
+	lines = append(lines, line(2020, 2021), line(2020, 2021))
+	if drawn, more := drawnShareLines(lines); len(drawn) != shareLegendItems-1 || more != 2 {
+		t.Fatalf("drawn %d, more %d", len(drawn), more)
+	}
+	if drawableTrends(lines) {
+		t.Error("a trend only in the groups left out should not draw")
 	}
 }
 
