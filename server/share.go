@@ -37,7 +37,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "10"
+	shareImageVersion = "11"
 	// The card param naming the rates over time card (#5465).
 	shareCardTrends = "rates-over-time"
 )

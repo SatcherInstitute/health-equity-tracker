@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -453,6 +455,14 @@ func TestLineColors(t *testing.T) {
 
 // The image checks for a trend on the lines it draws: past the legend's
 // limit, the lines it leaves out can't supply the second time period.
+func TestAgeStartOrdersUnderBucketsFirst(t *testing.T) {
+	labels := []string{"65+", "20-24", "<20", "25-29"}
+	sort.SliceStable(labels, func(i, j int) bool { return ageStart(labels[i]) < ageStart(labels[j]) })
+	if want := []string{"<20", "20-24", "25-29", "65+"}; !slices.Equal(labels, want) {
+		t.Errorf("got %v, want %v", labels, want)
+	}
+}
+
 func TestDrawableTrends(t *testing.T) {
 	line := func(xs ...float64) shareLine {
 		l := shareLine{}

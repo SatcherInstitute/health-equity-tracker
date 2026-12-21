@@ -330,7 +330,10 @@ func sortShareBars(bars []shareBar, demo string) {
 	})
 }
 
+// ageStart is the youngest age in a bucket label, for ordering. A "<20"
+// bucket sorts just below 20, ahead of "20-24".
 func ageStart(label string) int {
+	under := strings.HasPrefix(label, "<")
 	digits := strings.TrimLeftFunc(label, func(r rune) bool { return r < '0' || r > '9' })
 	end := strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' })
 	if end >= 0 {
@@ -339,6 +342,9 @@ func ageStart(label string) int {
 	n, err := strconv.Atoi(digits)
 	if err != nil {
 		return math.MaxInt
+	}
+	if under {
+		return n - 1
 	}
 	return n
 }
