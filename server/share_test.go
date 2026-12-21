@@ -658,7 +658,12 @@ func TestWriteShareImageSamples(t *testing.T) {
 		"trends-race":   {shareReport{headline: "HIV prevalence", subhead: "by race/ethnicity in the United States"}, trendsChart(10)},
 		"shares-race":   {shareReport{headline: "New HIV diagnoses", subhead: "by race/ethnicity in the United States"}, sharesChart},
 		"shares-sex":    {shareReport{headline: "HIV prevalence", subhead: "by sex in Fulton County, Georgia"}, sharesSexChart},
-		"trends-sex":    {shareReport{headline: "New HIV diagnoses", subhead: "by sex in Fulton County, Georgia"}, trendsChart(3)},
+		"shares-long-legend": {shareReport{headline: "Schizophrenia", subhead: "by sex in the United States"}, &shareChartData{
+			label: "Population vs. distribution of total schizophrenia cases", source: "Source: CMS",
+			pairLabels: &[2]string{"% of beneficiary pop.", "% of beneficiary pop. diagnosed with schizophrenia"},
+			bars:       sharesSexChart.bars,
+		}},
+		"trends-sex": {shareReport{headline: "New HIV diagnoses", subhead: "by sex in Fulton County, Georgia"}, trendsChart(3)},
 	}
 	for name, sample := range samples {
 		pal := testPalette(t)

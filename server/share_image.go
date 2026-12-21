@@ -485,13 +485,25 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 	if chart.pairLabels != nil {
 		legendFace := newFace(assets.medium, 18)
 		defer legendFace.Close()
+		const swatchW, itemGap, legendRowH = 20, 24, 26
+		// Side by side when both fit, as the app's legend reads; otherwise
+		// one per row, each shortened to the panel.
+		oneRow := swatchW*2 + itemGap
+		for _, label := range chart.pairLabels {
+			oneRow += font.MeasureString(legendFace, label).Ceil()
+		}
 		mid := titleBase + 30
 		x := inner.Min.X
 		for i, label := range chart.pairLabels {
+			if i > 0 && oneRow > inner.Dx() {
+				mid += legendRowH
+				x = inner.Min.X
+			}
 			swatch := []color.RGBA{pal.barLight, pal.barDark}[i]
 			// Circles, as the app's legend draws them.
 			fillCircle(img, x+7, mid, 7, swatch)
-			x = drawText(img, legendFace, pal.altBlack, x+20, mid+6, label) + 24
+			label = truncateToWidth(legendFace, label, inner.Dx()-swatchW)
+			x = drawText(img, legendFace, pal.altBlack, x+swatchW, mid+6, label) + itemGap
 		}
 		rowsTop = mid + 18
 	}
