@@ -99,6 +99,14 @@ export const youthHigherIsWorseMapConfig: MapConfig = {
   higherIsBetter: false,
 }
 
+// The unknown demographic map: the share of each place's cases with an
+// unknown race, ethnicity or other group.
+export const unknownsMapConfig: MapConfig = {
+  scheme: MAP_SCHEMES.unknown,
+  zero: colors.unknownMapLeast,
+  mid: colors.unknownMapMid,
+}
+
 export const DEFAULT_LEGEND_COLOR_COUNT = 6
 
 export interface HighestLowest {

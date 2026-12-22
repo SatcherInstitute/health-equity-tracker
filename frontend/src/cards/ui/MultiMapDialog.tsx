@@ -115,18 +115,15 @@ export default function MultiMapDialog(props: MultiMapDialogProps) {
     return createColorScale({
       data: props.data,
       metricId: props.metricConfig.metricId,
-      colorScheme: mapConfig.scheme,
       isUnknown: false,
-      fips: props.fips,
-      reverse: !mapConfig.higherIsBetter,
       isPhrmaAdherence: props.isPhrmaAdherence,
       mapConfig,
     })
   }, [
     props.data,
     props.metricConfig.metricId,
-    mapConfig.scheme,
-    mapConfig.higherIsBetter,
+    props.isPhrmaAdherence,
+    mapConfig,
   ])
 
   const isSmAndUp = useIsBreakpointAndUp('sm')

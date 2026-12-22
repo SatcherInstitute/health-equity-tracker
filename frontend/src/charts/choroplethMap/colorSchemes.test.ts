@@ -1,7 +1,21 @@
+import { rgb } from 'd3'
 import { describe, expect, it } from 'vitest'
-import type { MapConfig } from '../../data/config/MetricConfigTypes'
+import type {
+  MapConfig,
+  MetricConfig,
+} from '../../data/config/MetricConfigTypes'
 import { colors } from '../../styles/tokens/colors'
-import { getFillColor, getStrokeColor } from './colorSchemes'
+import {
+  defaultHigherIsBetterMapConfig,
+  defaultHigherIsWorseMapConfig,
+  unknownsMapConfig,
+} from '../mapGlobals'
+import {
+  createColorScale,
+  getFillColor,
+  getStrokeColor,
+  usesAdherenceBreakpoints,
+} from './colorSchemes'
 import type { ColorScale, MetricData } from './types'
 
 const mapConfig = { mid: '#mid', zero: '#zero' } as unknown as MapConfig
@@ -86,5 +100,56 @@ describe('getStrokeColor', () => {
       const { fill, stroke } = at(id)
       expect(fill === colors.altWhite && stroke === colors.altWhite).toBe(false)
     }
+  })
+})
+
+describe('createColorScale', () => {
+  const data = [1, 2, 3, 4, 5, 6, 7, 8].map((rate) => ({ rate }))
+  const scale = (mapConfig: MapConfig, isUnknown = false) =>
+    createColorScale({
+      data,
+      metricId: 'rate' as MetricConfig['metricId'],
+      mapConfig,
+      isUnknown,
+      isPhrmaAdherence: false,
+    })
+
+  it('draws the highest rate darkest where higher is worse', () => {
+    const s = scale(defaultHigherIsWorseMapConfig)
+    expect(s(1)).toBe(colors.mapLightest)
+    expect(s(8)).toBe(colors.mapDarker)
+  })
+
+  it('draws the highest rate lightest where higher is better', () => {
+    const s = scale(defaultHigherIsBetterMapConfig)
+    expect(s(1)).toBe(colors.mapDarker)
+    expect(s(8)).toBe(colors.mapLightest)
+  })
+
+  it('draws more unknowns darker, from the least to the most color', () => {
+    const s = scale(unknownsMapConfig, true)
+    // A continuous scale, so its colors come back as rgb() strings.
+    expect(rgb(s(1)).formatHex()).toBe(colors.unknownMapLeast)
+    expect(rgb(s(8)).formatHex()).toBe(colors.unknownMapMost)
+  })
+})
+
+describe('usesAdherenceBreakpoints', () => {
+  it('holds for a Medicare adherence rate only', () => {
+    const config = (metricId: string, type: string) =>
+      ({ metricId, type }) as unknown as MetricConfig
+    expect(
+      usesAdherenceBreakpoints(
+        config('statins_adherence_pct_rate', 'pct_rate'),
+      ),
+    ).toBe(true)
+    expect(
+      usesAdherenceBreakpoints(
+        config('statins_adherence_pct_share', 'pct_share'),
+      ),
+    ).toBe(false)
+    expect(
+      usesAdherenceBreakpoints(config('hiv_diagnoses_per_100k', 'per100k')),
+    ).toBe(false)
   })
 })
