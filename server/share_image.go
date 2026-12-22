@@ -745,7 +745,7 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 		y := float64(plot.Max.Y) - (p.y-yMin)/(maxY-yMin)*float64(plot.Dy())
 		return [2]float32{float32(x), float32(y)}
 	}
-	if chart.zeroLine && yMin < 0 && maxY > 0 {
+	if chart.zeroLine && yMin <= 0 && maxY >= 0 {
 		y := int(at(sharePoint{minX, 0})[1])
 		fillRect(img, image.Rect(inner.Min.X, y-1, inner.Max.X, y+1), pal.altGray)
 	}
