@@ -139,6 +139,12 @@ type shareChartData struct {
 	// scale, and the scale's colors from lowest to highest for the legend.
 	regions []shareRegion
 	legend  []color.RGBA
+	// Two places side by side instead, for compare reports, and the group
+	// each column drew in the URL's form, or empty for All.
+	compare           []shareComparePlace
+	compareSelections []string
+	// Every place outlined gray, as the rate map's highest / lowest view draws it.
+	grayOutlines bool
 	// The groups the link selects that the chart draws, in the URL's form, or
 	// empty when it draws the card's default. The image cache keys on this,
 	// so a selection naming no group shares the default's image.
@@ -206,6 +212,9 @@ var readShareChartData = func(ctx context.Context, name string) ([]byte, int64, 
 // headline layout. The generation is the dataset object's, so a cached image is
 // redrawn after a DAG rewrites the file.
 func loadShareChart(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
+	if report.compare != nil {
+		return loadShareCompare(ctx, report, meta)
+	}
 	spec := report.chart
 	if spec == nil {
 		return nil, 0, nil

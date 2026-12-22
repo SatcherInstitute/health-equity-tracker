@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -145,11 +147,27 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 	type groupRates struct {
 		values     map[string]float64
 		suppressed map[string]bool
+		order      []string // the places with a value, in the dataset's order
+	}
+	// A city region draws only its counties, as the app's map does.
+	var inRegion map[string]bool
+	if region, ok := meta.CityRegions[report.cityRegion]; ok {
+		inRegion = map[string]bool{}
+		for _, fips := range region.Counties {
+			inRegion[fips] = true
+		}
+		shapes := map[string][][]float32{}
+		for fips, rings := range geo.Shapes {
+			if inRegion[fips] {
+				shapes[fips] = rings
+			}
+		}
+		geo = &shareGeo{Shapes: shapes}
 	}
 	byGroup := map[string]*groupRates{}
 	gen, err := eachChildRow(ctx, spec.Dataset, report.placeCode, func(fips string, row map[string]any) {
 		group, _ := row[report.demo].(string)
-		if group != "All" && report.selectionIndex(group, meta) < 0 {
+		if group != "All" && report.selectionIndex(group, meta) < 0 || inRegion != nil && !inRegion[fips] {
 			return
 		}
 		rates := byGroup[group]
@@ -159,6 +177,7 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 		}
 		if v, ok := row[spec.Metric].(float64); ok {
 			rates.values[fips] = v
+			rates.order = append(rates.order, fips)
 		} else if spec.Suppressed != "" && row[spec.Suppressed] == true {
 			rates.suppressed[fips] = true
 		}
@@ -169,6 +188,9 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 	// The selected group, when some place has a rate or a withheld one for
 	// it; otherwise the overall map, as a selection naming no group gets.
 	chart := &shareChartData{label: spec.Title, source: sourceLabel(spec.Source)}
+	if region, ok := meta.CityRegions[report.cityRegion]; ok {
+		chart.label += " in the " + region.Label
+	}
 	shown, shownGroup := byGroup["All"], ""
 	for group, rates := range byGroup {
 		if group == "All" || len(rates.values) == 0 && len(rates.suppressed) == 0 {
@@ -188,10 +210,23 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 	if shown == nil || len(shown.values) == 0 && len(shown.suppressed) == 0 {
 		return nil, gen, nil
 	}
+	values, suppressed := shown.values, shown.suppressed
+	// The highest / lowest view keeps only the extreme places, colors them on
+	// their own scale, and leaves the rest white, withheld or not, as MapCard
+	// does when more than one place has a rate.
+	if report.extremes && len(values) > 1 {
+		lowest, highest := extremePlaces(shown.order, values, meta.MapExtremesCount)
+		values, suppressed = map[string]float64{}, nil
+		for _, fips := range slices.Concat(lowest, highest) {
+			values[fips] = shown.values[fips]
+		}
+		chart.label += " (only " + meta.ChildPlaces[report.placeCode] + " with rate extremes)"
+		chart.grayOutlines = true
+	}
 	colors := parseColorList(spec.Colors)
 	zero, _ := parseHexColor(spec.Zero)
-	scale := steppedMapScale(mapValues(shown.values), colors, spec.Breakpoints)
-	chart.regions = mapRegions(geo, shown.values, shown.suppressed, zero, scale, meta.palette)
+	scale := steppedMapScale(mapValues(values), colors, spec.Breakpoints)
+	chart.regions = mapRegions(geo, values, suppressed, zero, scale, meta.palette)
 	chart.legend = colors
 	return chart, gen, nil
 }
@@ -240,6 +275,42 @@ func loadShareUnknownsMap(ctx context.Context, report shareReport, meta *shareMe
 		regions: mapRegions(geo, values, nil, meta.palette.unknownsZero, scale, meta.palette),
 		legend:  ramp,
 	}, gen, nil
+}
+
+// extremePlaces mirrors getExtremeValues: the size lowest and highest places,
+// or every place tied at an end when more than one is, with no place in
+// both. order is the places in the dataset's order, which settles ties.
+func extremePlaces(order []string, values map[string]float64, size int) (lowest, highest []string) {
+	if len(order) == 0 {
+		return nil, nil
+	}
+	sorted := slices.Clone(order)
+	slices.SortStableFunc(sorted, func(a, b string) int { return cmp.Compare(values[a], values[b]) })
+	size = min(size, len(sorted))
+	tiedAt := func(places []string, v float64) []string {
+		var out []string
+		for _, fips := range places {
+			if values[fips] == v {
+				out = append(out, fips)
+			}
+		}
+		return out
+	}
+	lowest = slices.Clone(sorted[:size])
+	if tied := tiedAt(sorted, values[sorted[0]]); len(tied) > 1 {
+		lowest = tied
+	}
+	slices.Reverse(sorted)
+	top := sorted[:size]
+	if tied := tiedAt(sorted, values[sorted[0]]); len(tied) > 1 {
+		top = tied
+	}
+	for _, fips := range top {
+		if !slices.Contains(lowest, fips) {
+			highest = append(highest, fips)
+		}
+	}
+	return lowest, highest
 }
 
 func mapValues(values map[string]float64) []float64 {
@@ -404,6 +475,9 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 		shareRegionValue:      pal.altWhite,
 		shareRegionNoData:     pal.altGray,
 		shareRegionSuppressed: pal.altDark,
+	}
+	if chart.grayOutlines {
+		outline[shareRegionValue], outline[shareRegionSuppressed] = pal.altGray, pal.altGray
 	}
 	for i, r := range chart.regions {
 		fillShapes(img, panel, places[i], r.fill)

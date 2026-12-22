@@ -41,7 +41,7 @@ const testShareMeta = `{
       "race_and_ethnicity|state": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unknown race", "Unknown ethnicity"], "source": "CDC",
         "map": {"dataset": "cdc_hiv_data-race_and_ethnicity_county_current", "metric": "hiv_diagnoses_per_100k", "title": "HIV diagnoses", "colors": ["#f2e62f", "#185e49"], "zero": "#fff9c1", "source": "CDC"}},
       "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown"], "source": "CDC"}
-    }},
+    }, "mapColors": ["#f2e62f", "#185e49"]},
     "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women",
       "demographics": {"national": ["age"], "state": ["age"]},
       "charts": {
@@ -52,6 +52,9 @@ const testShareMeta = `{
       "demographics": {"national": ["race_and_ethnicity", "age", "sex"], "state": ["race_and_ethnicity", "age", "sex"], "county": ["race_and_ethnicity"]}}
   },
   "places": {"00": "the United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
+  "childPlaces": {"00": "states/territories", "13": "counties", "06": "counties"},
+  "cityRegions": {"atl": {"stateFips": "13", "counties": ["13121"], "label": "1-county Test Region"}},
+  "mapExtremesCount": 1,
   "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"},
   "groupShortLabels": {"Black or African American (NH)": "Black (NH)", "Hispanic or Latino": "Hisp/Lat", "White (NH)": "White (NH)", "Asian (NH)": "Asian (NH)"},
   "groupLabels": {"race_and_ethnicity": "{group}", "age": "Ages {group}", "sex": "{group}"},
@@ -117,6 +120,10 @@ var testShareObjects = map[string]string{
 {"state_fips":"06","race_and_ethnicity":"All","hiv_diagnoses_per_100k":10.4}
 {"state_fips":"06","race_and_ethnicity":"Unknown race","hiv_diagnoses_pct_share":0}
 {"state_fips":"48","race_and_ethnicity":"All","hiv_diagnoses_per_100k":null,"hiv_diagnoses_per_100k_is_suppressed":true}
+`,
+	"cdc_hiv_data-race_and_ethnicity_county_current-13.json": `{"county_fips":"13121","race_and_ethnicity":"All","hiv_diagnoses_per_100k":50.0}
+{"county_fips":"13089","race_and_ethnicity":"All","hiv_diagnoses_per_100k":20.0}
+{"county_fips":"13067","race_and_ethnicity":"All","hiv_diagnoses_per_100k":30.0}
 `,
 	"cdc_hiv_data-black_women_by_age_national_current.json": `{"state_fips":"00","age":"All","hiv_prevalence_black_women_per_100k":1100.4}
 {"state_fips":"00","age":"25-34","hiv_prevalence_black_women_per_100k":950.2}

@@ -167,6 +167,29 @@ func TestLoadShareMaps(t *testing.T) {
 		}
 	})
 
+	t.Run("highest / lowest view keeps the extreme places, white elsewhere", func(t *testing.T) {
+		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {shareCardMap}, "extremes": {"true"}})
+		if report.params.Get("extremes") != "true" {
+			t.Fatalf("params = %v", report.params)
+		}
+		chart, _, err := loadShareChart(context.Background(), report, meta)
+		if err != nil || chart == nil || chart.regions == nil {
+			t.Fatalf("chart = %+v, err = %v", chart, err)
+		}
+		if chart.label != "HIV diagnoses (only states/territories with rate extremes)" || !chart.grayOutlines {
+			t.Errorf("label %q, gray outlines %v", chart.label, chart.grayOutlines)
+		}
+		// One at each end: California lowest, Georgia highest. Texas's
+		// withheld rate is outside the view, so white, not gray.
+		fill := map[string]string{}
+		for _, r := range chart.regions {
+			fill[r.fips] = colorHex(r.fill)
+		}
+		if fill["13"] == colorHex(pal.altWhite) || fill["06"] == colorHex(pal.altWhite) || fill["48"] != colorHex(pal.altWhite) {
+			t.Errorf("fills = %v", fill)
+		}
+	})
+
 	t.Run("a state map without shapes keeps the bar chart", func(t *testing.T) {
 		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.13"}, "dt1": {"hiv_diagnoses"}, "card": {shareCardMap}})
 		chart, _, err := loadShareChart(context.Background(), report, meta)
@@ -202,3 +225,72 @@ func TestFillShapesLeavesHoles(t *testing.T) {
 		t.Errorf("ring %v, hole %v", img.RGBAAt(5, 5), img.RGBAAt(15, 15))
 	}
 }
+
+func TestMapExtremesParity(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "map_extremes_parity.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parity struct {
+		Cases []struct {
+			Name            string
+			Size            int
+			Rows            [][2]any
+			Lowest, Highest []string
+		}
+	}
+	if err := json.Unmarshal(raw, &parity); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range parity.Cases {
+		var order []string
+		values := map[string]float64{}
+		for _, row := range tc.Rows {
+			fips := row[0].(string)
+			order = append(order, fips)
+			values[fips] = row[1].(float64)
+		}
+		lowest, highest := extremePlaces(order, values, tc.Size)
+		if fmt.Sprint(lowest) != fmt.Sprint(tc.Lowest) || fmt.Sprint(highest) != fmt.Sprint(tc.Highest) {
+			t.Errorf("%s: lowest %v highest %v, want %v %v", tc.Name, lowest, highest, tc.Lowest, tc.Highest)
+		}
+	}
+}
+
+func TestShareMapCityRegion(t *testing.T) {
+	useTestShareObjects(t)
+	dir := t.TempDir()
+	geoDir := filepath.Join(dir, shareGeoDirname)
+	os.MkdirAll(geoDir, 0755)
+	os.WriteFile(filepath.Join(geoDir, "counties-13.json"), []byte(`{"box":1000,"shapes":{`+
+		`"13121":[[0,0,10,0,10,10,0,10]],"13089":[[10,0,20,0,20,10,10,10]],"13067":[[20,0,30,0,30,10,20,10]]}}`), 0644)
+	meta := testMeta(t, dir)
+	describe := func(q url.Values) shareReport {
+		t.Helper()
+		q.Set("dt1", "hiv_diagnoses")
+		q.Set("card", shareCardMap)
+		report, _ := meta.describeReport(q)
+		return report
+	}
+
+	// The legacy atl=true opens the region too, and links name it by id.
+	report := describe(url.Values{"mls": {"1.hiv-3.13"}, "atl": {"true"}})
+	if report.cityRegion != "atl" || report.params.Get("city") != "atl" || report.params.Has("atl") {
+		t.Fatalf("region %q, params %v", report.cityRegion, report.params)
+	}
+	chart, _, err := loadShareChart(context.Background(), report, meta)
+	if err != nil || chart == nil || chart.regions == nil {
+		t.Fatalf("chart = %+v, err = %v", chart, err)
+	}
+	if chart.label != "HIV diagnoses in the 1-county Test Region" || len(chart.regions) != 1 || chart.regions[0].fips != "13121" {
+		t.Errorf("label %q, regions %+v", chart.label, chart.regions)
+	}
+
+	// A region in another state, or one that doesn't exist, is ignored.
+	for _, q := range []url.Values{{"mls": {"1.hiv-3.06"}, "city": {"atl"}}, {"mls": {"1.hiv-3.13"}, "city": {"nowhere"}}} {
+		if r := describe(q); r.cityRegion != "" || r.params.Has("city") {
+			t.Errorf("%v: region %q, params %v", q, r.cityRegion, r.params)
+		}
+	}
+}
+

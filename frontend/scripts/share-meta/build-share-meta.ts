@@ -17,6 +17,7 @@ import {
 import { UNKNOWNS_MAP_GROUPS } from '../../src/charts/choroplethMap/unknownsMapRows'
 import {
   PHRMA_ADHERENCE_BREAKPOINTS,
+  SIZE_OF_HIGHEST_LOWEST_GEOS_RATES_LIST,
   unknownsMapConfig,
 } from '../../src/charts/mapGlobals'
 import {
@@ -71,6 +72,10 @@ import {
   UNKNOWN_RACE,
   UNKNOWN_W,
 } from '../../src/data/utils/Constants'
+import {
+  CITY_REGIONS,
+  getCityRegionLabel,
+} from '../../src/data/utils/cityRegions'
 import { getExclusionList } from '../../src/data/utils/datasetutils'
 import { Fips } from '../../src/data/utils/Fips'
 import { FIPS_MAP } from '../../src/data/utils/FipsData'
@@ -481,6 +486,9 @@ const dataTypes: Record<
     topic: string
     charts: Record<string, ShareChart>
     demographics: Record<string, string[]>
+    // The rate map's stepped colors, lowest values first, at any level: the
+    // compare card fills each place with them.
+    mapColors: string[]
   }
 > = {}
 
@@ -515,14 +523,20 @@ for (const [topicId, configs] of Object.entries(METRIC_CONFIG)) {
       topic: topicId,
       charts: chartsFor(config),
       demographics: demographicsFor(config),
+      mapColors: mapColorRange(config.mapConfig),
     }
   }
 }
 
 const places: Record<string, string> = {}
+// What a national, state or territory map calls its places, e.g. "counties".
+const childPlaces: Record<string, string> = {}
 for (const code of Object.keys(FIPS_MAP)) {
+  const fips = new Fips(code)
   // As the app writes a place in a sentence, e.g. "the United States".
-  places[code] = new Fips(code).getSentenceDisplayName()
+  places[code] = fips.getSentenceDisplayName()
+  if (!fips.isCounty())
+    childPlaces[code] = fips.getPluralChildFipsTypeDisplayName()
 }
 
 mkdirSync(dirname(outPath), { recursive: true })
@@ -532,6 +546,21 @@ writeFileSync(
     topics,
     dataTypes,
     places,
+    childPlaces,
+    // The regions a state map can zoom to (useCityRegion), by the id the
+    // `city` param names, with the label the map's title uses.
+    cityRegions: Object.fromEntries(
+      CITY_REGIONS.map((region) => [
+        region.id,
+        {
+          stateFips: region.stateFips,
+          counties: region.countyFips,
+          label: getCityRegionLabel(region),
+        },
+      ]),
+    ),
+    // How many places at each end the highest / lowest view keeps.
+    mapExtremesCount: SIZE_OF_HIGHEST_LOWEST_GEOS_RATES_LIST,
     demographics: DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
     // The short race labels the site's chart legends use.
     groupShortLabels: raceNameToCodeMap,

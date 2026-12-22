@@ -1,0 +1,33 @@
+{
+  "_comment": "Which places the rate map's highest / lowest view keeps (getExtremeValues), pinned for extremePlaces in share_map.go. rows are [fips, value] in the dataset's order; lowest is ascending, highest descending. datasetutils.test.ts and TestMapExtremesParity both read this file.",
+  "cases": [
+    {
+      "name": "five at each end",
+      "size": 5,
+      "rows": [["01", 9], ["02", 3], ["04", 12], ["05", 1], ["06", 7], ["08", 15], ["09", 4], ["10", 11], ["11", 2], ["12", 8], ["13", 14], ["15", 6]],
+      "lowest": ["05", "11", "02", "09", "15"],
+      "highest": ["08", "13", "04", "10", "01"]
+    },
+    {
+      "name": "ties at the low end keep every tied place",
+      "size": 5,
+      "rows": [["01", 0], ["02", 0], ["04", 0], ["05", 9], ["06", 4], ["08", 0], ["09", 7], ["10", 2], ["11", 0], ["12", 0]],
+      "lowest": ["01", "02", "04", "08", "11", "12"],
+      "highest": ["05", "09", "06", "10"]
+    },
+    {
+      "name": "ties at the high end, in reversed dataset order",
+      "size": 3,
+      "rows": [["01", 5], ["02", 1], ["04", 5], ["05", 2], ["06", 3]],
+      "lowest": ["02", "05", "06"],
+      "highest": ["04", "01"]
+    },
+    {
+      "name": "fewer places than the list, no place in both",
+      "size": 5,
+      "rows": [["01", 3], ["02", 1], ["04", 2]],
+      "lowest": ["02", "04", "01"],
+      "highest": []
+    }
+  ]
+}
