@@ -1,0 +1,17 @@
+{
+  "_comment": "How the app writes a group in a URL (getGroupParamFromDemographicGroup), pinned for groupParam in share_chart.go. shortLabel is the group's raceNameToCodeMap entry, which both sides read from share-meta.json or Constants.ts. urlutils.test.ts and TestGroupParamParity both read this file.",
+  "cases": [
+    { "group": "All", "shortLabel": "All", "param": "All" },
+    { "group": "Black or African American (NH)", "shortLabel": "Black (NH)", "param": "Black.NH" },
+    { "group": "Hispanic or Latino", "shortLabel": "Hisp/Lat", "param": "Hisp~Lat" },
+    { "group": "Native Hawaiian and Pacific Islander (NH)", "shortLabel": "NHPI (NH)", "param": "NHPI.NH" },
+    { "group": "Two or more races & Unrepresented race (NH)", "shortLabel": "2/Unr (NH)", "param": "2~Unr.NH" },
+    { "group": "American Indian and Alaska Native (NH)", "param": "American_Indian_and_Alaska_Native.NH" },
+    { "group": "65+", "param": "65PLUS" },
+    { "group": "15-24", "param": "15-24" },
+    { "group": "Female", "param": "Female" },
+    { "group": "Under $15k", "param": "Under_$15k" },
+    { "group": "$75k+", "param": "$75kPLUS" },
+    { "group": "Large central metro", "param": "Large_central_metro" }
+  ]
+}

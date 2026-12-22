@@ -8,6 +8,7 @@ on:
     paths:
       - 'frontend/**'
       - 'server/testdata/map_scale_parity.json'
+      - 'server/testdata/group_param_parity.json'
 
 defaults:
   run:
@@ -29,6 +30,7 @@ jobs:
             frontend
             server/testdata/insight_prompts
             server/testdata/map_scale_parity.json
+            server/testdata/group_param_parity.json
 
       - name: Setup Node
         uses: actions/setup-node@v7

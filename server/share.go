@@ -46,7 +46,21 @@ const (
 	shareCardUnknownsMap = "unknown-demographic-map"
 	// The map cards' shapes, written beside share-meta.json by the same build.
 	shareGeoDirname = "share-geo"
+	// Splits a list of groups in a URL param (GROUP_LIST_SEPARATOR in the app).
+	groupListSeparator = "*"
+	// Longer selections are ignored, so a link can't carry an arbitrary
+	// amount of text into the image URL.
+	maxGroupsParamLen = 500
 )
+
+// The param naming the groups a link selects on a card with its own image
+// (#5487): the rate map's group (MAP1_GROUP_PARAM) and the rates over time
+// card's lines (RATE_GROUPS_1_PARAM). Single-place reports only, so only the
+// first column's params.
+var shareGroupsParams = map[string]string{
+	shareCardMap:    "group1",
+	shareCardTrends: "rateGroups1",
+}
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
 // the same configs the report reads its browser title from.
@@ -67,6 +81,10 @@ type shareMeta struct {
 	Places           map[string]string `json:"places"`
 	Demographics     map[string]string `json:"demographics"`
 	GroupShortLabels map[string]string `json:"groupShortLabels"`
+	// How a card names a selected group, per demographic, with
+	// groupLabelPlaceholder standing for the group (getDemographicGroupLabel):
+	// "Ages {group}" for age.
+	GroupLabels map[string]string `json:"groupLabels"`
 	// The trends chart's line color for each group, as hex.
 	GroupColors map[string]string `json:"groupColors"`
 	// The colors for a group GroupColors lacks, in the order the app hands them out.
@@ -90,6 +108,23 @@ func (m *shareMeta) shortLabels() map[string]string {
 		return nil
 	}
 	return m.GroupShortLabels
+}
+
+// The stand-in for the group in GroupLabels (GROUP_LABEL_PLACEHOLDER in
+// build-share-meta.ts).
+const groupLabelPlaceholder = "{group}"
+
+// groupLabel is how a card names a selected group, e.g. "Ages 15-24", with
+// the short race label where there is one.
+func (m *shareMeta) groupLabel(demo, group string) string {
+	if short, ok := m.shortLabels()[group]; ok {
+		group = short
+	}
+	template, ok := m.GroupLabels[demo]
+	if !ok {
+		return group
+	}
+	return strings.ReplaceAll(template, groupLabelPlaceholder, group)
 }
 
 // parseShareMeta reads share-meta.json from a build in dir, with the palette
@@ -187,10 +222,15 @@ type shareReport struct {
 	chart *shareChartSpec
 	// The card the link points to, when it has a share image of its own;
 	// empty for the rate bar chart.
-	card      string
-	placeCode string
-	demo      string
-	demoName  string
+	card string
+	// The groups the link selects on that card, as URL codes, and the param
+	// they came in. Only matched against the dataset's own group names, never
+	// drawn.
+	groupsParam string
+	groups      []string
+	placeCode   string
+	demo        string
+	demoName    string
 }
 
 func (r shareReport) title() string { return r.headline + " " + r.subhead }
@@ -320,6 +360,12 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 			if card := q.Get("card"); spec.hasCard(card) {
 				report.card = card
 				params.Set("card", card)
+				name := shareGroupsParams[card]
+				if v := q.Get(name); name != "" && v != "" && len(v) <= maxGroupsParamLen {
+					report.groupsParam = name
+					report.groups = strings.Split(v, groupListSeparator)
+					params.Set(name, v)
+				}
 			}
 		}
 	}

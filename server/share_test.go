@@ -53,6 +53,7 @@ const testShareMeta = `{
   "places": {"00": "the United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
   "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"},
   "groupShortLabels": {"Black or African American (NH)": "Black (NH)", "Hispanic or Latino": "Hisp/Lat", "White (NH)": "White (NH)", "Asian (NH)": "Asian (NH)"},
+  "groupLabels": {"race_and_ethnicity": "{group}", "age": "Ages {group}", "sex": "{group}"},
   "groupColors": {"All": "#fcb431", "Black or African American (NH)": "#a5cdc0", "Hispanic or Latino": "#b0619d"},
   "fallbackGroupColors": ["#00bcd4", "#547d6b", "#e9628b"],
   "defaultDemographic": "race_and_ethnicity",
@@ -551,13 +552,13 @@ func TestDrawableTrends(t *testing.T) {
 		}
 		return l
 	}
-	if !drawableTrends([]shareLine{line(2020), line(2021)}) {
+	if !drawableTrends([]shareLine{line(2020), line(2021)}, shareChartMinGroups) {
 		t.Error("two groups across two periods should draw")
 	}
-	if drawableTrends([]shareLine{line(2020), line(2020)}) {
+	if drawableTrends([]shareLine{line(2020), line(2020)}, shareChartMinGroups) {
 		t.Error("one period should not draw")
 	}
-	if drawableTrends([]shareLine{{isAll: true, points: []sharePoint{{2020, 1}, {2021, 1}}}, line(2020, 2021)}) {
+	if drawableTrends([]shareLine{{isAll: true, points: []sharePoint{{2020, 1}, {2021, 1}}}, line(2020, 2021)}, shareChartMinGroups) {
 		t.Error("one group besides All should not draw")
 	}
 
@@ -571,7 +572,7 @@ func TestDrawableTrends(t *testing.T) {
 	if drawn, more := drawnShareLines(lines); len(drawn) != shareLegendItems || more != len(lines)-shareLegendFullItems {
 		t.Fatalf("drawn %d, more %d", len(drawn), more)
 	}
-	if drawableTrends(lines) {
+	if drawableTrends(lines, shareChartMinGroups) {
 		t.Error("a trend only in the groups left out should not draw")
 	}
 }

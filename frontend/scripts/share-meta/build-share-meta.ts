@@ -6,9 +6,9 @@
 // column and demographic groups the report's rate chart does. Runs after
 // `vite build`.
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { rgb } from 'd3'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rgb } from 'd3'
 import {
   mapColorInterpolator,
   mapColorRange,
@@ -24,8 +24,11 @@ import {
   RATE_BAR_EXCLUDED_GROUPS,
 } from '../../src/charts/rateBarChart/constants'
 import { GROUP_COLOR_MAP } from '../../src/charts/trendsChart/constants'
-import { unknownsChartTitle } from '../../src/charts/utils'
 import { FALLBACK_GROUP_COLORS } from '../../src/charts/trendsChart/groupColors'
+import {
+  getDemographicGroupLabel,
+  unknownsChartTitle,
+} from '../../src/charts/utils'
 import type { DatasetId } from '../../src/data/config/DatasetMetadata'
 import type { DropdownVarId } from '../../src/data/config/DropDownIds'
 import { dataSourceMetadataMap } from '../../src/data/config/MetadataMap'
@@ -57,6 +60,7 @@ import { MetricQuery, resolveDatasetId } from '../../src/data/query/MetricQuery'
 import {
   AIAN_API,
   ALL,
+  type DemographicGroup,
   NON_HISPANIC,
   type RaceAndEthnicityGroup,
   raceNameToCodeMap,
@@ -83,6 +87,9 @@ const geoOutDir = resolve(here, '../../build/share-geo')
 // The unknowns map's continuous scale, sampled finely enough that the server's
 // nearest step is within a shade of the app's color.
 const UNKNOWNS_RAMP_STEPS = 256
+
+// Stands for the group in groupLabels (groupLabelPlaceholder in share.go).
+const GROUP_LABEL_PLACEHOLDER = '{group}'
 
 // One place per geography level. Dataset routing and group exclusions depend
 // on the level, never on which state or county, so a representative place
@@ -486,6 +493,17 @@ writeFileSync(
     demographics: DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE,
     // The short race labels the site's chart legends use.
     groupShortLabels: raceNameToCodeMap,
+    // How a card names a selected group, per demographic, with the server
+    // putting the group in place of GROUP_LABEL_PLACEHOLDER: "Ages 15-24".
+    groupLabels: Object.fromEntries(
+      Object.keys(DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE).map((demo) => [
+        demo,
+        getDemographicGroupLabel(
+          demo as DemographicType,
+          GROUP_LABEL_PLACEHOLDER as DemographicGroup,
+        ),
+      ]),
+    ),
     // The trends chart's line color for each group. An intersectional topic's
     // own total is keyed by its short label too, the way its All row is named.
     groupColors: {
@@ -507,9 +525,10 @@ writeFileSync(
     unknownsMap: {
       ramp: Array.from({ length: UNKNOWNS_RAMP_STEPS }, (_, i) =>
         rgb(
-          mapColorInterpolator(unknownsMapConfig, true)(
-            i / (UNKNOWNS_RAMP_STEPS - 1),
-          ),
+          mapColorInterpolator(
+            unknownsMapConfig,
+            true,
+          )(i / (UNKNOWNS_RAMP_STEPS - 1)),
         ).formatHex(),
       ),
       zero: unknownsMapConfig.zero,
