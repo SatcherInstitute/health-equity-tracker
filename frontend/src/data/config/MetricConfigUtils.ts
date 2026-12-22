@@ -31,6 +31,18 @@ export function metricConfigFromDtConfig(
   return requestedConfig
 }
 
+// The rate map's metric: the rate per 100k where the data type has one, else
+// its percent rate or index.
+export function rateMapMetricConfig(
+  dtConfig: DataTypeConfig,
+): MetricConfig | undefined {
+  return (
+    dtConfig.metrics?.per100k ??
+    dtConfig.metrics?.pct_rate ??
+    dtConfig.metrics?.index
+  )
+}
+
 // The unknowns map prefers the unknown-share metric, falling back to pct_share.
 export function getUnknownsMetricConfig(
   dtConfig: DataTypeConfig,

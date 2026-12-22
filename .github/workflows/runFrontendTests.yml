@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'server/testdata/map_scale_parity.json'
 
 defaults:
   run:
@@ -27,6 +28,7 @@ jobs:
           sparse-checkout: |
             frontend
             server/testdata/insight_prompts
+            server/testdata/map_scale_parity.json
 
       - name: Setup Node
         uses: actions/setup-node@v7

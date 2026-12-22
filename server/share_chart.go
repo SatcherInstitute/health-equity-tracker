@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image/color"
 	"math"
 	"os"
 	"sort"
@@ -36,6 +37,18 @@ type shareChartSpec struct {
 	// The population vs. distribution card's bars, when the data type has
 	// share figures and a population to compare them with here.
 	Shares *shareSharesSpec `json:"shares"`
+	// The rate map and unknown demographic map cards, which draw the report's
+	// states or counties. National and state reports only.
+	Map         *shareMapSpec         `json:"map"`
+	UnknownsMap *shareUnknownsMapSpec `json:"unknownsMap"`
+}
+
+// sourceLabel is the footer's credit for a data source, e.g. "Source: CDC".
+func sourceLabel(acronym string) string {
+	if acronym == "" {
+		return ""
+	}
+	return "Source: " + acronym
 }
 
 // hasCard reports whether the card has an image of its own for this chart.
@@ -45,6 +58,10 @@ func (s shareChartSpec) hasCard(card string) bool {
 		return s.Trends != nil
 	case shareCardShares:
 		return s.Shares != nil
+	case shareCardMap:
+		return s.Map != nil
+	case shareCardUnknownsMap:
+		return s.UnknownsMap != nil
 	}
 	return false
 }
@@ -105,6 +122,10 @@ type shareChartData struct {
 	// Paired bars instead of single ones, for the population vs.
 	// distribution card: what the light and dark bars measure.
 	pairLabels *[2]string
+	// A map instead of bars, for the map cards: each place filled by the
+	// scale, and the scale's colors from lowest to highest for the legend.
+	regions []shareRegion
+	legend  []color.RGBA
 }
 
 const (
@@ -123,10 +144,11 @@ func geoLevel(code string) string {
 	}
 }
 
-// datasetObjectName is the GCS object the frontend fetches for this place:
-// county files are split by state, as appendFipsIfNeeded does in the frontend.
-func datasetObjectName(dataset, placeCode string) string {
-	if geoLevel(placeCode) == "county" {
+// datasetObjectName is the GCS object the frontend fetches for a dataset's
+// rows at level in placeCode's state: county files are split by state, as
+// appendFipsIfNeeded does in the frontend.
+func datasetObjectName(dataset, level, placeCode string) string {
+	if level == "county" {
 		return dataset + "-" + placeCode[:2] + ".json"
 	}
 	return dataset + ".json"
@@ -141,19 +163,19 @@ var readShareChartData = func(ctx context.Context, name string) ([]byte, int64, 
 // no error, when there is no breakdown worth drawing, so the card keeps its
 // headline layout. The generation is the dataset object's, so a cached image is
 // redrawn after a DAG rewrites the file.
-func loadShareChart(ctx context.Context, report shareReport, shortLabels map[string]string) (*shareChartData, int64, error) {
+func loadShareChart(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
 	spec := report.chart
 	if spec == nil {
 		return nil, 0, nil
 	}
 	if load := cardLoaders[report.card]; load != nil {
-		chart, gen, err := load(ctx, report, shortLabels)
+		chart, gen, err := load(ctx, report, meta)
 		if err != nil || chart != nil {
 			return chart, gen, err
 		}
 		// Nothing to draw for the card: the bar chart instead.
 	}
-	raw, gen, err := readShareChartData(ctx, datasetObjectName(spec.Dataset, report.placeCode))
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(spec.Dataset, geoLevel(report.placeCode), report.placeCode))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -178,7 +200,7 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 			return
 		}
 		bar.value = v
-		if short, ok := shortLabels[group]; ok && !bar.isAll {
+		if short, ok := meta.shortLabels()[group]; ok && !bar.isAll {
 			bar.label = short
 		}
 		if !bar.isAll {
@@ -203,26 +225,24 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 
 	sortShareBars(bars, report.demo)
 
-	source := ""
-	if spec.Source != "" {
-		source = "Source: " + spec.Source
-	}
-	return &shareChartData{label: spec.Label, bars: bars, source: source}, gen, nil
+	return &shareChartData{label: spec.Label, bars: bars, source: sourceLabel(spec.Source)}, gen, nil
 }
 
 // cardLoaders reads the rows for a card with an image of its own. A loader
 // returns nil data, with no error, when the card has nothing worth drawing.
-var cardLoaders = map[string]func(context.Context, shareReport, map[string]string) (*shareChartData, int64, error){
-	shareCardTrends: loadShareTrends,
-	shareCardShares: loadShareShares,
+var cardLoaders = map[string]func(context.Context, shareReport, *shareMeta) (*shareChartData, int64, error){
+	shareCardTrends:      loadShareTrends,
+	shareCardShares:      loadShareShares,
+	shareCardMap:         loadShareRateMap,
+	shareCardUnknownsMap: loadShareUnknownsMap,
 }
 
 // loadShareShares reads each group's share of the outcome and of the
 // population, as the population vs. distribution card draws them.
-func loadShareShares(ctx context.Context, report shareReport, shortLabels map[string]string) (*shareChartData, int64, error) {
+func loadShareShares(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
 	spec := report.chart
 	shares := spec.Shares
-	raw, gen, err := readShareChartData(ctx, datasetObjectName(shares.Dataset, report.placeCode))
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(shares.Dataset, geoLevel(report.placeCode), report.placeCode))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -247,7 +267,7 @@ func loadShareShares(ctx context.Context, report shareReport, shortLabels map[st
 		if p, ok := row[shares.Population].(float64); ok && !math.IsNaN(p) {
 			bar.population = p
 		}
-		if short, ok := shortLabels[group]; ok {
+		if short, ok := meta.shortLabels()[group]; ok {
 			bar.label = short
 		}
 		bars = append(bars, bar)
@@ -260,24 +280,20 @@ func loadShareShares(ctx context.Context, report shareReport, shortLabels map[st
 	}
 	sortSharePairs(bars, report.demo)
 
-	source := ""
-	if spec.Source != "" {
-		source = "Source: " + spec.Source
-	}
 	return &shareChartData{
 		label:      shares.Title,
 		bars:       bars,
-		source:     source,
+		source:     sourceLabel(spec.Source),
 		pairLabels: &[2]string{shares.PopulationLabel, shares.ShareLabel},
 	}, gen, nil
 }
 
 // loadShareTrends reads the report's historical rows into one line per group,
 // as the rates over time card draws them.
-func loadShareTrends(ctx context.Context, report shareReport, shortLabels map[string]string) (*shareChartData, int64, error) {
+func loadShareTrends(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
 	spec := report.chart
 	trends := spec.Trends
-	raw, gen, err := readShareChartData(ctx, datasetObjectName(trends.Dataset, report.placeCode))
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(trends.Dataset, geoLevel(report.placeCode), report.placeCode))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -307,7 +323,7 @@ func loadShareTrends(ctx context.Context, report shareReport, shortLabels map[st
 			if key, ok := trends.ColorKeys[group]; ok {
 				line.colorKey = key
 			}
-			if short, ok := shortLabels[group]; ok && !line.isAll {
+			if short, ok := meta.shortLabels()[group]; ok && !line.isAll {
 				line.label = short
 			}
 			if line.isAll && spec.AllLabel != "" {
@@ -338,11 +354,7 @@ func loadShareTrends(ctx context.Context, report shareReport, shortLabels map[st
 	if trends.ElectionYears {
 		maxGap = 4
 	}
-	source := ""
-	if spec.Source != "" {
-		source = "Source: " + spec.Source
-	}
-	return &shareChartData{label: spec.Label, lines: lines, maxGap: maxGap, source: source}, gen, nil
+	return &shareChartData{label: spec.Label, lines: lines, maxGap: maxGap, source: sourceLabel(spec.Source)}, gen, nil
 }
 
 // timePeriodYears reads a time_period ("2019" or "2019-05") as years.
@@ -386,13 +398,28 @@ func sortShareLines(lines []shareLine, demo string) {
 	})
 }
 
-// eachPlaceRow calls fn with each NDJSON row for the place. National files
-// carry state_fips "00"; county rows are matched on county_fips.
-func eachPlaceRow(raw []byte, placeCode string, fn func(map[string]any)) error {
-	fipsColumn := "state_fips"
-	if geoLevel(placeCode) == "county" {
-		fipsColumn = "county_fips"
+// fipsColumn is the column naming a row's place at a level: national and
+// state rows carry state_fips, county rows county_fips.
+func fipsColumn(level string) string {
+	if level == "county" {
+		return "county_fips"
 	}
+	return "state_fips"
+}
+
+// eachPlaceRow calls fn with each NDJSON row for the place. National files
+// carry state_fips "00".
+func eachPlaceRow(raw []byte, placeCode string, fn func(map[string]any)) error {
+	column := fipsColumn(geoLevel(placeCode))
+	return eachRow(raw, func(row map[string]any) {
+		if fips, _ := row[column].(string); fips == placeCode {
+			fn(row)
+		}
+	})
+}
+
+// eachRow calls fn with each NDJSON row, skipping any it can't read.
+func eachRow(raw []byte, fn func(map[string]any)) error {
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	for scanner.Scan() {
@@ -401,10 +428,7 @@ func eachPlaceRow(raw []byte, placeCode string, fn func(map[string]any)) error {
 			continue
 		}
 		var row map[string]any
-		if json.Unmarshal(line, &row) != nil {
-			continue
-		}
-		if fips, _ := row[fipsColumn].(string); fips == placeCode {
+		if json.Unmarshal(line, &row) == nil {
 			fn(row)
 		}
 	}

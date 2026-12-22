@@ -108,6 +108,11 @@ export const extractTerritoryPolygonFeatures = (
   return map
 }
 
+// Whether the map draws a geography as a shape: a national map draws the
+// territories as circles beside it instead.
+export const isDrawnAsShape = (id: string, fips: Fips): boolean =>
+  !fips.isUsa() || !TERRITORY_CODES[id]
+
 export const createProjection = (
   fips: Fips,
   width: number,

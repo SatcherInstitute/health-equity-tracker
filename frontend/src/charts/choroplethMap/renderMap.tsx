@@ -4,7 +4,6 @@ import type {
   GeometryObject,
   Topology,
 } from 'topojson-specification'
-import { TERRITORY_CODES } from '../../data/utils/ConstantsGeography'
 import { DATA_SUPPRESSED, NO_DATA_MESSAGE } from '../mapGlobals'
 import { getCountyAddOn } from '../mapHelperFunctions'
 import { getFillColor, getStrokeColor } from './colorSchemes'
@@ -14,6 +13,7 @@ import {
   getDenominatorPhrase,
   getNumeratorPhrase,
   getTooltipLabel,
+  isDrawnAsShape,
 } from './mapHelpers'
 import { TERRITORIES } from './mapTerritoryHelpers'
 import { GHOST_STROKE_WIDTH, INSET_STATE_FIPS, STROKE_WIDTH } from './mapUtils'
@@ -172,7 +172,7 @@ export const renderMap = (options: RenderMapOptions) => {
   // Draw main map
   // Render suppressed counties last so their dark strokes appear on top at shared edges
   const filteredFeatures = features.features.filter(
-    (f) => f.id && (!fips.isUsa() || !TERRITORY_CODES[f.id.toString()]),
+    (f) => f.id && isDrawnAsShape(f.id.toString(), fips),
   )
   const sortedFeatures = filteredFeatures.toSorted((a, b) => {
     const aIsSuppressed = dataMap.get(String(a.id))?.isSuppressed || false

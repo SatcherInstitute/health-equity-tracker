@@ -1,0 +1,32 @@
+{
+  "about": "Map colors the app and the share image must agree on. Read by TestMapScaleParity (server/share_map_test.go) and by 'createColorScale parity with the share image' (frontend/src/charts/choroplethMap/colorSchemes.test.ts). Stepped cases: the map config's colors (what mapColorRange writes to share-meta.json) and each nonzero value's color. Symlog: each value's step on the unknowns map's 256-step ramp.",
+  "stepped": [
+    {
+      "name": "steps at the quantiles of the values above zero",
+      "mapConfig": "defaultHigherIsWorseMapConfig",
+      "colors": ["#f2e62f", "#b9ce3a", "#7db640", "#3e9b42", "#027e47", "#185e49"],
+      "values": [0, 1.5, 2, 2, 3, 7.25, 8, 12, 20, 40.5, 41, 55],
+      "want": ["#f2e62f", "#b9ce3a", "#b9ce3a", "#b9ce3a", "#7db640", "#3e9b42", "#3e9b42", "#027e47", "#027e47", "#185e49", "#185e49"]
+    },
+    {
+      "name": "gives each value its own step when there are fewer values than colors",
+      "mapConfig": "womenHigherIsBetterMapConfig",
+      "colors": ["#5402a3", "#8b0aa5", "#b93389", "#db5b68", "#f48849", "#febc2b"],
+      "values": [0, 5, 5, 10, 25],
+      "want": ["#8b0aa5", "#8b0aa5", "#b93389", "#db5b68"]
+    },
+    {
+      "name": "steps at the adherence breakpoints",
+      "mapConfig": "medicareAdherenceHigherIsBetterMapConfig",
+      "colors": ["#46327f", "#365c8d", "#267f8e", "#1fa187", "#4bc16c", "#9fda3a", "#f0e525"],
+      "breakpoints": [60, 70, 75, 80, 85, 90],
+      "values": [55, 60, 72.5, 85, 90, 97],
+      "want": ["#46327f", "#365c8d", "#267f8e", "#9fda3a", "#f0e525", "#f0e525"]
+    }
+  ],
+  "symlog": {
+    "name": "places unknowns on a symlog scale over the data",
+    "values": [0, 0.5, 3, 12.5, 40, 61],
+    "steps": [[0.5, 25], [3, 86], [12.5, 161], [40, 229], [61, 255]]
+  }
+}

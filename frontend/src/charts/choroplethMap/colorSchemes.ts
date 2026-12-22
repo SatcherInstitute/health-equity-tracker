@@ -7,7 +7,10 @@ import {
   scaleThreshold,
 } from 'd3'
 import { PHRMA_METRICS } from '../../data/config/MetricConfigPhrma'
-import type { MetricConfig } from '../../data/config/MetricConfigTypes'
+import type {
+  MapConfig,
+  MetricConfig,
+} from '../../data/config/MetricConfigTypes'
 import { colors } from '../../styles/tokens/colors'
 import { PHRMA_ADHERENCE_BREAKPOINTS } from '../mapGlobals'
 import { getLegendDataBounds } from '../mapHelperFunctions'
@@ -128,10 +131,38 @@ export function usesAdherenceBreakpoints(metricConfig: MetricConfig): boolean {
   )
 }
 
-export function createColorScale(options: CreateColorScaleOptions): ColorScale {
-  const COLOR_SCHEMES = getColorSchemes()
-  const COLOR_SCHEME_INTERPOLATORS = getColorSchemeInterpolators()
+// Rate schemes run dark to light, so a map where higher is worse reverses
+// them to draw the highest rates darkest. The unknowns scheme already runs
+// light to dark.
+function reversesScheme(mapConfig: MapConfig, isUnknown: boolean): boolean {
+  return !isUnknown && !mapConfig.higherIsBetter
+}
 
+// The colors a map's stepped scale hands out, lowest values first. The share
+// image script exports these, so a change here reaches link previews too.
+export function mapColorRange(
+  mapConfig: MapConfig,
+  isUnknown = false,
+): string[] {
+  const schemes = getColorSchemes()
+  const colorArray = schemes[mapConfig.scheme] ?? schemes.darkgreen
+  return reversesScheme(mapConfig, isUnknown)
+    ? [...colorArray].reverse()
+    : colorArray
+}
+
+// The color at t, from 0 for the lowest value to 1 for the highest, on a map's
+// continuous scale (the unknowns map's). The share image script samples it.
+export function mapColorInterpolator(
+  mapConfig: MapConfig,
+  isUnknown = false,
+): (t: number) => string {
+  const interpolators = getColorSchemeInterpolators()
+  const scheme = interpolators[mapConfig.scheme] ?? interpolators.darkgreen
+  return reversesScheme(mapConfig, isUnknown) ? (t) => scheme(1 - t) : scheme
+}
+
+export function createColorScale(options: CreateColorScaleOptions): ColorScale {
   const {
     data,
     metricId,
@@ -142,29 +173,11 @@ export function createColorScale(options: CreateColorScaleOptions): ColorScale {
     isUnknown,
   } = options
 
-  const colorScheme = mapConfig.scheme
-  // Rate schemes run dark to light, so a map where higher is worse reverses
-  // them to draw the highest rates darkest. The unknowns scheme already runs
-  // light to dark.
-  const reverse = !isUnknown && !mapConfig.higherIsBetter
-
-  let colorArray = COLOR_SCHEMES[colorScheme] || COLOR_SCHEMES.darkgreen
-
-  if (isSummaryLegend && !isPhrmaAdherence) {
-    colorArray = [mapConfig.mid]
-  }
-
-  colorArray = reverse ? [...colorArray].reverse() : colorArray
-
-  let interpolatorFn = piecewise(_interpolator, colorArray)
-
-  const resolvedScheme = colorScheme
-    ? COLOR_SCHEME_INTERPOLATORS[colorScheme]
-    : interpolatorFn
-
-  interpolatorFn = reverse
-    ? (t: number) => resolvedScheme(1 - t)
-    : resolvedScheme
+  const colorArray =
+    isSummaryLegend && !isPhrmaAdherence
+      ? [mapConfig.mid]
+      : mapColorRange(mapConfig, isUnknown)
+  const interpolatorFn = mapColorInterpolator(mapConfig, isUnknown)
 
   const [legendLowerBound, legendUpperBound] = getLegendDataBounds(
     data,
