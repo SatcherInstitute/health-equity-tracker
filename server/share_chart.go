@@ -35,6 +35,9 @@ type shareChartSpec struct {
 	// The rates over time card's series, when the data type has one at this
 	// geography level.
 	Trends *shareTrendsSpec `json:"trends"`
+	// The relative inequity over time card's series, read and drawn as the
+	// rates over time card's are.
+	Inequity *shareTrendsSpec `json:"inequity"`
 	// The population vs. distribution card's bars, when the data type has
 	// share figures and a population to compare them with here.
 	Shares *shareSharesSpec `json:"shares"`
@@ -63,6 +66,8 @@ func (s shareChartSpec) hasCard(card string) bool {
 		return s.Map != nil
 	case shareCardUnknownsMap:
 		return s.UnknownsMap != nil
+	case shareCardInequity:
+		return s.Inequity != nil
 	}
 	return false
 }
@@ -79,10 +84,14 @@ type shareSharesSpec struct {
 	Exclude         []string `json:"exclude"`
 }
 
-// shareTrendsSpec is what the rates over time card reads: the same rate
-// column from the historical dataset, without the groups it draws no line for.
+// shareTrendsSpec is what a line chart card reads: a column from the
+// historical dataset, without the groups it draws no line for. The rates over
+// time card reads the report's rate, the relative inequity over time card each
+// group's relative inequity.
 type shareTrendsSpec struct {
 	Dataset       string   `json:"dataset"`
+	Metric        string   `json:"metric"`
+	Title         string   `json:"title"` // e.g. "HIV diagnoses per 100k over time"
 	Exclude       []string `json:"exclude"`
 	ElectionYears bool     `json:"electionYears"`
 	// Groups whose line color is keyed by another name, as CAWP's
@@ -120,6 +129,9 @@ type shareChartData struct {
 	// the longest step in years a line spans without a break.
 	lines  []shareLine
 	maxGap float64
+	// A line where a group's share matches its population share, for the
+	// relative inequity over time card.
+	zeroLine bool
 	// Paired bars instead of single ones, for the population vs.
 	// distribution card: what the light and dark bars measure.
 	pairLabels *[2]string
@@ -265,6 +277,7 @@ var cardLoaders = map[string]func(context.Context, shareReport, *shareMeta) (*sh
 	shareCardShares:      loadShareShares,
 	shareCardMap:         loadShareRateMap,
 	shareCardUnknownsMap: loadShareUnknownsMap,
+	shareCardInequity:    loadShareInequity,
 }
 
 // loadShareShares reads each group's share of the outcome and of the
@@ -318,11 +331,25 @@ func loadShareShares(ctx context.Context, report shareReport, meta *shareMeta) (
 	}, gen, nil
 }
 
-// loadShareTrends reads the report's historical rows into one line per group,
-// as the rates over time card draws them.
+// loadShareTrends draws the rates over time card's lines.
 func loadShareTrends(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
+	return loadShareLines(ctx, report, meta, report.chart.Trends)
+}
+
+// loadShareInequity draws the relative inequity over time card's lines, with
+// the zero line its chart is read against.
+func loadShareInequity(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
+	chart, gen, err := loadShareLines(ctx, report, meta, report.chart.Inequity)
+	if chart != nil {
+		chart.zeroLine = true
+	}
+	return chart, gen, err
+}
+
+// loadShareLines reads the report's historical rows into one line per group,
+// as the app's line chart cards draw them.
+func loadShareLines(ctx context.Context, report shareReport, meta *shareMeta, trends *shareTrendsSpec) (*shareChartData, int64, error) {
 	spec := report.chart
-	trends := spec.Trends
 	raw, gen, err := readShareChartData(ctx, datasetObjectName(trends.Dataset, geoLevel(report.placeCode), report.placeCode))
 	if err != nil {
 		return nil, 0, err
@@ -343,7 +370,7 @@ func loadShareTrends(ctx context.Context, report shareReport, meta *shareMeta) (
 		if !ok || (trends.ElectionYears && int(x)%4 != 0) {
 			return
 		}
-		v, ok := row[spec.Metric].(float64)
+		v, ok := row[trends.Metric].(float64)
 		if !ok || math.IsNaN(v) {
 			return
 		}
@@ -380,7 +407,7 @@ func loadShareTrends(ctx context.Context, report shareReport, meta *shareMeta) (
 	if trends.ElectionYears {
 		maxGap = 4
 	}
-	chart := &shareChartData{label: spec.Label, maxGap: maxGap, source: sourceLabel(spec.Source)}
+	chart := &shareChartData{label: trends.Title, maxGap: maxGap, source: sourceLabel(spec.Source)}
 	// The groups the link selects, as the app draws only those lines; any
 	// number of them, All included. A selection naming no group, or none
 	// with a trend to draw, keeps the default. The app names a line by its

@@ -67,6 +67,7 @@ import {
   SHORT_INTERSECTIONAL_COMPARISON_LABELS,
   UNKNOWN,
   UNKNOWN_ETHNICITY,
+  UNKNOWN_LABELS,
   UNKNOWN_RACE,
   UNKNOWN_W,
 } from '../../src/data/utils/Constants'
@@ -112,6 +113,9 @@ interface ShareChart {
   allLabel?: string
   // The rates over time card, when the data type has a time series here.
   trends?: ShareTrends
+  // The relative inequity over time card, when the data type has a relative
+  // inequity series here.
+  inequity?: ShareTrends
   // The population vs. distribution card, when the data type has share
   // figures and a population to compare them with here.
   shares?: ShareShares
@@ -157,9 +161,11 @@ interface ShareShares {
   exclude: string[] // groups the card draws no bars for
 }
 
-// What the card's line chart reads (RateTrendsChartCard).
+// What a line chart card reads (RateTrendsChartCard, ShareTrendsChartCard).
 interface ShareTrends {
   dataset: string // the historical dataset id
+  metric: string
+  title: string // e.g. "HIV diagnoses per 100k over time"
   exclude: string[] // groups the trends chart draws no line for
   electionYears?: boolean // keeps only presidential election years
   // Groups the chart colors by another name, as CAWP's women's labels.
@@ -232,6 +238,10 @@ function trendsExclusions(metricId: MetricId): string[] {
   return exclude
 }
 
+// The groups ShareTrendsChartCard draws no line for: its query filter, and the
+// unknowns it leaves out of its groups.
+const INEQUITY_EXCLUSIONS: string[] = [NON_HISPANIC, ALL, ...UNKNOWN_LABELS]
+
 // RateTrendsChartCard renames CAWP's race groups to women's labels
 // (getWomenRaceLabel), which is what its line colors are keyed by. CAWP's
 // data names some groups only by the label without " women", so those names
@@ -249,6 +259,34 @@ const CAWP_COLOR_KEYS = Object.fromEntries(
     ([race, label]) => race !== label && label in GROUP_COLOR_MAP,
   ),
 )
+
+// The relative inequity over time card's lines at one place, or undefined
+// when the data type has no relative inequity series there.
+function inequityFor(
+  config: DataTypeConfig,
+  demo: DemographicType,
+  fips: Fips,
+): ShareTrends | undefined {
+  // Report.tsx shows the card only for a series with a cadence.
+  const inequity = metricConfigFromDtConfig('inequity', config)
+  if (!inequity?.timeSeriesCadence) return undefined
+  const dataset = datasetFor(
+    config.dataTypeId,
+    inequity.metricId,
+    Breakdowns.forFips(fips).addBreakdown(demo),
+    'historical',
+  )
+  if (!dataset) return undefined
+  return {
+    dataset,
+    metric: inequity.metricId,
+    title: inequity.chartTitle,
+    exclude: INEQUITY_EXCLUSIONS,
+    ...(CAWP_METRICS.includes(inequity.metricId)
+      ? { colorKeys: CAWP_COLOR_KEYS }
+      : {}),
+  }
+}
 
 // The population vs. distribution card's bars at one place, or undefined when
 // the data type has no share figures there or nothing to compare them with.
@@ -395,6 +433,7 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
           'historical',
         )
       const shares = sharesFor(resolved, demo, fips)
+      const inequity = inequityFor(resolved, demo, fips)
       const map = mapFor(config, demo, fips)
       const unknownsMap = unknownsMapFor(config, demo, fips)
 
@@ -409,6 +448,8 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
           ? {
               trends: {
                 dataset: trendsDataset,
+                metric: rate.metricId,
+                title: `${rate.shortLabel} over time`,
                 exclude: trendsExclusions(rate.metricId),
                 ...(CAWP_METRICS.includes(rate.metricId)
                   ? { colorKeys: CAWP_COLOR_KEYS }
@@ -419,6 +460,7 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
               },
             }
           : {}),
+        ...(inequity ? { inequity } : {}),
         ...(shares ? { shares } : {}),
         ...(map ? { map } : {}),
         ...(unknownsMap ? { unknownsMap } : {}),

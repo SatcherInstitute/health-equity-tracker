@@ -675,13 +675,13 @@ func drawableTrends(lines []shareLine, minGroups int) bool {
 	return groups >= minGroups && len(times) >= 2
 }
 
-// drawShareTrends draws the rates over time card's teaser: one line per
+// drawShareTrends draws a line chart card's teaser: one line per
 // group in the app's trends chart colors, with no axes or values, and a
 // legend naming each line. All is drawn last so the reference line sits on
 // top. A chart with more groups than the legend holds draws the first ones,
 // fades out the legend's last row, and notes how many more the app shows.
 func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
-	inner, titleBase := drawChartPanel(img, assets, pal, panel, chart.label+" over time", false)
+	inner, titleBase := drawChartPanel(img, assets, pal, panel, chart.label, true)
 
 	// Colors come from every line, since an unmapped group's color depends on
 	// the others, even those the image leaves out or the link didn't select.
@@ -744,6 +744,10 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 		x := float64(plot.Min.X) + (p.x-minX)/(maxX-minX)*float64(plot.Dx())
 		y := float64(plot.Max.Y) - (p.y-yMin)/(maxY-yMin)*float64(plot.Dy())
 		return [2]float32{float32(x), float32(y)}
+	}
+	if chart.zeroLine && yMin < 0 && maxY > 0 {
+		y := int(at(sharePoint{minX, 0})[1])
+		fillRect(img, image.Rect(inner.Min.X, y-1, inner.Max.X, y+1), pal.altGray)
 	}
 
 	ordered := make([]int, 0, len(lines))
