@@ -407,7 +407,9 @@ func shapesBounds(shapes [][][2]float32, pad float32, clip image.Rectangle) imag
 }
 
 // fillShapes fills one place's rings. Its rasterizer covers only the place's
-// box, so a map of hundreds of counties stays fast.
+// box, so a map of hundreds of counties stays fast. Rings keep the winding
+// geoPath gave them, unlike addPolygon: a hole runs opposite its outer ring,
+// so the place it surrounds (an independent city, say) isn't painted over.
 func fillShapes(img *image.RGBA, clip image.Rectangle, shapes [][][2]float32, c color.RGBA) {
 	b := shapesBounds(shapes, 0, clip)
 	if b.Empty() {
@@ -416,7 +418,11 @@ func fillShapes(img *image.RGBA, clip image.Rectangle, shapes [][][2]float32, c 
 	z := vector.NewRasterizer(b.Dx(), b.Dy())
 	offset := [2]float32{float32(b.Min.X), float32(b.Min.Y)}
 	for _, pts := range shapes {
-		addPolygon(z, pts, offset)
+		z.MoveTo(pts[0][0]-offset[0], pts[0][1]-offset[1])
+		for _, p := range pts[1:] {
+			z.LineTo(p[0]-offset[0], p[1]-offset[1])
+		}
+		z.ClosePath()
 	}
 	z.Draw(img, b, &image.Uniform{c}, image.Point{})
 }

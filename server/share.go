@@ -382,19 +382,11 @@ func (r shareReport) chartSubject() string {
 	case r.card == shareCardShares && r.chart.Shares.Title != "":
 		return lowerFirst(r.chart.Shares.Title) + " by group"
 	case r.card == shareCardMap && r.chart.Map.Title != "":
-		return lowerFirst(r.chart.Map.Title) + " by " + r.childPlaces()
+		return lowerFirst(r.chart.Map.Title)
 	case r.card == shareCardUnknownsMap && r.chart.UnknownsMap.Title != "":
-		return lowerFirst(r.chart.UnknownsMap.Title) + " by " + r.childPlaces()
+		return lowerFirst(r.chart.UnknownsMap.Title)
 	}
 	return r.chart.Label + " by group"
-}
-
-// childPlaces is what a map of the report's place is drawn by.
-func (r shareReport) childPlaces() string {
-	if geoLevel(r.placeCode) == "national" {
-		return "state"
-	}
-	return "county"
 }
 
 func (s *shareSite) renderTags(r *http.Request) string {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"image"
 	"image/color"
 	"net/url"
 	"os"
@@ -171,5 +172,19 @@ func TestShareImageDrawsMap(t *testing.T) {
 		}}
 	if _, err := renderShareImage(shareReport{headline: "New HIV diagnoses", subhead: "by race/ethnicity in the United States"}, chart, pal); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFillShapesLeavesHoles(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 30, 30))
+	red := color.RGBA{0xff, 0, 0, 0xff}
+	// A square with a square hole wound the other way, as geoPath emits a
+	// county around an independent city.
+	fillShapes(img, img.Bounds(), [][][2]float32{
+		{{0, 0}, {30, 0}, {30, 30}, {0, 30}},
+		{{10, 10}, {10, 20}, {20, 20}, {20, 10}},
+	}, red)
+	if img.RGBAAt(5, 5) != red || img.RGBAAt(15, 15) == red {
+		t.Errorf("ring %v, hole %v", img.RGBAAt(5, 5), img.RGBAAt(15, 15))
 	}
 }
