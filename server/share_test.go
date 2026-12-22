@@ -33,7 +33,7 @@ const testShareMeta = `{
     "hiv_prevalence": {"name": "HIV prevalence", "topic": "hiv"},
     "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv", "charts": {
       "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC",
-        "trends": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "exclude": ["Unknown", "Not Hispanic or Latino"]},
+        "trends": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "exclude": ["Unknown", "Not Hispanic or Latino"], "colorKeys": {"White (NH)": "White W"}},
         "shares": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "title": "Population vs. distribution of total HIV diagnoses", "share": "hiv_diagnoses_pct_share", "shareLabel": "% of HIV diagnoses", "population": "hiv_population_pct", "populationLabel": "% of population", "exclude": ["All", "Unknown", "Not Hispanic or Latino"]},
         "map": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_per_100k", "title": "HIV diagnoses", "colors": ["#f2e62f", "#b9ce3a", "#7db640", "#3e9b42", "#027e47", "#185e49"], "zero": "#fff9c1", "suppressed": "hiv_diagnoses_per_100k_is_suppressed", "source": "CDC"},
         "unknownsMap": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_pct_share", "title": "Share of total HIV diagnoses with unknown race/ethnicity", "groups": ["Unknown", "Unknown race", "Unknown ethnicity"], "source": "CDC"}},
@@ -53,6 +53,7 @@ const testShareMeta = `{
   "places": {"00": "the United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
   "demographics": {"race_and_ethnicity": "race/ethnicity", "age": "age", "sex": "sex", "fips": "FIPS codes"},
   "groupShortLabels": {"Black or African American (NH)": "Black (NH)", "Hispanic or Latino": "Hisp/Lat", "White (NH)": "White (NH)", "Asian (NH)": "Asian (NH)"},
+  "groupLabels": {"race_and_ethnicity": "{group}", "age": "Ages {group}", "sex": "{group}"},
   "groupColors": {"All": "#fcb431", "Black or African American (NH)": "#a5cdc0", "Hispanic or Latino": "#b0619d"},
   "fallbackGroupColors": ["#00bcd4", "#547d6b", "#e9628b"],
   "defaultDemographic": "race_and_ethnicity",
@@ -551,13 +552,13 @@ func TestDrawableTrends(t *testing.T) {
 		}
 		return l
 	}
-	if !drawableTrends([]shareLine{line(2020), line(2021)}) {
+	if !drawableTrends([]shareLine{line(2020), line(2021)}, shareChartMinGroups) {
 		t.Error("two groups across two periods should draw")
 	}
-	if drawableTrends([]shareLine{line(2020), line(2020)}) {
+	if drawableTrends([]shareLine{line(2020), line(2020)}, shareChartMinGroups) {
 		t.Error("one period should not draw")
 	}
-	if drawableTrends([]shareLine{{isAll: true, points: []sharePoint{{2020, 1}, {2021, 1}}}, line(2020, 2021)}) {
+	if drawableTrends([]shareLine{{isAll: true, points: []sharePoint{{2020, 1}, {2021, 1}}}, line(2020, 2021)}, shareChartMinGroups) {
 		t.Error("one group besides All should not draw")
 	}
 
@@ -571,7 +572,7 @@ func TestDrawableTrends(t *testing.T) {
 	if drawn, more := drawnShareLines(lines); len(drawn) != shareLegendItems || more != len(lines)-shareLegendFullItems {
 		t.Fatalf("drawn %d, more %d", len(drawn), more)
 	}
-	if drawableTrends(lines) {
+	if drawableTrends(lines, shareChartMinGroups) {
 		t.Error("a trend only in the groups left out should not draw")
 	}
 }

@@ -134,43 +134,66 @@ func eachChildRow(ctx context.Context, dataset, placeCode string, fn func(fips s
 	})
 }
 
-// loadShareRateMap reads each child place's overall rate, as the rate map card
-// draws it before a group is picked.
+// loadShareRateMap reads each child place's rate for the group the link
+// selects, or overall when it selects none, as the rate map card draws it.
 func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
 	spec := report.chart.Map
 	geo, err := loadShareGeo(meta.geoDir, report.placeCode)
 	if err != nil || geo == nil {
 		return nil, 0, err
 	}
-	values := map[string]float64{}
-	suppressed := map[string]bool{}
+	type groupRates struct {
+		values     map[string]float64
+		suppressed map[string]bool
+	}
+	byGroup := map[string]*groupRates{}
 	gen, err := eachChildRow(ctx, spec.Dataset, report.placeCode, func(fips string, row map[string]any) {
-		if row[report.demo] != "All" {
+		group, _ := row[report.demo].(string)
+		if group != "All" && report.selectionIndex(group, meta) < 0 {
 			return
 		}
+		rates := byGroup[group]
+		if rates == nil {
+			rates = &groupRates{values: map[string]float64{}, suppressed: map[string]bool{}}
+			byGroup[group] = rates
+		}
 		if v, ok := row[spec.Metric].(float64); ok {
-			values[fips] = v
+			rates.values[fips] = v
 		} else if spec.Suppressed != "" && row[spec.Suppressed] == true {
-			suppressed[fips] = true
+			rates.suppressed[fips] = true
 		}
 	})
 	if err != nil {
 		return nil, 0, err
 	}
+	// The selected group, when some place has a rate or a withheld one for
+	// it; otherwise the overall map, as a selection naming no group gets.
+	chart := &shareChartData{label: spec.Title, source: sourceLabel(spec.Source)}
+	shown, shownGroup := byGroup["All"], ""
+	for group, rates := range byGroup {
+		if group == "All" || len(rates.values) == 0 && len(rates.suppressed) == 0 {
+			continue
+		}
+		// The map shows one group: the first the link names.
+		if shownGroup == "" || report.selectionIndex(group, meta) < report.selectionIndex(shownGroup, meta) {
+			shown, shownGroup = rates, group
+		}
+	}
+	if shownGroup != "" {
+		chart.label += ": " + meta.groupLabel(report.demo, shownGroup)
+		chart.selection = groupParam(shownGroup, meta.shortLabels())
+	}
 	// As the card, which says the map is unavailable when no place has a
 	// rate or a withheld one.
-	if len(values) == 0 && len(suppressed) == 0 {
+	if shown == nil || len(shown.values) == 0 && len(shown.suppressed) == 0 {
 		return nil, gen, nil
 	}
 	colors := parseColorList(spec.Colors)
 	zero, _ := parseHexColor(spec.Zero)
-	scale := steppedMapScale(mapValues(values), colors, spec.Breakpoints)
-	return &shareChartData{
-		label:   spec.Title,
-		source:  sourceLabel(spec.Source),
-		regions: mapRegions(geo, values, suppressed, zero, scale, meta.palette),
-		legend:  colors,
-	}, gen, nil
+	scale := steppedMapScale(mapValues(shown.values), colors, spec.Breakpoints)
+	chart.regions = mapRegions(geo, shown.values, shown.suppressed, zero, scale, meta.palette)
+	chart.legend = colors
+	return chart, gen, nil
 }
 
 // loadShareUnknownsMap reads each child place's share with an unknown group,

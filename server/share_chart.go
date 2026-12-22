@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -126,6 +127,35 @@ type shareChartData struct {
 	// scale, and the scale's colors from lowest to highest for the legend.
 	regions []shareRegion
 	legend  []color.RGBA
+	// The groups the link selects that the chart draws, in the URL's form, or
+	// empty when it draws the card's default. The image cache keys on this,
+	// so a selection naming no group shares the default's image.
+	selection string
+	// The rates over time card with a selection only: every group's line,
+	// since an unmapped group's color depends on all of them.
+	allLines []shareLine
+}
+
+// groupParam is how the app writes a group in a URL
+// (getGroupParamFromDemographicGroup): its short race label where it has one,
+// with the characters a URL would mangle swapped out.
+// testdata/group_param_parity.json pins it to the app's.
+func groupParam(group string, shortLabels map[string]string) string {
+	if short, ok := shortLabels[group]; ok {
+		group = short
+	}
+	return groupParamReplacer.Replace(group)
+}
+
+var groupParamReplacer = strings.NewReplacer(" (NH)", ".NH", " ", "_", "/", "~", "+", "PLUS")
+
+// selectionIndex is where the link's selection names group, or -1 when it
+// doesn't.
+func (r shareReport) selectionIndex(group string, meta *shareMeta) int {
+	if len(r.groups) == 0 {
+		return -1
+	}
+	return slices.Index(r.groups, groupParam(group, meta.shortLabels()))
 }
 
 const (
@@ -345,16 +375,34 @@ func loadShareTrends(ctx context.Context, report shareReport, meta *shareMeta) (
 		lines = append(lines, *line)
 	}
 	sortShareLines(lines, report.demo)
-	// Checked on the lines the image draws, which a long legend cuts short.
-	if !drawableTrends(lines) {
-		return nil, gen, nil
-	}
 
 	maxGap := 1.0
 	if trends.ElectionYears {
 		maxGap = 4
 	}
-	return &shareChartData{label: spec.Label, lines: lines, maxGap: maxGap, source: sourceLabel(spec.Source)}, gen, nil
+	chart := &shareChartData{label: spec.Label, maxGap: maxGap, source: sourceLabel(spec.Source)}
+	// The groups the link selects, as the app draws only those lines; any
+	// number of them, All included. A selection naming no group, or none
+	// with a trend to draw, keeps the default. The app names a line by its
+	// color key: CAWP's women's labels, or an intersectional topic's own total.
+	var codes []string
+	for _, line := range lines {
+		if report.selectionIndex(line.colorKey, meta) >= 0 {
+			chart.lines = append(chart.lines, line)
+			codes = append(codes, groupParam(line.colorKey, meta.shortLabels()))
+		}
+	}
+	if drawableTrends(chart.lines, 0) {
+		chart.allLines = lines
+		chart.selection = strings.Join(codes, groupListSeparator)
+		return chart, gen, nil
+	}
+	// Checked on the lines the image draws, which a long legend cuts short.
+	if !drawableTrends(lines, shareChartMinGroups) {
+		return nil, gen, nil
+	}
+	chart.lines = lines
+	return chart, gen, nil
 }
 
 // timePeriodYears reads a time_period ("2019" or "2019-05") as years.

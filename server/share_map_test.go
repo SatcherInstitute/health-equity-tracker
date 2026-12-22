@@ -119,6 +119,34 @@ func TestLoadShareMaps(t *testing.T) {
 		}
 	})
 
+	t.Run("rate map draws the group the link selects", func(t *testing.T) {
+		load := func(group string) *shareChartData {
+			t.Helper()
+			report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {shareCardMap}, "group1": {group}})
+			chart, _, err := loadShareChart(context.Background(), report, meta)
+			if err != nil || chart == nil || chart.regions == nil {
+				t.Fatalf("chart = %+v, err = %v", chart, err)
+			}
+			return chart
+		}
+		chart := load("Black.NH")
+		if chart.label != "HIV diagnoses: Black (NH)" || chart.selection != "Black.NH" {
+			t.Errorf("label %q, selection %q", chart.label, chart.selection)
+		}
+		// Only Georgia has a rate for the group; California has none.
+		fill := map[string]string{}
+		for _, r := range chart.regions {
+			fill[r.fips] = colorHex(r.fill)
+		}
+		if fill["06"] != colorHex(pal.altWhite) || fill["13"] == colorHex(pal.altWhite) {
+			t.Errorf("fills = %v", fill)
+		}
+		// A group the dataset doesn't have keeps the overall map.
+		if chart := load("Nobody"); chart.label != "HIV diagnoses" || chart.selection != "" {
+			t.Errorf("unknown group: label %q, selection %q", chart.label, chart.selection)
+		}
+	})
+
 	t.Run("unknowns map takes each state's highest unknown share", func(t *testing.T) {
 		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {shareCardUnknownsMap}})
 		chart, _, err := loadShareChart(context.Background(), report, meta)

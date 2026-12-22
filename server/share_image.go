@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -659,8 +660,8 @@ func drawnShareLines(lines []shareLine) (drawn []shareLine, more int) {
 }
 
 // drawableTrends reports whether the lines the image draws show a trend: at
-// least two groups besides All, across at least two time periods.
-func drawableTrends(lines []shareLine) bool {
+// least minGroups groups besides All, across at least two time periods.
+func drawableTrends(lines []shareLine, minGroups int) bool {
 	drawn, _ := drawnShareLines(lines)
 	groups, times := 0, map[float64]bool{}
 	for _, line := range drawn {
@@ -671,7 +672,7 @@ func drawableTrends(lines []shareLine) bool {
 			times[p.x] = true
 		}
 	}
-	return groups >= shareChartMinGroups && len(times) >= 2
+	return groups >= minGroups && len(times) >= 2
 }
 
 // drawShareTrends draws the rates over time card's teaser: one line per
@@ -683,8 +684,15 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 	inner, titleBase := drawChartPanel(img, assets, pal, panel, chart.label+" over time", false)
 
 	// Colors come from every line, since an unmapped group's color depends on
-	// the others, even those the image leaves out.
-	lineColors := pal.lineColors(chart.lines)
+	// the others, even those the image leaves out or the link didn't select.
+	everyLine := chart.lines
+	if chart.allLines != nil {
+		everyLine = chart.allLines
+	}
+	colorOf := map[string]color.RGBA{}
+	for i, c := range pal.lineColors(everyLine) {
+		colorOf[everyLine[i].colorKey] = c
+	}
 	lines, more := drawnShareLines(chart.lines)
 
 	// Legend: two columns under the plot. A long one fades out its last row
@@ -701,7 +709,7 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 	for i, line := range lines {
 		x := inner.Min.X + (i%2)*colW
 		mid := legendTop + (i/2)*legendRowH + legendRowH/2
-		fillRect(img, image.Rect(x, mid-2, x+swatchW, mid+2), lineColors[i])
+		fillRect(img, image.Rect(x, mid-2, x+swatchW, mid+2), colorOf[line.colorKey])
 		label := truncateToWidth(labelFace, line.label, colW-swatchW-20)
 		drawText(img, labelFace, pal.altBlack, x+swatchW+8, mid+7, label)
 	}
@@ -768,7 +776,7 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 		flush()
 		end := at(line.points[len(line.points)-1])
 		addPolygon(z, circle(end, shareLineDot), offset)
-		z.Draw(img, panel, &image.Uniform{lineColors[idx]}, image.Point{})
+		z.Draw(img, panel, &image.Uniform{colorOf[line.colorKey]}, image.Point{})
 	}
 }
 
@@ -834,6 +842,25 @@ func addPolygon(z *vector.Rasterizer, pts [][2]float32, offset [2]float32) {
 
 var shareImageCache = newByteCache(32*1024*1024, shareImageMaxAge)
 
+// shareImageKey is the cache key for a report's image: its canonical params,
+// with a group selection only as far as the chart drew one, so selections
+// naming no group share the default's entry. A report with a chart adds its
+// dataset's generation, so a DAG rewrite redraws it.
+func shareImageKey(report shareReport, chart *shareChartData, gen int64) string {
+	params := maps.Clone(report.params)
+	if report.groupsParam != "" {
+		params.Del(report.groupsParam)
+		if chart != nil && chart.selection != "" {
+			params.Set(report.groupsParam, chart.selection)
+		}
+	}
+	key := params.Encode()
+	if report.chart != nil {
+		key += "|gen=" + strconv.FormatInt(gen, 10)
+	}
+	return key
+}
+
 // shareChartTimeout bounds the dataset read behind a card. A crawler that waits
 // longer than this would rather have the headline card than nothing.
 const shareChartTimeout = 8 * time.Second
@@ -860,20 +887,19 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 
 		var chart *shareChartData
 		cacheable := true
-		key := report.params.Encode()
+		var gen int64
 		if report.chart != nil {
 			ctx, cancel := context.WithTimeout(r.Context(), shareChartTimeout)
-			var gen int64
 			chart, gen, err = loadShareChart(ctx, report, site.meta)
 			cancel()
 			if err != nil {
 				// Serve the headline card now, and try the chart again on the
 				// next request rather than caching its absence.
-				log.Printf("share image: chart data unavailable for %q: %v", key, err)
+				log.Printf("share image: chart data unavailable for %q: %v", report.params.Encode(), err)
 				cacheable = false
 			}
-			key += "|gen=" + strconv.FormatInt(gen, 10)
 		}
+		key := shareImageKey(report, chart, gen)
 
 		data, hit := shareImageCache.get(key)
 		if !hit {
