@@ -38,7 +38,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "11"
+	shareImageVersion = "12"
 	// The card params naming cards with share images of their own (#5465).
 	shareCardTrends      = "rates-over-time"
 	shareCardShares      = "population-vs-distribution"
