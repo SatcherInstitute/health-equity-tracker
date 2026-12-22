@@ -27,4 +27,10 @@ describe('cardLinkUrl', () => {
       'https://healthequitytracker.org/exploredata?card=rate-chart&mls=1.hiv-3.13#rate-chart',
     )
   })
+
+  test('leaves out the open report insight panel', () => {
+    expect(cardLinkUrl(`${report}&report-insight=true`, 'rate-map')).toBe(
+      `${report}&card=rate-map#rate-map`,
+    )
+  })
 })

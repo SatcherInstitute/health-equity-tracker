@@ -123,6 +123,15 @@ A card's share menu ("Copy link" and the share buttons, `cardLinkUrl` in `fronte
 
 A link's selected groups carry into the image on the cards that take them (#5487): `group1` on the rate map draws that group's rate and names it after the title, in the app's wording for that demographic (`groupLabels` in `share-meta.json`, from `getDemographicGroupLabel`); `rateGroups1` on rates over time and `shareGroups1` on relative inequity over time draw only those lines, any number of them, still colored as among every group's. The server never reads a group name from the URL: it writes each dataset group the way the app writes it in a URL (`groupParam`, the same steps as `getGroupParamFromDemographicGroup`) and compares, and `TestGroupParamParity` and `urlutils.test.ts` both read `testdata/group_param_parity.json` to keep the two in step. A selection naming no group, or none with anything to draw, gets the default image and shares its cache entry (`shareImageKey`), so arbitrary values can't fill the cache. Compare reports have no chart, so only the first column's params apply.
 
+Other state a link can carry (#5492):
+
+- **Compare reports** (`mlp=comparegeos`, `comparevars`) get the headline card whatever `card` they name, and both columns' cards share one hash id, so a link can't say which column it came from. A compare image of its own is #5495.
+- **The small multiples modal** writes `card=multimap-modal`, which previews and caches as the rate map (`shareCardAliases`); the recipient lands with the modal open (`multiple-maps=true`).
+- **The report insight panel** (`report-insight`) is left out of card links (`cardLinkUrl`), so a recipient doesn't land with it open or start a generation. A link copied from the address bar keeps it. Card-level insights live in app state, not the URL, so no link reopens them.
+- **The highest / lowest view** (`extremes`) and **the Atlanta region** (`city=atl`) open for the recipient, but the image draws every place on the full scale (#5494).
+- **The accessible table** on the trends cards is component state, not the URL, so a link shows the chart, in the preview and on landing.
+- `chlp-maps`, `topic-info` and `vote-dot-org` open panels the image doesn't depict; the server ignores them.
+
 Images are cached in memory for a day, keyed by their canonical params and the dataset's GCS generation, so a DAG rewrite redraws them. When the data read fails the handler serves the headline card without caching it, with `Cache-Control: no-store` so nothing downstream keeps it either. To look at a design change:
 
 ```bash

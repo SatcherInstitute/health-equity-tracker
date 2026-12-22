@@ -54,6 +54,10 @@ func TestReportKeepsGroupsForItsCard(t *testing.T) {
 	if r := describe(url.Values{"card": {shareCardInequity}, "shareGroups1": {"White.NH"}}); r.params.Get("shareGroups1") != "White.NH" || len(r.groups) != 1 {
 		t.Errorf("inequity: params %v, groups %v", r.params, r.groups)
 	}
+	// The small multiples modal's link previews, and caches as, the rate map.
+	if r := describe(url.Values{"card": {"multimap-modal"}}); r.card != shareCardMap || r.params.Get("card") != shareCardMap {
+		t.Errorf("multimap modal: card %q, params %v", r.card, r.params)
+	}
 	// Another card's selection, or one past the length limit, is dropped.
 	if r := describe(url.Values{"card": {shareCardTrends}, "group1": {"Black.NH"}}); r.params.Has("group1") || r.groups != nil {
 		t.Errorf("trends kept the map's group: params %v", r.params)

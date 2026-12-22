@@ -54,6 +54,12 @@ const (
 	maxGroupsParamLen = 500
 )
 
+// Cards whose links share another card's image: the small multiples modal
+// opens from the rate map and maps every group, so its link previews the map.
+var shareCardAliases = map[string]string{
+	"multimap-modal": shareCardMap,
+}
+
 // The param naming the groups a link selects on a card with its own image
 // (#5487): the rate map's group (MAP1_GROUP_PARAM) and the rates over time
 // card's lines (RATE_GROUPS_1_PARAM) and the relative inequity over time
@@ -360,7 +366,11 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 		if spec, ok := m.DataTypes[params.Get("dt1")].Charts[demo+"|"+geoLevel(report.placeCode)]; ok {
 			report.chart = &spec
 			// Any other card, or one with nothing to draw here, keeps the bar chart.
-			if card := q.Get("card"); spec.hasCard(card) {
+			card := q.Get("card")
+			if alias, ok := shareCardAliases[card]; ok {
+				card = alias
+			}
+			if spec.hasCard(card) {
 				report.card = card
 				params.Set("card", card)
 				if name, ok := shareGroupsParams[card]; ok {
