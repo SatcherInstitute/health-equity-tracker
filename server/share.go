@@ -38,8 +38,9 @@ const (
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
 	shareImageVersion = "11"
-	// The card param naming the rates over time card (#5465).
+	// The card params naming cards with share images of their own (#5465).
 	shareCardTrends = "rates-over-time"
+	shareCardShares = "population-vs-distribution"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -283,10 +284,10 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 		report.placeCode = canonical[3]
 		if spec, ok := m.DataTypes[params.Get("dt1")].Charts[demo+"|"+geoLevel(report.placeCode)]; ok {
 			report.chart = &spec
-			// Any other card, or one with no series here, keeps the bar chart.
-			if q.Get("card") == shareCardTrends && spec.Trends != nil {
-				report.card = shareCardTrends
-				params.Set("card", shareCardTrends)
+			// Any other card, or one with nothing to draw here, keeps the bar chart.
+			if card := q.Get("card"); spec.hasCard(card) {
+				report.card = card
+				params.Set("card", card)
 			}
 		}
 	}
@@ -340,6 +341,16 @@ func requestOrigin(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
+// chartSubject is what the image's chart shows, for its alt text: the rate,
+// or for the population vs. distribution card its own title.
+func (r shareReport) chartSubject() string {
+	if r.card == shareCardShares && r.chart.Shares.Title != "" {
+		title := r.chart.Shares.Title
+		return strings.ToLower(title[:1]) + title[1:]
+	}
+	return r.chart.Label
+}
+
 func (s *shareSite) renderTags(r *http.Request) string {
 	origin := requestOrigin(r)
 	title := s.defaults.title
@@ -359,7 +370,7 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			// Neutral on the chart's form: a series too short to draw falls
 			// back to the bar chart after these tags are written.
 			if report.chart != nil {
-				imageAlt += ", with a chart of " + report.chart.Label + " by group"
+				imageAlt += ", with a chart of " + report.chartSubject() + " by group"
 			}
 			imageSized = true
 		}

@@ -33,7 +33,8 @@ const testShareMeta = `{
     "hiv_prevalence": {"name": "HIV prevalence", "topic": "hiv"},
     "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv", "charts": {
       "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC",
-        "trends": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "exclude": ["Unknown", "Not Hispanic or Latino"]}},
+        "trends": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "exclude": ["Unknown", "Not Hispanic or Latino"]},
+        "shares": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "title": "Population vs. distribution of total HIV diagnoses", "share": "hiv_diagnoses_pct_share", "shareLabel": "% of HIV diagnoses", "population": "hiv_population_pct", "populationLabel": "% of population", "exclude": ["All", "Unknown", "Not Hispanic or Latino"]}},
       "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown"], "source": "CDC"}
     }},
     "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women",
@@ -51,7 +52,7 @@ const testShareMeta = `{
   "groupColors": {"All": "#fcb431", "Black or African American (NH)": "#a5cdc0", "Hispanic or Latino": "#b0619d"},
   "fallbackGroupColors": ["#00bcd4", "#547d6b", "#e9628b"],
   "defaultDemographic": "race_and_ethnicity",
-  "colors": {"altGreen": "#0b5240", "darkGreen": "#083f31", "altBlack": "#383838", "altWhite": "#fefefe", "footerColor": "#edf3f0", "groupGreen": "#7db640", "timePastelGreen": "#547d6b", "altDark": "#5f6368", "timeYellow": "#fcb431", "exploreBgColor": "#f1f4f8"}
+  "colors": {"altGreen": "#0b5240", "darkGreen": "#083f31", "altBlack": "#383838", "altWhite": "#fefefe", "footerColor": "#edf3f0", "groupGreen": "#7db640", "timePastelGreen": "#547d6b", "altDark": "#5f6368", "timeYellow": "#fcb431", "exploreBgColor": "#f1f4f8", "barChartLight": "#91c684", "barChartDark": "#0b5420"}
 }`
 
 // testPalette is the palette the fixture meta carries.
@@ -70,14 +71,15 @@ func testPalette(t *testing.T) sharePalette {
 
 // Rows shaped like the exported NDJSON files, keyed by GCS object name.
 var testShareObjects = map[string]string{
-	"cdc_hiv_data-race_and_ethnicity_national_current.json": `{"state_fips":"00","race_and_ethnicity":"Asian (NH)","hiv_diagnoses_per_100k":5.6}
-{"state_fips":"00","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":40.1}
-{"state_fips":"00","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":20.4}
-{"state_fips":"00","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":4.8}
-{"state_fips":"00","race_and_ethnicity":"Native Hawaiian and Pacific Islander (NH)","hiv_diagnoses_per_100k":null,"hiv_diagnoses_per_100k_is_suppressed":true}
+	"cdc_hiv_data-race_and_ethnicity_national_current.json": `{"state_fips":"00","race_and_ethnicity":"Asian (NH)","hiv_diagnoses_per_100k":5.6,"hiv_diagnoses_pct_share":2.6,"hiv_population_pct":6.1}
+{"state_fips":"00","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":40.1,"hiv_diagnoses_pct_share":40.2,"hiv_population_pct":12.4}
+{"state_fips":"00","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":20.4,"hiv_diagnoses_pct_share":29.1,"hiv_population_pct":null}
+{"state_fips":"00","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":4.8,"hiv_diagnoses_pct_share":24.6,"hiv_population_pct":59.3}
+{"state_fips":"00","race_and_ethnicity":"Native Hawaiian and Pacific Islander (NH)","hiv_diagnoses_per_100k":null,"hiv_diagnoses_per_100k_is_suppressed":true,"hiv_diagnoses_pct_share":null,"hiv_population_pct":0.2}
 {"state_fips":"00","race_and_ethnicity":"Unrepresented race (NH)","hiv_diagnoses_per_100k":3.0}
 {"state_fips":"00","race_and_ethnicity":"Indigenous (NH)","hiv_diagnoses_per_100k":null}
-{"state_fips":"00","race_and_ethnicity":"All","hiv_diagnoses_per_100k":12.7}
+{"state_fips":"00","race_and_ethnicity":"Unknown","hiv_diagnoses_pct_share":8.1}
+{"state_fips":"00","race_and_ethnicity":"All","hiv_diagnoses_per_100k":12.7,"hiv_diagnoses_pct_share":100,"hiv_population_pct":100}
 `,
 	// 2021 is missing for Hispanic or Latino, so its line breaks there.
 	"cdc_hiv_data-race_and_ethnicity_national_historical.json": `{"state_fips":"00","time_period":"2019","race_and_ethnicity":"All","hiv_diagnoses_per_100k":13.2}
@@ -177,6 +179,7 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 	tests := []struct {
 		name, target, title string
 		imageParams         url.Values
+		imageAlt            string
 	}{
 		{
 			name:   "disparity report",
@@ -202,6 +205,24 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			title:  "New HIV diagnoses by race/ethnicity in the United States",
 			imageParams: url.Values{
 				"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "demo": {"race_and_ethnicity"}, "card": {"rates-over-time"}, "v": {shareImageVersion},
+			},
+			imageAlt: "Health Equity Tracker: New HIV diagnoses by race/ethnicity in the United States, with a chart of HIV diagnoses per 100k by group",
+		},
+		{
+			name:   "the population vs. distribution card gets its own image",
+			target: "/exploredata?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=population-vs-distribution",
+			title:  "New HIV diagnoses by race/ethnicity in the United States",
+			imageParams: url.Values{
+				"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "demo": {"race_and_ethnicity"}, "card": {"population-vs-distribution"}, "v": {shareImageVersion},
+			},
+			imageAlt: "Health Equity Tracker: New HIV diagnoses by race/ethnicity in the United States, with a chart of population vs. distribution of total HIV diagnoses by group",
+		},
+		{
+			name:   "the population vs. distribution card without shares keeps the bar chart",
+			target: "/exploredata?mls=1.diabetes-3.13&demo=sex&card=population-vs-distribution",
+			title:  "Diabetes by sex in Georgia",
+			imageParams: url.Values{
+				"mls": {"1.diabetes-3.13"}, "dt1": {"diabetes"}, "demo": {"sex"}, "v": {shareImageVersion},
 			},
 		},
 		{
@@ -284,6 +305,11 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 				u, _ := url.Parse(strings.ReplaceAll(image, "&amp;", "&"))
 				if got, want := u.Query().Encode(), tc.imageParams.Encode(); got != want {
 					t.Errorf("og:image params = %q, want %q", got, want)
+				}
+			}
+			if tc.imageAlt != "" {
+				if got := metaContent(t, page, "og:image:alt"); got != tc.imageAlt {
+					t.Errorf("og:image:alt = %q, want %q", got, tc.imageAlt)
 				}
 			}
 			if metaContent(t, page, "og:image:width") != "1200" {
@@ -410,6 +436,35 @@ func TestShareImageDrawsTrends(t *testing.T) {
 	}
 	if b := img.Bounds(); b.Dx() != shareImageWidth || b.Dy() != shareImageHeight {
 		t.Errorf("size %dx%d", b.Dx(), b.Dy())
+	}
+}
+
+func TestShareImageDrawsShares(t *testing.T) {
+	// Draws the population vs. distribution pairs through the handler, in CI.
+	useTestShareObjects(t)
+	rr := httptest.NewRecorder()
+	shareImageHandler(writeShareSite(t, true)).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, shareImagePath+"?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=population-vs-distribution", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	if cc := rr.Header().Get("Cache-Control"); cc != "public, max-age=86400" {
+		t.Errorf("Cache-Control %q; the share data didn't load", cc)
+	}
+	if _, err := png.Decode(bytes.NewReader(rr.Body.Bytes())); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+}
+
+func TestSortSharePairs(t *testing.T) {
+	bars := []shareBar{{group: "$75k+"}, {group: "$15k-$25k"}, {group: "Under $15k"}}
+	sortSharePairs(bars, "income")
+	if got := bars[0].group + ", " + bars[1].group + ", " + bars[2].group; got != "Under $15k, $15k-$25k, $75k+" {
+		t.Errorf("income: %s", got)
+	}
+	bars = []shareBar{{group: "white (NH)"}, {group: "Asian (NH)"}, {group: "Black or African American (NH)"}}
+	sortSharePairs(bars, "race_and_ethnicity")
+	if got := bars[0].group + ", " + bars[1].group + ", " + bars[2].group; got != "Asian (NH), Black or African American (NH), white (NH)" {
+		t.Errorf("race: %s", got)
 	}
 }
 
@@ -572,6 +627,23 @@ func TestWriteShareImageSamples(t *testing.T) {
 			{label: "65+", value: 22.8},
 		},
 	}
+	pairLabels := &[2]string{"% of population", "% of HIV diagnoses"}
+	sharesChart := &shareChartData{
+		label: "Population vs. distribution of total HIV diagnoses", source: "Source: CDC", pairLabels: pairLabels,
+		bars: []shareBar{
+			{label: "Indigenous (NH)", population: 0.7, value: 1.1},
+			{label: "Asian (NH)", population: 6.1, value: 2.6},
+			{label: "Black (NH)", population: 12.4, value: 40.2},
+			{label: "Hisp/Lat", population: 18.9, value: 29.1},
+			{label: "NHPI (NH)", population: 0.2, value: 0.3},
+			{label: "Two+ (NH)", population: 2.8, value: 2.1},
+			{label: "White (NH)", population: 59.3, value: 24.6},
+		},
+	}
+	sharesSexChart := &shareChartData{
+		label: "Population vs. distribution of total HIV cases", source: "Source: CDC", pairLabels: pairLabels,
+		bars: []shareBar{{label: "Female", population: 51.8, value: 21.3}, {label: "Male", population: 48.2, value: 78.7}},
+	}
 	samples := map[string]struct {
 		report shareReport
 		chart  *shareChartData
@@ -584,7 +656,14 @@ func TestWriteShareImageSamples(t *testing.T) {
 		"chart-age":     {shareReport{headline: "Diabetes", subhead: "by age in Georgia"}, ageChart},
 		"chart-longest": {shareReport{headline: "Adherence to renin angiotensin system antagonists", subhead: "by race/ethnicity in Southeast Fairbanks Census Area, Alaska"}, raceChart},
 		"trends-race":   {shareReport{headline: "HIV prevalence", subhead: "by race/ethnicity in the United States"}, trendsChart(10)},
-		"trends-sex":    {shareReport{headline: "New HIV diagnoses", subhead: "by sex in Fulton County, Georgia"}, trendsChart(3)},
+		"shares-race":   {shareReport{headline: "New HIV diagnoses", subhead: "by race/ethnicity in the United States"}, sharesChart},
+		"shares-sex":    {shareReport{headline: "HIV prevalence", subhead: "by sex in Fulton County, Georgia"}, sharesSexChart},
+		"shares-long-legend": {shareReport{headline: "Schizophrenia", subhead: "by sex in the United States"}, &shareChartData{
+			label: "Population vs. distribution of total schizophrenia cases", source: "Source: CMS",
+			pairLabels: &[2]string{"% of beneficiary pop.", "% of beneficiary pop. diagnosed with schizophrenia"},
+			bars:       sharesSexChart.bars,
+		}},
+		"trends-sex": {shareReport{headline: "New HIV diagnoses", subhead: "by sex in Fulton County, Georgia"}, trendsChart(3)},
 	}
 	for name, sample := range samples {
 		pal := testPalette(t)
@@ -716,6 +795,27 @@ func TestLoadShareChart(t *testing.T) {
 		}
 		if chart.maxGap != 1 {
 			t.Errorf("maxGap = %v", chart.maxGap)
+		}
+	})
+
+	t.Run("population vs. distribution pairs each group's two shares", func(t *testing.T) {
+		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {"population-vs-distribution"}})
+		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		if err != nil || chart == nil || chart.pairLabels == nil {
+			t.Fatalf("chart=%+v err=%v", chart, err)
+		}
+		var got []string
+		for _, b := range chart.bars {
+			got = append(got, fmt.Sprintf("%s %v/%v", b.label, b.population, b.value))
+		}
+		// By the dataset's group name, as the app sorts them; All, Unknown and
+		// groups with no share dropped; a missing population draws no light bar.
+		want := "Asian (NH) 6.1/2.6, Black (NH) 12.4/40.2, Hisp/Lat 0/29.1, White (NH) 59.3/24.6"
+		if strings.Join(got, ", ") != want {
+			t.Errorf("bars:\n got %s\nwant %s", strings.Join(got, ", "), want)
+		}
+		if chart.label != "Population vs. distribution of total HIV diagnoses" || *chart.pairLabels != [2]string{"% of population", "% of HIV diagnoses"} {
+			t.Errorf("label %q, pairLabels %v", chart.label, *chart.pairLabels)
 		}
 	})
 

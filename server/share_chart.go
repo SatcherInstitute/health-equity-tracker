@@ -33,6 +33,32 @@ type shareChartSpec struct {
 	// The rates over time card's series, when the data type has one at this
 	// geography level.
 	Trends *shareTrendsSpec `json:"trends"`
+	// The population vs. distribution card's bars, when the data type has
+	// share figures and a population to compare them with here.
+	Shares *shareSharesSpec `json:"shares"`
+}
+
+// hasCard reports whether the card has an image of its own for this chart.
+func (s shareChartSpec) hasCard(card string) bool {
+	switch card {
+	case shareCardTrends:
+		return s.Trends != nil
+	case shareCardShares:
+		return s.Shares != nil
+	}
+	return false
+}
+
+// shareSharesSpec is what the population vs. distribution card reads: each
+// group's share of the outcome beside its share of the population.
+type shareSharesSpec struct {
+	Dataset         string   `json:"dataset"`
+	Title           string   `json:"title"`
+	Share           string   `json:"share"`
+	ShareLabel      string   `json:"shareLabel"`
+	Population      string   `json:"population"`
+	PopulationLabel string   `json:"populationLabel"`
+	Exclude         []string `json:"exclude"`
 }
 
 // shareTrendsSpec is what the rates over time card reads: the same rate
@@ -50,6 +76,11 @@ type shareBar struct {
 	label string
 	value float64
 	isAll bool
+	// The population vs. distribution card only: the group's share of the
+	// population, drawn as a light bar above value, and the group as the
+	// dataset names it, which the card sorts on.
+	population float64
+	group      string
 }
 
 // shareLine is one group's series on the rates over time card. x is the
@@ -71,6 +102,9 @@ type shareChartData struct {
 	// the longest step in years a line spans without a break.
 	lines  []shareLine
 	maxGap float64
+	// Paired bars instead of single ones, for the population vs.
+	// distribution card: what the light and dark bars measure.
+	pairLabels *[2]string
 }
 
 const (
@@ -112,12 +146,12 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 	if spec == nil {
 		return nil, 0, nil
 	}
-	if report.card == shareCardTrends {
-		chart, gen, err := loadShareTrends(ctx, report, shortLabels)
+	if load := cardLoaders[report.card]; load != nil {
+		chart, gen, err := load(ctx, report, shortLabels)
 		if err != nil || chart != nil {
 			return chart, gen, err
 		}
-		// No trend to draw: the bar chart instead.
+		// Nothing to draw for the card: the bar chart instead.
 	}
 	raw, gen, err := readShareChartData(ctx, datasetObjectName(spec.Dataset, report.placeCode))
 	if err != nil {
@@ -174,6 +208,68 @@ func loadShareChart(ctx context.Context, report shareReport, shortLabels map[str
 		source = "Source: " + spec.Source
 	}
 	return &shareChartData{label: spec.Label, bars: bars, source: source}, gen, nil
+}
+
+// cardLoaders reads the rows for a card with an image of its own. A loader
+// returns nil data, with no error, when the card has nothing worth drawing.
+var cardLoaders = map[string]func(context.Context, shareReport, map[string]string) (*shareChartData, int64, error){
+	shareCardTrends: loadShareTrends,
+	shareCardShares: loadShareShares,
+}
+
+// loadShareShares reads each group's share of the outcome and of the
+// population, as the population vs. distribution card draws them.
+func loadShareShares(ctx context.Context, report shareReport, shortLabels map[string]string) (*shareChartData, int64, error) {
+	spec := report.chart
+	shares := spec.Shares
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(shares.Dataset, report.placeCode))
+	if err != nil {
+		return nil, 0, err
+	}
+	excluded := map[string]bool{}
+	for _, g := range shares.Exclude {
+		excluded[g] = true
+	}
+
+	var bars []shareBar
+	err = eachPlaceRow(raw, report.placeCode, func(row map[string]any) {
+		group, _ := row[report.demo].(string)
+		if group == "" || excluded[group] {
+			return
+		}
+		// The card keeps only groups with a share (getValidRowsForField); a
+		// missing population share just draws no light bar, as in the app.
+		v, ok := row[shares.Share].(float64)
+		if !ok || math.IsNaN(v) {
+			return
+		}
+		bar := shareBar{label: group, value: v, group: group}
+		if p, ok := row[shares.Population].(float64); ok && !math.IsNaN(p) {
+			bar.population = p
+		}
+		if short, ok := shortLabels[group]; ok {
+			bar.label = short
+		}
+		bars = append(bars, bar)
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(bars) < shareChartMinGroups {
+		return nil, gen, nil
+	}
+	sortSharePairs(bars, report.demo)
+
+	source := ""
+	if spec.Source != "" {
+		source = "Source: " + spec.Source
+	}
+	return &shareChartData{
+		label:      shares.Title,
+		bars:       bars,
+		source:     source,
+		pairLabels: &[2]string{shares.PopulationLabel, shares.ShareLabel},
+	}, gen, nil
 }
 
 // loadShareTrends reads the report's historical rows into one line per group,
@@ -330,10 +426,24 @@ func sortShareBars(bars []shareBar, demo string) {
 	})
 }
 
-// ageStart is the youngest age in a bucket label, for ordering. A "<20"
-// bucket sorts just below 20, ahead of "20-24".
+// sortSharePairs orders the population vs. distribution card's groups as the
+// app's DatasetOrganizer does: age and income groups by their lower bound,
+// every other breakdown by name.
+func sortSharePairs(bars []shareBar, demo string) {
+	sort.SliceStable(bars, func(i, j int) bool {
+		a, b := bars[i], bars[j]
+		if demo == "age" || demo == "income" {
+			return ageStart(a.group) < ageStart(b.group)
+		}
+		return strings.ToLower(a.group) < strings.ToLower(b.group)
+	})
+}
+
+// ageStart is the lower bound in an age or income bucket label, for
+// ordering. An "under" bucket ("<20", "Under $15k") sorts just below its
+// bound, ahead of the bucket that starts there.
 func ageStart(label string) int {
-	under := strings.HasPrefix(label, "<")
+	under := strings.HasPrefix(label, "<") || strings.HasPrefix(label, "Under")
 	digits := strings.TrimLeftFunc(label, func(r rune) bool { return r < '0' || r > '9' })
 	end := strings.IndexFunc(digits, func(r rune) bool { return r < '0' || r > '9' })
 	if end >= 0 {
