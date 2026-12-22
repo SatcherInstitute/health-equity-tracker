@@ -32,6 +32,7 @@ import type {
 import {
   applyGeoOverrides,
   formatFieldValue,
+  rateMapMetricConfig,
 } from '../data/config/MetricConfigUtils'
 import { exclude } from '../data/query/BreakdownFilter'
 import {
@@ -197,15 +198,8 @@ function MapCardWithKey(props: MapCardProps) {
     [props.dataTypeConfig, props.fips.code],
   )
 
-  const metricConfig =
-    resolvedDataTypeConfig.metrics?.per100k ??
-    resolvedDataTypeConfig.metrics?.pct_rate ??
-    resolvedDataTypeConfig.metrics?.index
-
-  const selfMetricConfig =
-    selfResolvedDataTypeConfig.metrics?.per100k ??
-    selfResolvedDataTypeConfig.metrics?.pct_rate ??
-    selfResolvedDataTypeConfig.metrics?.index
+  const metricConfig = rateMapMetricConfig(resolvedDataTypeConfig)
+  const selfMetricConfig = rateMapMetricConfig(selfResolvedDataTypeConfig)
 
   const isMobile = !useIsBreakpointAndUp('sm')
   const isMd = useIsBreakpointAndUp('md')

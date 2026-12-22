@@ -35,11 +35,19 @@ export function generateChartTitle(
   demographicType?: DemographicType,
   geoOverride?: string,
 ): string {
-  return `${chartTitle}${
-    demographicType
-      ? ` with unknown ${DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE[demographicType]}`
-      : ''
-  } in ${geoOverride ?? fips.getSentenceDisplayName()}`
+  const what = demographicType
+    ? unknownsChartTitle(chartTitle, demographicType)
+    : chartTitle
+  return `${what} in ${geoOverride ?? fips.getSentenceDisplayName()}`
+}
+
+// The unknowns map's title without its place, e.g. "Share of total HIV
+// diagnoses with unknown race/ethnicity".
+export function unknownsChartTitle(
+  chartTitle: string,
+  demographicType: DemographicType,
+): string {
+  return `${chartTitle} with unknown ${DEMOGRAPHIC_DISPLAY_TYPES_LOWER_CASE[demographicType]}`
 }
 
 export function generateSubtitle(

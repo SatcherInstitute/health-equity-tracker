@@ -8,7 +8,9 @@ import { colors } from '../../styles/tokens/colors'
 import {
   defaultHigherIsBetterMapConfig,
   defaultHigherIsWorseMapConfig,
+  medicareAdherenceHigherIsBetterMapConfig,
   unknownsMapConfig,
+  womenHigherIsBetterMapConfig,
 } from '../mapGlobals'
 import {
   createColorScale,
@@ -151,5 +153,79 @@ describe('usesAdherenceBreakpoints', () => {
     expect(
       usesAdherenceBreakpoints(config('hiv_diagnoses_per_100k', 'per100k')),
     ).toBe(false)
+  })
+})
+
+// Mirrored by TestMapScaleParity in server/share_map_test.go: map link
+// previews apply these scales in Go, so both tests pin the same colors.
+describe('createColorScale parity with the share image', () => {
+  const colorsFor = (
+    mapConfig: MapConfig,
+    values: number[],
+    options: { isUnknown?: boolean; isPhrmaAdherence?: boolean } = {},
+  ) => {
+    const s = createColorScale({
+      data: values.map((rate) => ({ rate })),
+      metricId: 'rate' as MetricConfig['metricId'],
+      mapConfig,
+      isPhrmaAdherence: false,
+      ...options,
+    })
+    return values.filter((v) => v !== 0).map((v) => rgb(s(v)).formatHex())
+  }
+
+  it('steps at the quantiles of the values above zero', () => {
+    expect(
+      colorsFor(
+        defaultHigherIsWorseMapConfig,
+        [0, 1.5, 2, 2, 3, 7.25, 8, 12, 20, 40.5, 41, 55],
+      ),
+    ).toEqual([
+      '#f2e62f',
+      '#b9ce3a',
+      '#b9ce3a',
+      '#b9ce3a',
+      '#7db640',
+      '#3e9b42',
+      '#3e9b42',
+      '#027e47',
+      '#027e47',
+      '#185e49',
+      '#185e49',
+    ])
+  })
+
+  it('gives each value its own step when there are fewer values than colors', () => {
+    expect(colorsFor(womenHigherIsBetterMapConfig, [0, 5, 5, 10, 25])).toEqual([
+      '#8b0aa5',
+      '#8b0aa5',
+      '#b93389',
+      '#db5b68',
+    ])
+  })
+
+  it('steps at the adherence breakpoints', () => {
+    expect(
+      colorsFor(
+        medicareAdherenceHigherIsBetterMapConfig,
+        [55, 60, 72.5, 85, 90, 97],
+        { isPhrmaAdherence: true },
+      ),
+    ).toEqual([
+      '#46327f',
+      '#365c8d',
+      '#267f8e',
+      '#9fda3a',
+      '#f0e525',
+      '#f0e525',
+    ])
+  })
+
+  it('places unknowns on a symlog scale over the data', () => {
+    expect(
+      colorsFor(unknownsMapConfig, [0, 0.5, 3, 12.5, 40, 61], {
+        isUnknown: true,
+      }),
+    ).toEqual(['#c6e9c6', '#9fd9be', '#5db9cb', '#348ab8', '#0b61a2'])
   })
 })
