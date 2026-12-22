@@ -9,9 +9,9 @@ import (
 	"image/color"
 	"image/png"
 	"log"
+	"maps"
 	"math"
 	"net/http"
-	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -847,10 +847,7 @@ var shareImageCache = newByteCache(32*1024*1024, shareImageMaxAge)
 // naming no group share the default's entry. A report with a chart adds its
 // dataset's generation, so a DAG rewrite redraws it.
 func shareImageKey(report shareReport, chart *shareChartData, gen int64) string {
-	params := url.Values{}
-	for k, v := range report.params {
-		params[k] = v
-	}
+	params := maps.Clone(report.params)
 	if report.groupsParam != "" {
 		params.Del(report.groupsParam)
 		if chart != nil && chart.selection != "" {

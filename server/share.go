@@ -360,11 +360,12 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 			if card := q.Get("card"); spec.hasCard(card) {
 				report.card = card
 				params.Set("card", card)
-				name := shareGroupsParams[card]
-				if v := q.Get(name); name != "" && v != "" && len(v) <= maxGroupsParamLen {
-					report.groupsParam = name
-					report.groups = strings.Split(v, groupListSeparator)
-					params.Set(name, v)
+				if name, ok := shareGroupsParams[card]; ok {
+					if v := q.Get(name); v != "" && len(v) <= maxGroupsParamLen {
+						report.groupsParam = name
+						report.groups = strings.Split(v, groupListSeparator)
+						params.Set(name, v)
+					}
 				}
 			}
 		}
