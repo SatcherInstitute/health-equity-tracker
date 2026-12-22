@@ -2,6 +2,7 @@
 # NOTE: pylint not treating output from read_json as a df, despite trying chunksize None
 
 import json
+import pytest
 from io import StringIO
 from pandas.testing import assert_frame_equal  # type: ignore
 from ingestion import gcs_to_bq_util, merge_utils  # type: ignore
@@ -560,6 +561,44 @@ def test_sum_age_groups():
     pop_df = merge_utils.sum_age_groups(pop_df, "18+")
     expected_summed_pop_df = pd.DataFrame(fake_pop_data_summed_18plus)
     assert_frame_equal(pop_df, expected_summed_pop_df, check_like=True)
+
+
+def test_sum_age_groups_race_groups_use_coarse_acs_bins():
+    # ACS publishes each race group's population in coarser bins than the all-races total
+    coarse_ages = ["0-4", "5-9", "10-14", "15-17", "18-19", "20-24", "25-29", "30-34"]
+    coarse_ages += ["35-44", "45-54", "55-64", "65-74", "75-84", "85+"]
+    pop_df = pd.DataFrame(
+        {
+            "state_fips": ["13"] * len(coarse_ages),
+            "race_and_ethnicity": ["Asian"] * len(coarse_ages),
+            "race_category_id": ["ASIAN"] * len(coarse_ages),
+            "sex": ["All"] * len(coarse_ages),
+            "age": coarse_ages,
+            "population": [100] * len(coarse_ages),
+        }
+    )
+
+    summed = merge_utils.sum_age_groups(pop_df, "18+")
+
+    # 10 adult bins, not just the 4 shared with the fine all-races bins
+    assert summed.loc[summed["age"] == "18+", "population"].tolist() == [1000]
+    assert sorted(summed["age"]) == sorted(["0-4", "5-9", "10-14", "15-17", "18+"])
+
+
+def test_sum_age_groups_rejects_mixed_fine_and_coarse_bins():
+    pop_df = pd.DataFrame(
+        {
+            "state_fips": ["13", "13"],
+            "race_and_ethnicity": ["Asian", "Asian"],
+            "race_category_id": ["ASIAN", "ASIAN"],
+            "sex": ["All", "All"],
+            "age": ["20-24", "20-20"],
+            "population": [100, 100],
+        }
+    )
+
+    with pytest.raises(ValueError, match="double count"):
+        merge_utils.sum_age_groups(pop_df, "18+")
 
 
 def test_sum_states_to_national():
