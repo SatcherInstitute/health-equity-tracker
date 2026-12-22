@@ -104,7 +104,6 @@ type shareBar struct {
 // shareLine is one group's series on the rates over time card. x is the
 // time period in years, with months as twelfths.
 type shareLine struct {
-	group    string // as the dataset names it
 	label    string
 	colorKey string // the group as the dataset names it, for its line color
 	isAll    bool
@@ -350,7 +349,7 @@ func loadShareTrends(ctx context.Context, report shareReport, meta *shareMeta) (
 		}
 		line := byGroup[group]
 		if line == nil {
-			line = &shareLine{group: group, label: group, colorKey: group, isAll: group == "All"}
+			line = &shareLine{label: group, colorKey: group, isAll: group == "All"}
 			if key, ok := trends.ColorKeys[group]; ok {
 				line.colorKey = key
 			}
@@ -384,12 +383,13 @@ func loadShareTrends(ctx context.Context, report shareReport, meta *shareMeta) (
 	chart := &shareChartData{label: spec.Label, maxGap: maxGap, source: sourceLabel(spec.Source)}
 	// The groups the link selects, as the app draws only those lines; any
 	// number of them, All included. A selection naming no group, or none
-	// with a trend to draw, keeps the default.
+	// with a trend to draw, keeps the default. The app names a line by its
+	// color key: CAWP's women's labels, or an intersectional topic's own total.
 	var codes []string
 	for _, line := range lines {
-		if report.selectionIndex(line.group, meta) >= 0 {
+		if report.selectionIndex(line.colorKey, meta) >= 0 {
 			chart.lines = append(chart.lines, line)
-			codes = append(codes, groupParam(line.group, meta.shortLabels()))
+			codes = append(codes, groupParam(line.colorKey, meta.shortLabels()))
 		}
 	}
 	if drawableTrends(chart.lines, 0) {

@@ -92,6 +92,11 @@ func TestShareTrendsDrawSelectedGroups(t *testing.T) {
 		t.Errorf("one group: %v, selection %q", labels(chart.lines), chart.selection)
 	}
 
+	// A group the chart renames, as CAWP's women's labels, goes by its new name.
+	if chart := load("White_W"); len(chart.lines) != 1 || chart.selection != "White_W" {
+		t.Errorf("renamed group: %v, selection %q", labels(chart.lines), chart.selection)
+	}
+
 	// A selection naming no group draws every line, keyed as the default.
 	if chart := load("Nobody"); len(chart.lines) != 4 || chart.selection != "" || chart.allLines != nil {
 		t.Errorf("unknown group: %v, selection %q", labels(chart.lines), chart.selection)
