@@ -38,12 +38,13 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "11"
+	shareImageVersion = "12"
 	// The card params naming cards with share images of their own (#5465).
 	shareCardTrends      = "rates-over-time"
 	shareCardShares      = "population-vs-distribution"
 	shareCardMap         = "rate-map"
 	shareCardUnknownsMap = "unknown-demographic-map"
+	shareCardInequity    = "inequities-over-time"
 	// The map cards' shapes, written beside share-meta.json by the same build.
 	shareGeoDirname = "share-geo"
 	// Splits a list of groups in a URL param (GROUP_LIST_SEPARATOR in the app).
@@ -55,11 +56,13 @@ const (
 
 // The param naming the groups a link selects on a card with its own image
 // (#5487): the rate map's group (MAP1_GROUP_PARAM) and the rates over time
-// card's lines (RATE_GROUPS_1_PARAM). Single-place reports only, so only the
-// first column's params.
+// card's lines (RATE_GROUPS_1_PARAM) and the relative inequity over time
+// card's (SHARE_GROUPS_1_PARAM). Single-place reports only, so only the first
+// column's params.
 var shareGroupsParams = map[string]string{
-	shareCardMap:    "group1",
-	shareCardTrends: "rateGroups1",
+	shareCardMap:      "group1",
+	shareCardTrends:   "rateGroups1",
+	shareCardInequity: "shareGroups1",
 }
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -440,6 +443,8 @@ func (r shareReport) chartSubject() string {
 		return lowerFirst(r.chart.Map.Title)
 	case r.card == shareCardUnknownsMap && r.chart.UnknownsMap.Title != "":
 		return lowerFirst(r.chart.UnknownsMap.Title)
+	case r.card == shareCardInequity && r.chart.Inequity.Title != "":
+		return lowerFirst(r.chart.Inequity.Title) + " by group"
 	}
 	return r.chart.Label + " by group"
 }

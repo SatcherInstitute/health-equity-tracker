@@ -33,7 +33,8 @@ const testShareMeta = `{
     "hiv_prevalence": {"name": "HIV prevalence", "topic": "hiv"},
     "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv", "charts": {
       "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC",
-        "trends": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "exclude": ["Unknown", "Not Hispanic or Latino"], "colorKeys": {"White (NH)": "White W"}},
+        "trends": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "metric": "hiv_diagnoses_per_100k", "title": "HIV diagnoses per 100k over time", "exclude": ["Unknown", "Not Hispanic or Latino"], "colorKeys": {"White (NH)": "White W"}},
+        "inequity": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "metric": "hiv_diagnoses_pct_relative_inequity", "title": "Historical relative inequity for new HIV diagnoses", "exclude": ["All", "Unknown", "Not Hispanic or Latino"]},
         "shares": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "title": "Population vs. distribution of total HIV diagnoses", "share": "hiv_diagnoses_pct_share", "shareLabel": "% of HIV diagnoses", "population": "hiv_population_pct", "populationLabel": "% of population", "exclude": ["All", "Unknown", "Not Hispanic or Latino"]},
         "map": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_per_100k", "title": "HIV diagnoses", "colors": ["#f2e62f", "#b9ce3a", "#7db640", "#3e9b42", "#027e47", "#185e49"], "zero": "#fff9c1", "suppressed": "hiv_diagnoses_per_100k_is_suppressed", "source": "CDC"},
         "unknownsMap": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_pct_share", "title": "Share of total HIV diagnoses with unknown race/ethnicity", "groups": ["Unknown", "Unknown race", "Unknown ethnicity"], "source": "CDC"}},
@@ -93,15 +94,15 @@ var testShareObjects = map[string]string{
 	"cdc_hiv_data-race_and_ethnicity_national_historical.json": `{"state_fips":"00","time_period":"2019","race_and_ethnicity":"All","hiv_diagnoses_per_100k":13.2}
 {"state_fips":"00","time_period":"2020","race_and_ethnicity":"All","hiv_diagnoses_per_100k":11.1}
 {"state_fips":"00","time_period":"2021","race_and_ethnicity":"All","hiv_diagnoses_per_100k":12.7}
-{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":42.0}
-{"state_fips":"00","time_period":"2021","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":40.1}
-{"state_fips":"00","time_period":"2020","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":36.5}
-{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":21.0}
-{"state_fips":"00","time_period":"2022","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":20.4}
+{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":42.0,"hiv_diagnoses_pct_relative_inequity":312.5}
+{"state_fips":"00","time_period":"2021","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":40.1,"hiv_diagnoses_pct_relative_inequity":290.1}
+{"state_fips":"00","time_period":"2020","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":36.5,"hiv_diagnoses_pct_relative_inequity":301.0}
+{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":21.0,"hiv_diagnoses_pct_relative_inequity":21.4}
+{"state_fips":"00","time_period":"2022","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":20.4,"hiv_diagnoses_pct_relative_inequity":18.9}
 {"state_fips":"00","time_period":"2020","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":null}
-{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Unknown","hiv_diagnoses_per_100k":3.0}
-{"state_fips":"00","time_period":"2019","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":5.0}
-{"state_fips":"00","time_period":"2020","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":4.8}
+{"state_fips":"00","time_period":"2019","race_and_ethnicity":"Unknown","hiv_diagnoses_per_100k":3.0,"hiv_diagnoses_pct_relative_inequity":4.0}
+{"state_fips":"00","time_period":"2019","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":5.0,"hiv_diagnoses_pct_relative_inequity":-55.2}
+{"state_fips":"00","time_period":"2020","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":4.8,"hiv_diagnoses_pct_relative_inequity":-57.0}
 `,
 	"cdc_hiv_data-sex_county_current-13.json": `{"county_fips":"13089","sex":"Male","hiv_diagnoses_per_100k":70.0}
 {"county_fips":"13121","sex":"Female","hiv_diagnoses_per_100k":19.1}
@@ -465,6 +466,22 @@ func TestShareImageDrawsTrends(t *testing.T) {
 	}
 }
 
+func TestShareImageDrawsInequity(t *testing.T) {
+	// Draws the relative inequity lines and zero line through the handler, in CI.
+	useTestShareObjects(t)
+	rr := httptest.NewRecorder()
+	shareImageHandler(writeShareSite(t, true)).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, shareImagePath+"?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=inequities-over-time", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rr.Code, rr.Body.String())
+	}
+	if cc := rr.Header().Get("Cache-Control"); cc != "public, max-age=86400" {
+		t.Errorf("Cache-Control %q; the inequity data didn't load", cc)
+	}
+	if _, err := png.Decode(bytes.NewReader(rr.Body.Bytes())); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+}
+
 func TestShareImageDrawsShares(t *testing.T) {
 	// Draws the population vs. distribution pairs through the handler, in CI.
 	useTestShareObjects(t)
@@ -712,7 +729,7 @@ var sampleGroupColors = map[string]string{
 
 // trendsChart is a sample line chart of n series, All first, with a gap.
 func trendsChart(n int) *shareChartData {
-	chart := &shareChartData{label: "HIV prevalence per 100k", source: "Source: CDC", maxGap: 1}
+	chart := &shareChartData{label: "HIV prevalence per 100k over time", source: "Source: CDC", maxGap: 1}
 	var lines []shareLine
 	for i := range n {
 		line := shareLine{label: fmt.Sprintf("Group %d (NH)", i), colorKey: fmt.Sprintf("g%d", i)}
@@ -818,6 +835,26 @@ func TestLoadShareChart(t *testing.T) {
 		}
 		if chart.maxGap != 1 {
 			t.Errorf("maxGap = %v", chart.maxGap)
+		}
+	})
+
+	t.Run("relative inequity over time draws each group's inequity", func(t *testing.T) {
+		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {"inequities-over-time"}})
+		chart, _, err := loadShareChart(context.Background(), report, meta)
+		if err != nil || chart == nil || chart.lines == nil {
+			t.Fatalf("chart=%+v err=%v", chart, err)
+		}
+		var got []string
+		for _, l := range chart.lines {
+			got = append(got, fmt.Sprint(l.label, " ", l.points[0].y))
+		}
+		// No All line, as in the app, and the inequity column, not the rate.
+		want := "Black (NH) 312.5, Hisp/Lat 21.4, White (NH) -55.2"
+		if strings.Join(got, ", ") != want {
+			t.Errorf("lines:\n got %s\nwant %s", strings.Join(got, ", "), want)
+		}
+		if !chart.zeroLine || chart.label != "Historical relative inequity for new HIV diagnoses" {
+			t.Errorf("zeroLine = %v, label = %q", chart.zeroLine, chart.label)
 		}
 	})
 

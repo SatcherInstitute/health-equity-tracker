@@ -51,6 +51,9 @@ func TestReportKeepsGroupsForItsCard(t *testing.T) {
 	if r := describe(url.Values{"card": {shareCardTrends}, "rateGroups1": {"All*Black.NH"}}); r.params.Get("rateGroups1") != "All*Black.NH" || len(r.groups) != 2 {
 		t.Errorf("trends: params %v, groups %v", r.params, r.groups)
 	}
+	if r := describe(url.Values{"card": {shareCardInequity}, "shareGroups1": {"White.NH"}}); r.params.Get("shareGroups1") != "White.NH" || len(r.groups) != 1 {
+		t.Errorf("inequity: params %v, groups %v", r.params, r.groups)
+	}
 	// Another card's selection, or one past the length limit, is dropped.
 	if r := describe(url.Values{"card": {shareCardTrends}, "group1": {"Black.NH"}}); r.params.Has("group1") || r.groups != nil {
 		t.Errorf("trends kept the map's group: params %v", r.params)
@@ -100,6 +103,12 @@ func TestShareTrendsDrawSelectedGroups(t *testing.T) {
 	// A selection naming no group draws every line, keyed as the default.
 	if chart := load("Nobody"); len(chart.lines) != 4 || chart.selection != "" || chart.allLines != nil {
 		t.Errorf("unknown group: %v, selection %q", labels(chart.lines), chart.selection)
+	}
+
+	// The relative inequity over time card reads its own param the same way.
+	report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {shareCardInequity}, "shareGroups1": {"White.NH"}})
+	if chart, _, err := loadShareChart(context.Background(), report, meta); err != nil || chart == nil || len(chart.lines) != 1 || chart.selection != "White.NH" {
+		t.Errorf("inequity selection: chart %+v, err %v", chart, err)
 	}
 }
 
