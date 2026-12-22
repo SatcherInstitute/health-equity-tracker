@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 )
 
 // Link previews (#2116). Slack, iMessage, LinkedIn and the rest read a link's
@@ -377,7 +378,14 @@ func requestOrigin(r *http.Request) string {
 // with nothing to draw falls back to the bar chart after these tags are
 // written.
 func (r shareReport) chartSubject() string {
-	lowerFirst := func(s string) string { return strings.ToLower(s[:1]) + s[1:] }
+	// Lowercases a leading word to run on from "a chart of", but not an
+	// acronym like HIV or COVID-19.
+	lowerFirst := func(s string) string {
+		if len(s) > 1 && unicode.IsUpper(rune(s[1])) {
+			return s
+		}
+		return strings.ToLower(s[:1]) + s[1:]
+	}
 	switch {
 	case r.card == shareCardShares && r.chart.Shares.Title != "":
 		return lowerFirst(r.chart.Shares.Title) + " by group"

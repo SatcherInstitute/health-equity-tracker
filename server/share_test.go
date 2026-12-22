@@ -234,6 +234,15 @@ func TestShareTagsDescribeTheReport(t *testing.T) {
 			imageAlt: "Health Equity Tracker: New HIV diagnoses by race/ethnicity in the United States, with a chart of population vs. distribution of total HIV diagnoses by group",
 		},
 		{
+			name:   "the rate map card names its title, keeping an acronym's case",
+			target: "/exploredata?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=rate-map",
+			title:  "New HIV diagnoses by race/ethnicity in the United States",
+			imageParams: url.Values{
+				"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "demo": {"race_and_ethnicity"}, "card": {"rate-map"}, "v": {shareImageVersion},
+			},
+			imageAlt: "Health Equity Tracker: New HIV diagnoses by race/ethnicity in the United States, with a chart of HIV diagnoses",
+		},
+		{
 			name:   "the population vs. distribution card without shares keeps the bar chart",
 			target: "/exploredata?mls=1.diabetes-3.13&demo=sex&card=population-vs-distribution",
 			title:  "Diabetes by sex in Georgia",
