@@ -389,11 +389,7 @@ func renderShareImage(report shareReport, chart *shareChartData, pal sharePalett
 
 	if chart != nil {
 		panel := image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18)
-		if chart.lines != nil {
-			drawShareTrends(img, assets, pal, chart, panel)
-		} else {
-			drawShareChart(img, assets, pal, chart, panel)
-		}
+		drawShareChart(img, assets, pal, chart, panel)
 	}
 
 	// Footer: domain on the left, partner mark on the right.
@@ -450,7 +446,58 @@ const (
 	shareBarRadius = 6
 )
 
-// drawShareChart draws a horizontal bar chart in a panel: what the bars
+// drawShareChart draws the chart panel for the chart's kind.
+func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
+	switch {
+	case chart.lines != nil:
+		drawShareTrends(img, assets, pal, chart, panel)
+	default:
+		drawShareBars(img, assets, pal, chart, panel)
+	}
+}
+
+// drawChartPanel fills the panel and draws the chart's title across its top,
+// shortened to one line, or with wrap to two lines in a smaller size when one
+// would cut it short. It returns the padded area inside the panel and the
+// title's last baseline.
+func drawChartPanel(img *image.RGBA, assets *shareAssetSet, pal sharePalette, panel image.Rectangle, title string, wrap bool) (inner image.Rectangle, titleBase int) {
+	fillRect(img, panel, pal.exploreBg)
+	const pad = 24
+	inner = image.Rect(panel.Min.X+pad, panel.Min.Y+pad, panel.Max.X-pad, panel.Max.Y-pad)
+
+	sizes := []float64{24, 22, 20}
+	face, lines, size := fitText(assets.bold, upperFirst(title), sizes, inner.Dx(), 1)
+	if wrap && strings.HasSuffix(lines[0], "…") {
+		face.Close()
+		face, lines, size = fitText(assets.bold, upperFirst(title), sizes[1:], inner.Dx(), 2)
+	}
+	defer face.Close()
+	titleBase = inner.Min.Y + int(size*0.8)
+	for i, line := range lines {
+		if i > 0 {
+			titleBase += int(size * 1.25)
+		}
+		drawText(img, face, pal.altBlack, inner.Min.X, titleBase, line)
+	}
+	return inner, titleBase
+}
+
+// drawMoreGroups notes, centered along the bottom of inner, how many groups
+// the app's chart shows beyond the ones drawn in full. It returns the bottom
+// of the space left for the chart above the note.
+func drawMoreGroups(img *image.RGBA, assets *shareAssetSet, pal sharePalette, inner image.Rectangle, more int) int {
+	if more <= 0 {
+		return inner.Max.Y
+	}
+	face := newFace(assets.bold, 20)
+	defer face.Close()
+	text := "+" + strconv.Itoa(more) + " more groups"
+	w := font.MeasureString(face, text).Ceil()
+	drawText(img, face, pal.altGreen, inner.Min.X+(inner.Dx()-w)/2, inner.Max.Y-2, text)
+	return inner.Max.Y - 30
+}
+
+// drawShareBars draws a horizontal bar chart in a panel: what the bars
 // measure on top, then one row per group with its label and bar. It is a
 // teaser for the report's chart, so it shows the shape of the gaps and leaves
 // the numbers to the report. Colors match the app's rate bar chart: groups in
@@ -458,28 +505,11 @@ const (
 // population vs. distribution card instead: each row pairs the group's share
 // of the population (light) with its share of the outcome (dark), under a
 // legend naming the two.
-func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
-	fillRect(img, panel, pal.exploreBg)
-	pad := 24
-	inner := image.Rect(panel.Min.X+pad, panel.Min.Y+pad, panel.Max.X-pad, panel.Max.Y-pad)
-
-	titleSizes := []float64{24, 22, 20}
-	titleFace, titleLines, titleSize := fitText(assets.bold, upperFirst(chart.label), titleSizes, inner.Dx(), 1)
+func drawShareBars(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
 	// The population vs. distribution card's title runs long ("Population vs.
 	// distribution of total COVID-19 deaths"), so rather than cut it short it
 	// wraps to a second line.
-	if chart.pairLabels != nil && strings.HasSuffix(titleLines[0], "…") {
-		titleFace.Close()
-		titleFace, titleLines, titleSize = fitText(assets.bold, upperFirst(chart.label), titleSizes[1:], inner.Dx(), 2)
-	}
-	defer titleFace.Close()
-	titleBase := inner.Min.Y + int(titleSize*0.8)
-	for i, line := range titleLines {
-		if i > 0 {
-			titleBase += int(titleSize * 1.25)
-		}
-		drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, line)
-	}
+	inner, titleBase := drawChartPanel(img, assets, pal, panel, chart.label, chart.pairLabels != nil)
 
 	rowsTop := titleBase + 18
 	if chart.pairLabels != nil {
@@ -517,15 +547,7 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 		more = len(chart.bars) - shareChartFullRows
 	}
 
-	rowsBottom := inner.Max.Y
-	if more > 0 {
-		moreFace := newFace(assets.bold, 20)
-		defer moreFace.Close()
-		moreText := "+" + strconv.Itoa(more) + " more groups"
-		moreW := font.MeasureString(moreFace, moreText).Ceil()
-		drawText(img, moreFace, pal.altGreen, inner.Min.X+(inner.Dx()-moreW)/2, inner.Max.Y-2, moreText)
-		rowsBottom = inner.Max.Y - 30
-	}
+	rowsBottom := drawMoreGroups(img, assets, pal, inner, more)
 
 	n := len(bars)
 	rowH := (rowsBottom - rowsTop) / n
@@ -651,14 +673,7 @@ func drawableTrends(lines []shareLine) bool {
 // top. A chart with more groups than the legend holds draws the first ones,
 // fades out the legend's last row, and notes how many more the app shows.
 func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
-	fillRect(img, panel, pal.exploreBg)
-	pad := 24
-	inner := image.Rect(panel.Min.X+pad, panel.Min.Y+pad, panel.Max.X-pad, panel.Max.Y-pad)
-
-	titleFace, titleLines, titleSize := fitText(assets.bold, upperFirst(chart.label)+" over time", []float64{24, 22, 20}, inner.Dx(), 1)
-	defer titleFace.Close()
-	titleBase := inner.Min.Y + int(titleSize*0.8)
-	drawText(img, titleFace, pal.altBlack, inner.Min.X, titleBase, titleLines[0])
+	inner, titleBase := drawChartPanel(img, assets, pal, panel, chart.label+" over time", false)
 
 	// Colors come from every line, since an unmapped group's color depends on
 	// the others, even those the image leaves out.
@@ -672,15 +687,7 @@ func drawShareTrends(img *image.RGBA, assets *shareAssetSet, pal sharePalette, c
 	defer labelFace.Close()
 	legendRowH := 30
 	legendRows := (len(lines) + 1) / 2
-	legendBottom := inner.Max.Y
-	if more > 0 {
-		moreFace := newFace(assets.bold, 20)
-		defer moreFace.Close()
-		moreText := "+" + strconv.Itoa(more) + " more groups"
-		moreW := font.MeasureString(moreFace, moreText).Ceil()
-		drawText(img, moreFace, pal.altGreen, inner.Min.X+(inner.Dx()-moreW)/2, inner.Max.Y-2, moreText)
-		legendBottom -= legendRowH
-	}
+	legendBottom := drawMoreGroups(img, assets, pal, inner, more)
 	legendTop := legendBottom - legendRows*legendRowH
 	colW := inner.Dx() / 2
 	swatchW := 22
