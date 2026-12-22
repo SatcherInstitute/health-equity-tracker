@@ -70,6 +70,13 @@ func TestShareCompare(t *testing.T) {
 	}
 }
 
+func TestRampColorStartsAtTheLowestColor(t *testing.T) {
+	colors := hexColors(t, "#f2e62f", "#185e49")
+	if rampColor(colors, 0) != colors[0] || rampColor(colors, 1) != colors[1] {
+		t.Errorf("ends = %v, %v", rampColor(colors, 0), rampColor(colors, 1))
+	}
+}
+
 func TestFormatRate(t *testing.T) {
 	for v, want := range map[float64]string{12.74: "12.7", 41: "41", 1234.56: "1,234.6", 1234567: "1,234,567", 0.04: "0", -5.25: "-5.3"} {
 		if got := formatRate(v); got != want {

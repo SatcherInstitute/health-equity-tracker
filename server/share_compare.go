@@ -123,7 +123,7 @@ func loadShareCompare(ctx context.Context, report shareReport, meta *shareMeta) 
 		colors := parseColorList(meta.DataTypes[report.compare[0].dataType].MapColors)
 		top := max(first.value, second.value)
 		for _, p := range []*shareComparePlace{first, second} {
-			t := 1.0
+			t := 0.0
 			if top > 0 {
 				t = p.value / top
 			}
@@ -137,6 +137,7 @@ func loadShareCompare(ctx context.Context, report shareReport, meta *shareMeta) 
 			p.fill = rampColor(parseColorList(meta.DataTypes[report.compare[i].dataType].MapColors), 1)
 		}
 		chart.label = upperFirst(strings.TrimPrefix(first.name, "the "))
+		chart.compareTopics = true
 	}
 	return chart, gen, nil
 }
@@ -247,7 +248,7 @@ func drawShareCompare(img *image.RGBA, assets *shareAssetSet, pal sharePalette, 
 	noteFace := newFace(assets.medium, 16)
 	defer noteFace.Close()
 
-	sameTopic := chart.compare[0].label == chart.compare[1].label
+	sameTopic := !chart.compareTopics
 	const gap = 32
 	textH := 96
 	if !sameTopic || chart.compare[0].group != "" || chart.compare[1].group != "" {

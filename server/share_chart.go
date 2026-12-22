@@ -143,6 +143,8 @@ type shareChartData struct {
 	// each column drew in the URL's form, or empty for All.
 	compare           []shareComparePlace
 	compareSelections []string
+	// The compare columns are two data types in one place, not two places.
+	compareTopics bool
 	// Every place outlined gray, as the rate map's highest / lowest view draws it.
 	grayOutlines bool
 	// The groups the link selects that the chart draws, in the URL's form, or
