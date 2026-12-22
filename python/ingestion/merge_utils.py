@@ -529,28 +529,31 @@ def sum_age_groups(pop_df: pd.DataFrame, age_group: Literal["18+"]) -> pd.DataFr
     - A DataFrame with the rows for the target age group replacing the rows for the smaller summed age groups.
     """
 
+    # ACS publishes the all-races population in fine age bins (B01001) but each race group in
+    # coarser bins (B01001A-I), so the 18+ sum must cover both bin sets. A group uses one set or
+    # the other, never both; the check below enforces that so no adult is counted twice.
+    adult_bins_in_both = ["18-19", "25-29", "30-34", "85+"]
+    adult_bins_fine_only = [
+        "20-20",
+        "21-21",
+        "22-24",
+        "35-39",
+        "40-44",
+        "45-49",
+        "50-54",
+        "55-59",
+        "60-61",
+        "62-64",
+        "65-66",
+        "67-69",
+        "70-74",
+        "75-79",
+        "80-84",
+    ]
+    adult_bins_coarse_only = ["20-24", "35-44", "45-54", "55-64", "65-74", "75-84"]
+
     summed_age_groups_map = {
-        "18+": [
-            "18-19",
-            "20-20",
-            "21-21",
-            "22-24",
-            "25-29",
-            "30-34",
-            "35-39",
-            "40-44",
-            "45-49",
-            "50-54",
-            "55-59",
-            "60-61",
-            "62-64",
-            "65-66",
-            "67-69",
-            "70-74",
-            "75-79",
-            "80-84",
-            "85+",
-        ],
+        "18+": adult_bins_in_both + adult_bins_fine_only + adult_bins_coarse_only,
     }
 
     # throw an error is user supplies an age group that isn't in the summed_age_groups_map
@@ -569,6 +572,15 @@ def sum_age_groups(pop_df: pd.DataFrame, age_group: Literal["18+"]) -> pd.DataFr
     for geo_col in possible_geo_cols:
         if geo_col in pop_df.columns:
             groupby_cols.append(geo_col)
+
+    has_fine_bins = (
+        pop_df[std_col.AGE_COL].isin(adult_bins_fine_only).groupby([pop_df[col] for col in groupby_cols]).any()
+    )
+    has_coarse_bins = (
+        pop_df[std_col.AGE_COL].isin(adult_bins_coarse_only).groupby([pop_df[col] for col in groupby_cols]).any()
+    )
+    if (has_fine_bins & has_coarse_bins).any():
+        raise ValueError("A population group has both fine and coarse ACS age bins, so summing them would double count")
 
     summed_pop_df = pop_df[pop_df[std_col.AGE_COL].isin(summed_age_groups_map[age_group])]
     rest_of_pop_df = pop_df[~pop_df[std_col.AGE_COL].isin(summed_age_groups_map[age_group])]

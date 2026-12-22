@@ -50,6 +50,8 @@ A source that publishes rates but no counts (AHR, CDI) gets shares by estimating
 
 The denominator must count the same people as the rate. `merge_intersectional_pop(..., age_specific_group="18+")` reads ACS age-by-race tables, which have a non-Hispanic version only for White; every other `_NH` group gets a population that includes Hispanic people (nationally, about 2.8 times the non-Hispanic count for Two or more races). Don't use it for a source's non-Hispanic race groups (#5476).
 
+ACS reports the all-races population in fine age bins (20-20, 21-21, 22-24, 35-39, …) but each race group in coarser ones (20-24, 35-44, 45-54, …). Any sum over age, such as `merge_utils.sum_age_groups`, must list both sets, or race groups silently lose most of their adults.
+
 ## Table metadata
 
 `gcs_to_bq_util.add_df_to_bq` requires a `table_meta` keyword: each topic's years (`{"topics": {prefix: {"min", "max"}}}`, built with `table_metadata.make_table_meta`), stored as the BigQuery table description. Each DAG's final `publish-manifest` job (`.github/actions/publishSourceManifest`, the exporter's `/publish`) reads the descriptions into the source's manifest, `<dataset>-manifest.json`, the only source of card footer years. An `alls_` file gets the years of the table it was exported from, which the exporter records in the file's GCS metadata.
