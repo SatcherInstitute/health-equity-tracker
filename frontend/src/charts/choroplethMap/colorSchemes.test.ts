@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { rgb } from 'd3'
 import { describe, expect, it } from 'vitest'
 import type {
@@ -5,17 +7,19 @@ import type {
   MetricConfig,
 } from '../../data/config/MetricConfigTypes'
 import { colors } from '../../styles/tokens/colors'
+import * as mapGlobals from '../mapGlobals'
 import {
   defaultHigherIsBetterMapConfig,
   defaultHigherIsWorseMapConfig,
-  medicareAdherenceHigherIsBetterMapConfig,
+  PHRMA_ADHERENCE_BREAKPOINTS,
   unknownsMapConfig,
-  womenHigherIsBetterMapConfig,
 } from '../mapGlobals'
 import {
   createColorScale,
   getFillColor,
   getStrokeColor,
+  mapColorInterpolator,
+  mapColorRange,
   usesAdherenceBreakpoints,
 } from './colorSchemes'
 import type { ColorScale, MetricData } from './types'
@@ -156,76 +160,67 @@ describe('usesAdherenceBreakpoints', () => {
   })
 })
 
-// Mirrored by TestMapScaleParity in server/share_map_test.go: map link
-// previews apply these scales in Go, so both tests pin the same colors.
+// The cases live in server/testdata/map_scale_parity.json, which the Go share
+// image's TestMapScaleParity reads too: map link previews apply these scales
+// in Go, so both sides check one set of colors.
+const parity = JSON.parse(
+  // Vitest runs from frontend/.
+  readFileSync(resolve('../server/testdata/map_scale_parity.json'), 'utf8'),
+) as {
+  stepped: Array<{
+    name: string
+    mapConfig: keyof typeof mapGlobals
+    colors: string[]
+    breakpoints?: number[]
+    values: number[]
+    want: string[]
+  }>
+  symlog: { name: string; values: number[]; steps: Array<[number, number]> }
+}
+
 describe('createColorScale parity with the share image', () => {
-  const colorsFor = (
+  const scaleFor = (
     mapConfig: MapConfig,
     values: number[],
     options: { isUnknown?: boolean; isPhrmaAdherence?: boolean } = {},
-  ) => {
-    const s = createColorScale({
+  ) =>
+    createColorScale({
       data: values.map((rate) => ({ rate })),
       metricId: 'rate' as MetricConfig['metricId'],
       mapConfig,
       isPhrmaAdherence: false,
       ...options,
     })
-    return values.filter((v) => v !== 0).map((v) => rgb(s(v)).formatHex())
+
+  for (const tc of parity.stepped) {
+    it(tc.name, () => {
+      const mapConfig = mapGlobals[tc.mapConfig] as MapConfig
+      const isPhrmaAdherence = tc.breakpoints !== undefined
+      // The colors and breakpoints the share image is given are the app's.
+      expect(mapColorRange(mapConfig)).toEqual(tc.colors)
+      if (isPhrmaAdherence) {
+        expect(PHRMA_ADHERENCE_BREAKPOINTS).toEqual(tc.breakpoints)
+      }
+      const s = scaleFor(mapConfig, tc.values, { isPhrmaAdherence })
+      expect(
+        tc.values.filter((v) => v !== 0).map((v) => rgb(s(v)).formatHex()),
+      ).toEqual(tc.want)
+    })
   }
 
-  it('steps at the quantiles of the values above zero', () => {
-    expect(
-      colorsFor(
-        defaultHigherIsWorseMapConfig,
-        [0, 1.5, 2, 2, 3, 7.25, 8, 12, 20, 40.5, 41, 55],
-      ),
-    ).toEqual([
-      '#f2e62f',
-      '#b9ce3a',
-      '#b9ce3a',
-      '#b9ce3a',
-      '#7db640',
-      '#3e9b42',
-      '#3e9b42',
-      '#027e47',
-      '#027e47',
-      '#185e49',
-      '#185e49',
-    ])
-  })
-
-  it('gives each value its own step when there are fewer values than colors', () => {
-    expect(colorsFor(womenHigherIsBetterMapConfig, [0, 5, 5, 10, 25])).toEqual([
-      '#8b0aa5',
-      '#8b0aa5',
-      '#b93389',
-      '#db5b68',
-    ])
-  })
-
-  it('steps at the adherence breakpoints', () => {
-    expect(
-      colorsFor(
-        medicareAdherenceHigherIsBetterMapConfig,
-        [55, 60, 72.5, 85, 90, 97],
-        { isPhrmaAdherence: true },
-      ),
-    ).toEqual([
-      '#46327f',
-      '#365c8d',
-      '#267f8e',
-      '#9fda3a',
-      '#f0e525',
-      '#f0e525',
-    ])
-  })
-
-  it('places unknowns on a symlog scale over the data', () => {
-    expect(
-      colorsFor(unknownsMapConfig, [0, 0.5, 3, 12.5, 40, 61], {
-        isUnknown: true,
-      }),
-    ).toEqual(['#c6e9c6', '#9fd9be', '#5db9cb', '#348ab8', '#0b61a2'])
+  it(parity.symlog.name, () => {
+    // The share image samples the interpolator into 256 steps; each value's
+    // color here is the one at its step, give or take that sampling.
+    const s = scaleFor(unknownsMapConfig, parity.symlog.values, {
+      isUnknown: true,
+    })
+    const ramp = mapColorInterpolator(unknownsMapConfig, true)
+    for (const [value, step] of parity.symlog.steps) {
+      const got = rgb(s(value))
+      const want = rgb(ramp(step / 255))
+      for (const channel of ['r', 'g', 'b'] as const) {
+        expect(Math.abs(got[channel] - want[channel])).toBeLessThanOrEqual(2)
+      }
+    }
   })
 })

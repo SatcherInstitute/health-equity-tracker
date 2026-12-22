@@ -144,10 +144,11 @@ func geoLevel(code string) string {
 	}
 }
 
-// datasetObjectName is the GCS object the frontend fetches for this place:
-// county files are split by state, as appendFipsIfNeeded does in the frontend.
-func datasetObjectName(dataset, placeCode string) string {
-	if geoLevel(placeCode) == "county" {
+// datasetObjectName is the GCS object the frontend fetches for a dataset's
+// rows at level in placeCode's state: county files are split by state, as
+// appendFipsIfNeeded does in the frontend.
+func datasetObjectName(dataset, level, placeCode string) string {
+	if level == "county" {
 		return dataset + "-" + placeCode[:2] + ".json"
 	}
 	return dataset + ".json"
@@ -174,7 +175,7 @@ func loadShareChart(ctx context.Context, report shareReport, meta *shareMeta) (*
 		}
 		// Nothing to draw for the card: the bar chart instead.
 	}
-	raw, gen, err := readShareChartData(ctx, datasetObjectName(spec.Dataset, report.placeCode))
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(spec.Dataset, geoLevel(report.placeCode), report.placeCode))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -241,7 +242,7 @@ var cardLoaders = map[string]func(context.Context, shareReport, *shareMeta) (*sh
 func loadShareShares(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
 	spec := report.chart
 	shares := spec.Shares
-	raw, gen, err := readShareChartData(ctx, datasetObjectName(shares.Dataset, report.placeCode))
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(shares.Dataset, geoLevel(report.placeCode), report.placeCode))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -292,7 +293,7 @@ func loadShareShares(ctx context.Context, report shareReport, meta *shareMeta) (
 func loadShareTrends(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
 	spec := report.chart
 	trends := spec.Trends
-	raw, gen, err := readShareChartData(ctx, datasetObjectName(trends.Dataset, report.placeCode))
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(trends.Dataset, geoLevel(report.placeCode), report.placeCode))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -397,10 +398,10 @@ func sortShareLines(lines []shareLine, demo string) {
 	})
 }
 
-// fipsColumn is the column naming a row's place at that place's level:
-// national and state rows carry state_fips, county rows county_fips.
-func fipsColumn(placeCode string) string {
-	if geoLevel(placeCode) == "county" {
+// fipsColumn is the column naming a row's place at a level: national and
+// state rows carry state_fips, county rows county_fips.
+func fipsColumn(level string) string {
+	if level == "county" {
 		return "county_fips"
 	}
 	return "state_fips"
@@ -409,7 +410,7 @@ func fipsColumn(placeCode string) string {
 // eachPlaceRow calls fn with each NDJSON row for the place. National files
 // carry state_fips "00".
 func eachPlaceRow(raw []byte, placeCode string, fn func(map[string]any)) error {
-	column := fipsColumn(placeCode)
+	column := fipsColumn(geoLevel(placeCode))
 	return eachRow(raw, func(row map[string]any) {
 		if fips, _ := row[column].(string); fips == placeCode {
 			fn(row)

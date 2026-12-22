@@ -3,6 +3,7 @@ import { createColorScale } from '../charts/choroplethMap/colorSchemes'
 import ChoroplethMap from '../charts/choroplethMap/index'
 import type { DataPoint } from '../charts/choroplethMap/types'
 import UnknownMapGradientLegend from '../charts/choroplethMap/UnknownMapGradientLegend'
+import { highestUnknownRows } from '../charts/choroplethMap/unknownsMapRows'
 import { unknownsMapConfig } from '../charts/mapGlobals'
 import { generateChartTitle, generateSubtitle } from '../charts/utils'
 import type { DataTypeConfig } from '../data/config/MetricConfigTypes'
@@ -13,13 +14,7 @@ import {
   type DemographicType,
 } from '../data/query/Breakdowns'
 import { MetricQuery } from '../data/query/MetricQuery'
-import {
-  ALL,
-  RACE,
-  UNKNOWN,
-  UNKNOWN_ETHNICITY,
-  UNKNOWN_RACE,
-} from '../data/utils/Constants'
+import { ALL, RACE, UNKNOWN, UNKNOWN_ETHNICITY } from '../data/utils/Constants'
 import type { HetRow } from '../data/utils/DatasetTypes'
 import { Fips } from '../data/utils/Fips'
 import HetNotice from '../styles/HetComponents/HetNotice'
@@ -156,30 +151,11 @@ function UnknownsMapCardWithKey(props: UnknownsMapCardProps) {
         const isSummaryLegend =
           mapQueryResponse.data === alertQueryResponse.data
 
-        const unknownRaces: HetRow[] = mapQueryResponse
-          .getValidRowsForField(demographicType)
-          .filter(
-            (row: HetRow) =>
-              row[demographicType] === UNKNOWN_RACE ||
-              row[demographicType] === UNKNOWN,
-          )
-
-        const unknownEthnicities: HetRow[] = mapQueryResponse
-          .getValidRowsForField(demographicType)
-          .filter((row: HetRow) => row[demographicType] === UNKNOWN_ETHNICITY)
-
-        // If a state provides both unknown race and ethnicity numbers
-        // use the higher one
-        const unknowns =
-          unknownEthnicities.length === 0
-            ? unknownRaces
-            : unknownRaces.map((unknownRaceRow, index) => {
-                return unknownRaceRow[metricConfig.metricId] >
-                  unknownEthnicities[index][metricConfig.metricId] ||
-                  unknownEthnicities[index][metricConfig.metricId] == null
-                  ? unknownRaceRow
-                  : unknownEthnicities[index]
-              })
+        const unknowns = highestUnknownRows(
+          mapQueryResponse.getValidRowsForField(demographicType),
+          demographicType,
+          metricConfig.metricId,
+        )
 
         const dataIsMissing = mapQueryResponse.dataIsMissing()
         const unknownsArrayEmpty = unknowns.length === 0

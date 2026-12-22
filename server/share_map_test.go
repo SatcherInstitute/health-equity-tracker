@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -22,69 +23,58 @@ func hexColors(t *testing.T, hexes ...string) []color.RGBA {
 
 func colorHex(c color.RGBA) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
 
-// Mirrors 'createColorScale parity with the share image' in
-// frontend/src/charts/choroplethMap/colorSchemes.test.ts: the same values
-// take the same colors in the app's map and in the share image. The color
-// lists are what mapColorRange writes to share-meta.json for each map.
-func TestMapScaleParity(t *testing.T) {
-	darkgreenHigherIsWorse := hexColors(t, "#f2e62f", "#b9ce3a", "#7db640", "#3e9b42", "#027e47", "#185e49")
-	plasma := hexColors(t, "#5402a3", "#8b0aa5", "#b93389", "#db5b68", "#f48849", "#febc2b")
-	viridisAdherence := hexColors(t, "#46327f", "#365c8d", "#267f8e", "#1fa187", "#4bc16c", "#9fda3a", "#f0e525")
+// mapScaleParity is testdata/map_scale_parity.json, which the app's
+// colorSchemes.test.ts reads too, so both sides check one set of colors.
+type mapScaleParity struct {
+	Stepped []struct {
+		Name        string    `json:"name"`
+		Colors      []string  `json:"colors"`
+		Breakpoints []float64 `json:"breakpoints"`
+		Values      []float64 `json:"values"`
+		Want        []string  `json:"want"`
+	} `json:"stepped"`
+	Symlog struct {
+		Name   string       `json:"name"`
+		Values []float64    `json:"values"`
+		Steps  [][2]float64 `json:"steps"`
+	} `json:"symlog"`
+}
 
-	tests := []struct {
-		name        string
-		colors      []color.RGBA
-		breakpoints []float64
-		values      []float64
-		want        []string
-	}{
-		{
-			name:   "steps at the quantiles of the values above zero",
-			colors: darkgreenHigherIsWorse,
-			values: []float64{0, 1.5, 2, 2, 3, 7.25, 8, 12, 20, 40.5, 41, 55},
-			want:   []string{"#f2e62f", "#b9ce3a", "#b9ce3a", "#b9ce3a", "#7db640", "#3e9b42", "#3e9b42", "#027e47", "#027e47", "#185e49", "#185e49"},
-		},
-		{
-			name:   "gives each value its own step when there are fewer values than colors",
-			colors: plasma,
-			values: []float64{0, 5, 5, 10, 25},
-			want:   []string{"#8b0aa5", "#8b0aa5", "#b93389", "#db5b68"},
-		},
-		{
-			name:        "steps at the adherence breakpoints",
-			colors:      viridisAdherence,
-			breakpoints: []float64{60, 70, 75, 80, 85, 90},
-			values:      []float64{55, 60, 72.5, 85, 90, 97},
-			want:        []string{"#46327f", "#365c8d", "#267f8e", "#9fda3a", "#f0e525", "#f0e525"},
-		},
+func TestMapScaleParity(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "map_scale_parity.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			scale := steppedMapScale(tc.values, tc.colors, tc.breakpoints)
+	var parity mapScaleParity
+	if err := json.Unmarshal(raw, &parity); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range parity.Stepped {
+		t.Run(tc.Name, func(t *testing.T) {
+			scale := steppedMapScale(tc.Values, hexColors(t, tc.Colors...), tc.Breakpoints)
 			var got []string
-			for _, v := range tc.values {
+			for _, v := range tc.Values {
 				if v != 0 { // zero takes the map's zero color, not the scale's
 					got = append(got, colorHex(scale(v)))
 				}
 			}
-			if fmt.Sprint(got) != fmt.Sprint(tc.want) {
-				t.Errorf("got %v, want %v", got, tc.want)
+			if fmt.Sprint(got) != fmt.Sprint(tc.Want) {
+				t.Errorf("got %v, want %v", got, tc.Want)
 			}
 		})
 	}
 
 	// The unknowns map reads its colors off the app's interpolator, sampled
-	// at build time, so what Go owns is each value's place on the scale. These
-	// steps are d3's scaleSequentialSymlog over the same values, times 255.
-	t.Run("places unknowns on a symlog scale over the data", func(t *testing.T) {
+	// at build time, so what Go owns is each value's step on that ramp.
+	t.Run(parity.Symlog.Name, func(t *testing.T) {
 		ramp := make([]color.RGBA, 256)
 		for i := range ramp {
 			ramp[i] = color.RGBA{uint8(i), 0, 0, 0xff}
 		}
-		scale := symlogMapScale([]float64{0, 0.5, 3, 12.5, 40, 61}, ramp)
-		for v, want := range map[float64]uint8{0.5: 25, 3: 86, 12.5: 161, 40: 229, 61: 255} {
-			if got := scale(v).R; got != want {
-				t.Errorf("%v: step %d, want %d", v, got, want)
+		scale := symlogMapScale(parity.Symlog.Values, ramp)
+		for _, step := range parity.Symlog.Steps {
+			if got := scale(step[0]).R; float64(got) != step[1] {
+				t.Errorf("%v: step %d, want %v", step[0], got, step[1])
 			}
 		}
 	})
@@ -115,17 +105,17 @@ func TestLoadShareMaps(t *testing.T) {
 		}
 		// Georgia and California have rates, Texas is withheld, New York has
 		// no row; regions come in drawing order, withheld last.
-		var kinds []shareRegionKind
-		fills := map[shareRegionKind][]string{}
+		var order []string
+		fill := map[string]string{}
 		for _, r := range chart.regions {
-			kinds = append(kinds, r.kind)
-			fills[r.kind] = append(fills[r.kind], colorHex(r.fill))
+			order = append(order, r.fips)
+			fill[r.fips] = colorHex(r.fill)
 		}
-		if fmt.Sprint(kinds) != fmt.Sprint([]shareRegionKind{shareRegionValue, shareRegionValue, shareRegionNoData, shareRegionSuppressed}) {
-			t.Errorf("kinds = %v", kinds)
+		if fmt.Sprint(order) != "[06 13 36 48]" {
+			t.Errorf("order = %v", order)
 		}
-		if fills[shareRegionNoData][0] != colorHex(pal.altWhite) || fills[shareRegionSuppressed][0] != colorHex(pal.altGray) {
-			t.Errorf("no data %v, withheld %v", fills[shareRegionNoData], fills[shareRegionSuppressed])
+		if fill["36"] != colorHex(pal.altWhite) || fill["48"] != colorHex(pal.altGray) {
+			t.Errorf("no data %v, withheld %v", fill["36"], fill["48"])
 		}
 	})
 
@@ -141,12 +131,8 @@ func TestLoadShareMaps(t *testing.T) {
 		// Georgia's unknown ethnicity (40) beats its unknown race (10), so it
 		// is the darkest; California's zero takes the zero color.
 		fill := map[string]string{}
-		for fips, rings := range map[string]int{"13": 0, "06": 10} {
-			for _, r := range chart.regions {
-				if r.rings[0][0] == float32(rings) {
-					fill[fips] = colorHex(r.fill)
-				}
-			}
+		for _, r := range chart.regions {
+			fill[r.fips] = colorHex(r.fill)
 		}
 		if fill["13"] != colorHex(pal.unknownsRamp[len(pal.unknownsRamp)-1]) || fill["06"] != colorHex(pal.unknownsZero) {
 			t.Errorf("fills = %v", fill)

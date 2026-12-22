@@ -57,6 +57,7 @@ type shareUnknownsMapSpec struct {
 // shareRegion is one state or county on a map card. Its kind sets its
 // outline: a place with no data is white, so it needs a gray edge to show.
 type shareRegion struct {
+	fips  string
 	rings [][]float32 // closed rings as x, y pairs in the shapes' box
 	fill  color.RGBA
 	kind  shareRegionKind
@@ -86,7 +87,7 @@ var readShareGeo = os.ReadFile
 // has none for it. The build is immutable, so a file is read once.
 func loadShareGeo(dir, placeCode string) (*shareGeo, error) {
 	name := "states.json"
-	if geoLevel(placeCode) == "state" {
+	if childLevel(placeCode) == "county" {
 		name = "counties-" + placeCode + ".json"
 	}
 	path := filepath.Join(dir, name)
@@ -108,22 +109,26 @@ func loadShareGeo(dir, placeCode string) (*shareGeo, error) {
 	return actual.(*shareGeo), nil
 }
 
-// eachChildRow calls fn with each row for a place the report's map draws: the
-// states on a national map, the state's counties on a state map. The children
-// come from the dataset for the level below, which for counties is split by
-// state, as appendFipsIfNeeded does in the frontend.
-func eachChildRow(ctx context.Context, dataset, placeCode string, fn func(fips string, row map[string]any)) (int64, error) {
-	name, column, keep := dataset+".json", "state_fips", func(fips string) bool { return fips != usaFips }
-	if geoLevel(placeCode) == "state" {
-		name, column = dataset+"-"+placeCode+".json", "county_fips"
-		keep = func(fips string) bool { return strings.HasPrefix(fips, placeCode) }
+// childLevel is the level a map of the place is drawn at.
+func childLevel(placeCode string) string {
+	if geoLevel(placeCode) == "national" {
+		return "state"
 	}
-	raw, gen, err := readShareChartData(ctx, name)
+	return "county"
+}
+
+// eachChildRow calls fn with each row for a place the report's map draws: the
+// states on a national map, the state's counties on a state map.
+func eachChildRow(ctx context.Context, dataset, placeCode string, fn func(fips string, row map[string]any)) (int64, error) {
+	level := childLevel(placeCode)
+	raw, gen, err := readShareChartData(ctx, datasetObjectName(dataset, level, placeCode))
 	if err != nil {
 		return 0, err
 	}
+	column := fipsColumn(level)
 	return gen, eachRow(raw, func(row map[string]any) {
-		if fips, _ := row[column].(string); keep(fips) {
+		fips, _ := row[column].(string)
+		if fips != placeCode && (placeCode == usaFips || strings.HasPrefix(fips, placeCode)) {
 			fn(fips, row)
 		}
 	})
@@ -228,7 +233,7 @@ func mapValues(values map[string]float64) []float64 {
 func mapRegions(geo *shareGeo, values map[string]float64, suppressed map[string]bool, zero color.RGBA, scale func(float64) color.RGBA, pal sharePalette) []shareRegion {
 	regions := make([]shareRegion, 0, len(geo.Shapes))
 	for fips, rings := range geo.Shapes {
-		r := shareRegion{rings: rings, fill: pal.altWhite, kind: shareRegionNoData}
+		r := shareRegion{fips: fips, rings: rings, fill: pal.altWhite, kind: shareRegionNoData}
 		if v, ok := values[fips]; ok {
 			r.kind, r.fill = shareRegionValue, scale(v)
 			if v == 0 {
@@ -239,7 +244,13 @@ func mapRegions(geo *shareGeo, values map[string]float64, suppressed map[string]
 		}
 		regions = append(regions, r)
 	}
-	sort.SliceStable(regions, func(i, j int) bool { return regions[i].kind < regions[j].kind })
+	// A fixed order, so the same data always draws the same image.
+	sort.Slice(regions, func(i, j int) bool {
+		if regions[i].kind != regions[j].kind {
+			return regions[i].kind < regions[j].kind
+		}
+		return regions[i].fips < regions[j].fips
+	})
 	return regions
 }
 
@@ -340,16 +351,19 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 	// Fit the shapes to the panel's width, or its height when the map is
 	// tall, running a little past the bottom rather than shrinking.
 	area := image.Rect(inner.Min.X, legendMid+28, inner.Max.X, panel.Max.Y)
-	minX, minY := float32(math.Inf(1)), float32(math.Inf(1))
-	maxX, maxY := float32(math.Inf(-1)), float32(math.Inf(-1))
-	for _, r := range chart.regions {
+	places := make([][][][2]float32, len(chart.regions))
+	var all [][][2]float32
+	for i, r := range chart.regions {
 		for _, ring := range r.rings {
-			for i := 0; i+1 < len(ring); i += 2 {
-				minX, maxX = min(minX, ring[i]), max(maxX, ring[i])
-				minY, maxY = min(minY, ring[i+1]), max(maxY, ring[i+1])
+			pts := make([][2]float32, 0, len(ring)/2)
+			for j := 0; j+1 < len(ring); j += 2 {
+				pts = append(pts, [2]float32{ring[j], ring[j+1]})
 			}
+			places[i] = append(places[i], pts)
 		}
+		all = append(all, places[i]...)
 	}
+	minX, minY, maxX, maxY := shapesBox(all)
 	w, h := maxX-minX, maxY-minY
 	if w <= 0 || h <= 0 {
 		return
@@ -357,12 +371,10 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 	scale := min(float32(area.Dx())/w, float32(area.Dy())*shareMapOverflow/h)
 	left := float32(area.Min.X) + (float32(area.Dx())-w*scale)/2
 	top := float32(area.Min.Y)
-	at := func(ring []float32) [][2]float32 {
-		pts := make([][2]float32, 0, len(ring)/2)
-		for i := 0; i+1 < len(ring); i += 2 {
-			pts = append(pts, [2]float32{left + (ring[i]-minX)*scale, top + (ring[i+1]-minY)*scale})
+	for _, pts := range all {
+		for j, p := range pts {
+			pts[j] = [2]float32{left + (p[0]-minX)*scale, top + (p[1]-minY)*scale}
 		}
-		return pts
 	}
 
 	outline := map[shareRegionKind]color.RGBA{
@@ -370,19 +382,11 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 		shareRegionNoData:     pal.altGray,
 		shareRegionSuppressed: pal.altDark,
 	}
-	for _, r := range chart.regions {
-		var shapes [][][2]float32
-		for _, ring := range r.rings {
-			shapes = append(shapes, at(ring))
-		}
-		fillShapes(img, panel, shapes, r.fill)
+	for i, r := range chart.regions {
+		fillShapes(img, panel, places[i], r.fill)
 	}
-	for _, r := range chart.regions {
-		var shapes [][][2]float32
-		for _, ring := range r.rings {
-			shapes = append(shapes, at(ring))
-		}
-		strokeShapes(img, panel, shapes, shareMapStroke, outline[r.kind])
+	for i, r := range chart.regions {
+		strokeShapes(img, panel, places[i], shareMapStroke, outline[r.kind])
 	}
 
 	visibleBottom := min(int(top+h*scale), panel.Max.Y)
@@ -390,16 +394,22 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 	fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, visibleBottom), pal.exploreBg)
 }
 
-// shapesBounds is the pixel box around shapes, grown by pad, within clip.
-func shapesBounds(shapes [][][2]float32, pad float32, clip image.Rectangle) image.Rectangle {
-	minX, minY := float32(math.Inf(1)), float32(math.Inf(1))
-	maxX, maxY := float32(math.Inf(-1)), float32(math.Inf(-1))
+// shapesBox is the box around shapes' points.
+func shapesBox(shapes [][][2]float32) (minX, minY, maxX, maxY float32) {
+	minX, minY = float32(math.Inf(1)), float32(math.Inf(1))
+	maxX, maxY = float32(math.Inf(-1)), float32(math.Inf(-1))
 	for _, pts := range shapes {
 		for _, p := range pts {
 			minX, maxX = min(minX, p[0]), max(maxX, p[0])
 			minY, maxY = min(minY, p[1]), max(maxY, p[1])
 		}
 	}
+	return minX, minY, maxX, maxY
+}
+
+// shapesBounds is the pixel box around shapes, grown by pad, within clip.
+func shapesBounds(shapes [][][2]float32, pad float32, clip image.Rectangle) image.Rectangle {
+	minX, minY, maxX, maxY := shapesBox(shapes)
 	return image.Rect(
 		int(math.Floor(float64(minX-pad))), int(math.Floor(float64(minY-pad))),
 		int(math.Ceil(float64(maxX+pad))), int(math.Ceil(float64(maxY+pad))),

@@ -14,6 +14,7 @@ import {
   mapColorRange,
   usesAdherenceBreakpoints,
 } from '../../src/charts/choroplethMap/colorSchemes'
+import { UNKNOWNS_MAP_GROUPS } from '../../src/charts/choroplethMap/unknownsMapRows'
 import {
   PHRMA_ADHERENCE_BREAKPOINTS,
   unknownsMapConfig,
@@ -335,7 +336,7 @@ function unknownsMapFor(
     dataset,
     metric: metric.metricId,
     title: unknownsChartTitle(metric.chartTitle, demo),
-    groups: [UNKNOWN, UNKNOWN_RACE, UNKNOWN_ETHNICITY],
+    groups: [...UNKNOWNS_MAP_GROUPS],
     ...withSource(dataset),
   }
 }
