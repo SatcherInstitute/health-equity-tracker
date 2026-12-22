@@ -51,11 +51,15 @@ const (
 // card follows any change to the site's palette.
 type sharePalette struct {
 	altGreen, darkGreen, altBlack, altWhite, footer, groupGreen,
-	timePastel, altDark, timeYellow, exploreBg, barLight, barDark color.RGBA
+	timePastel, altDark, altGray, timeYellow, exploreBg, barLight, barDark color.RGBA
 	// The trends chart's line colors, by group.
 	groups map[string]color.RGBA
 	// The colors for a group with none of its own, in the order the app hands them out.
 	fallback []color.RGBA
+	// The unknown demographic map's continuous scale, lowest share first,
+	// and its color for a share of zero.
+	unknownsRamp []color.RGBA
+	unknownsZero color.RGBA
 }
 
 func parseHexColor(s string) (color.RGBA, bool) {
@@ -149,6 +153,7 @@ func newSharePalette(tokens map[string]string) (sharePalette, error) {
 		"groupGreen":      &p.groupGreen,
 		"timePastelGreen": &p.timePastel,
 		"altDark":         &p.altDark,
+		"altGray":         &p.altGray,
 		"timeYellow":      &p.timeYellow,
 		"exploreBgColor":  &p.exploreBg,
 		"barChartLight":   &p.barLight,
@@ -451,6 +456,8 @@ func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, ch
 	switch {
 	case chart.lines != nil:
 		drawShareTrends(img, assets, pal, chart, panel)
+	case chart.regions != nil:
+		drawShareMap(img, assets, pal, chart, panel)
 	default:
 		drawShareBars(img, assets, pal, chart, panel)
 	}
@@ -857,7 +864,7 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 		if report.chart != nil {
 			ctx, cancel := context.WithTimeout(r.Context(), shareChartTimeout)
 			var gen int64
-			chart, gen, err = loadShareChart(ctx, report, site.meta.GroupShortLabels)
+			chart, gen, err = loadShareChart(ctx, report, site.meta)
 			cancel()
 			if err != nil {
 				// Serve the headline card now, and try the chart again on the

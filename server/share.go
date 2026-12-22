@@ -39,8 +39,12 @@ const (
 	// its image URL fetch the new one.
 	shareImageVersion = "11"
 	// The card params naming cards with share images of their own (#5465).
-	shareCardTrends = "rates-over-time"
-	shareCardShares = "population-vs-distribution"
+	shareCardTrends      = "rates-over-time"
+	shareCardShares      = "population-vs-distribution"
+	shareCardMap         = "rate-map"
+	shareCardUnknownsMap = "unknown-demographic-map"
+	// The map cards' shapes, written beside share-meta.json by the same build.
+	shareGeoDirname = "share-geo"
 )
 
 // shareMeta is written by frontend/scripts/share-meta/build-share-meta.ts from
@@ -69,7 +73,41 @@ type shareMeta struct {
 	// The demographic a report opens on when no topic in it has its own.
 	DefaultDemographic string            `json:"defaultDemographic"`
 	Colors             map[string]string `json:"colors"`
-	palette            sharePalette
+	// The unknown demographic map's continuous scale, lowest share first, and
+	// its color for a share of zero.
+	UnknownsMap struct {
+		Ramp []string `json:"ramp"`
+		Zero string   `json:"zero"`
+	} `json:"unknownsMap"`
+	palette sharePalette
+	geoDir  string // where the map cards' shapes are
+}
+
+// shortLabels is the short race labels the site's chart legends use.
+func (m *shareMeta) shortLabels() map[string]string {
+	if m == nil {
+		return nil
+	}
+	return m.GroupShortLabels
+}
+
+// parseShareMeta reads share-meta.json from a build in dir, with the palette
+// the card draws in.
+func parseShareMeta(raw []byte, dir string) (*shareMeta, error) {
+	var m shareMeta
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	var err error
+	if m.palette, err = newSharePalette(m.Colors); err != nil {
+		return nil, err
+	}
+	m.palette.groups = parseGroupColors(m.GroupColors)
+	m.palette.fallback = parseColorList(m.FallbackGroupColors)
+	m.palette.unknownsRamp = parseColorList(m.UnknownsMap.Ramp)
+	m.palette.unknownsZero, _ = parseHexColor(m.UnknownsMap.Zero)
+	m.geoDir = filepath.Join(dir, shareGeoDirname)
+	return &m, nil
 }
 
 // The default card, read from the index.html markers so the defaults are
@@ -107,15 +145,8 @@ func loadShareSite(staticDir string) (*shareSite, error) {
 		}
 	}
 	if raw, err := os.ReadFile(filepath.Join(staticDir, shareMetaFilename)); err == nil {
-		var m shareMeta
-		if err := json.Unmarshal(raw, &m); err != nil {
+		if site.meta, err = parseShareMeta(raw, staticDir); err != nil {
 			log.Printf("share meta: %v", err)
-		} else if m.palette, err = newSharePalette(m.Colors); err != nil {
-			log.Printf("share meta: %v", err)
-		} else {
-			m.palette.groups = parseGroupColors(m.GroupColors)
-			m.palette.fallback = parseColorList(m.FallbackGroupColors)
-			site.meta = &m
 		}
 	}
 	actual, _ := shareSites.LoadOrStore(staticDir, site)
@@ -341,14 +372,29 @@ func requestOrigin(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-// chartSubject is what the image's chart shows, for its alt text: the rate,
-// or for the population vs. distribution card its own title.
+// chartSubject is what the image's chart shows, for its alt text: the rate
+// by group, or a card's own title. Neutral on the chart's form, since a card
+// with nothing to draw falls back to the bar chart after these tags are
+// written.
 func (r shareReport) chartSubject() string {
-	if r.card == shareCardShares && r.chart.Shares.Title != "" {
-		title := r.chart.Shares.Title
-		return strings.ToLower(title[:1]) + title[1:]
+	lowerFirst := func(s string) string { return strings.ToLower(s[:1]) + s[1:] }
+	switch {
+	case r.card == shareCardShares && r.chart.Shares.Title != "":
+		return lowerFirst(r.chart.Shares.Title) + " by group"
+	case r.card == shareCardMap && r.chart.Map.Title != "":
+		return lowerFirst(r.chart.Map.Title) + " by " + r.childPlaces()
+	case r.card == shareCardUnknownsMap && r.chart.UnknownsMap.Title != "":
+		return lowerFirst(r.chart.UnknownsMap.Title) + " by " + r.childPlaces()
 	}
-	return r.chart.Label
+	return r.chart.Label + " by group"
+}
+
+// childPlaces is what a map of the report's place is drawn by.
+func (r shareReport) childPlaces() string {
+	if geoLevel(r.placeCode) == "national" {
+		return "state"
+	}
+	return "county"
 }
 
 func (s *shareSite) renderTags(r *http.Request) string {
@@ -367,10 +413,8 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			q.Set("v", shareImageVersion)
 			image = origin + shareImagePath + "?" + q.Encode()
 			imageAlt = "Health Equity Tracker: " + report.title()
-			// Neutral on the chart's form: a series too short to draw falls
-			// back to the bar chart after these tags are written.
 			if report.chart != nil {
-				imageAlt += ", with a chart of " + report.chartSubject() + " by group"
+				imageAlt += ", with a chart of " + report.chartSubject()
 			}
 			imageSized = true
 		}

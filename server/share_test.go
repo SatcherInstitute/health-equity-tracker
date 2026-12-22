@@ -34,7 +34,11 @@ const testShareMeta = `{
     "hiv_diagnoses": {"name": "New HIV diagnoses", "topic": "hiv", "charts": {
       "race_and_ethnicity|national": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unrepresented race (NH)"], "source": "CDC",
         "trends": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_historical", "exclude": ["Unknown", "Not Hispanic or Latino"]},
-        "shares": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "title": "Population vs. distribution of total HIV diagnoses", "share": "hiv_diagnoses_pct_share", "shareLabel": "% of HIV diagnoses", "population": "hiv_population_pct", "populationLabel": "% of population", "exclude": ["All", "Unknown", "Not Hispanic or Latino"]}},
+        "shares": {"dataset": "cdc_hiv_data-race_and_ethnicity_national_current", "title": "Population vs. distribution of total HIV diagnoses", "share": "hiv_diagnoses_pct_share", "shareLabel": "% of HIV diagnoses", "population": "hiv_population_pct", "populationLabel": "% of population", "exclude": ["All", "Unknown", "Not Hispanic or Latino"]},
+        "map": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_per_100k", "title": "HIV diagnoses", "colors": ["#f2e62f", "#b9ce3a", "#7db640", "#3e9b42", "#027e47", "#185e49"], "zero": "#fff9c1", "suppressed": "hiv_diagnoses_per_100k_is_suppressed", "source": "CDC"},
+        "unknownsMap": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_pct_share", "title": "Share of total HIV diagnoses with unknown race/ethnicity", "groups": ["Unknown", "Unknown race", "Unknown ethnicity"], "source": "CDC"}},
+      "race_and_ethnicity|state": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unknown race", "Unknown ethnicity"], "source": "CDC",
+        "map": {"dataset": "cdc_hiv_data-race_and_ethnicity_county_current", "metric": "hiv_diagnoses_per_100k", "title": "HIV diagnoses", "colors": ["#f2e62f", "#185e49"], "zero": "#fff9c1", "source": "CDC"}},
       "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown"], "source": "CDC"}
     }},
     "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women",
@@ -52,21 +56,24 @@ const testShareMeta = `{
   "groupColors": {"All": "#fcb431", "Black or African American (NH)": "#a5cdc0", "Hispanic or Latino": "#b0619d"},
   "fallbackGroupColors": ["#00bcd4", "#547d6b", "#e9628b"],
   "defaultDemographic": "race_and_ethnicity",
-  "colors": {"altGreen": "#0b5240", "darkGreen": "#083f31", "altBlack": "#383838", "altWhite": "#fefefe", "footerColor": "#edf3f0", "groupGreen": "#7db640", "timePastelGreen": "#547d6b", "altDark": "#5f6368", "timeYellow": "#fcb431", "exploreBgColor": "#f1f4f8", "barChartLight": "#91c684", "barChartDark": "#0b5420"}
+  "unknownsMap": {"ramp": ["#d3eece", "#5db9cb", "#0b61a2"], "zero": "#d3eece"},
+  "colors": {"altGreen": "#0b5240", "darkGreen": "#083f31", "altBlack": "#383838", "altWhite": "#fefefe", "footerColor": "#edf3f0", "groupGreen": "#7db640", "timePastelGreen": "#547d6b", "altDark": "#5f6368", "altGray": "#bdbdbd", "timeYellow": "#fcb431", "exploreBgColor": "#f1f4f8", "barChartLight": "#91c684", "barChartDark": "#0b5420"}
 }`
+
+// testMeta is the fixture meta, as a build in dir would load it.
+func testMeta(t *testing.T, dir string) *shareMeta {
+	t.Helper()
+	meta, err := parseShareMeta([]byte(testShareMeta), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return meta
+}
 
 // testPalette is the palette the fixture meta carries.
 func testPalette(t *testing.T) sharePalette {
 	t.Helper()
-	var meta shareMeta
-	if err := json.Unmarshal([]byte(testShareMeta), &meta); err != nil {
-		t.Fatal(err)
-	}
-	pal, err := newSharePalette(meta.Colors)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return pal
+	return testMeta(t, t.TempDir()).palette
 }
 
 // Rows shaped like the exported NDJSON files, keyed by GCS object name.
@@ -99,6 +106,15 @@ var testShareObjects = map[string]string{
 {"county_fips":"13121","sex":"Female","hiv_diagnoses_per_100k":19.1}
 {"county_fips":"13121","sex":"Male","hiv_diagnoses_per_100k":93.4}
 {"county_fips":"13121","sex":"All","hiv_diagnoses_per_100k":54.9}
+`,
+	"cdc_hiv_data-race_and_ethnicity_state_current.json": `{"state_fips":"13","race_and_ethnicity":"All","hiv_diagnoses_per_100k":30.2}
+{"state_fips":"13","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":61.5}
+{"state_fips":"13","race_and_ethnicity":"White (NH)","hiv_diagnoses_per_100k":9.8}
+{"state_fips":"13","race_and_ethnicity":"Unknown race","hiv_diagnoses_pct_share":10}
+{"state_fips":"13","race_and_ethnicity":"Unknown ethnicity","hiv_diagnoses_pct_share":40}
+{"state_fips":"06","race_and_ethnicity":"All","hiv_diagnoses_per_100k":10.4}
+{"state_fips":"06","race_and_ethnicity":"Unknown race","hiv_diagnoses_pct_share":0}
+{"state_fips":"48","race_and_ethnicity":"All","hiv_diagnoses_per_100k":null,"hiv_diagnoses_per_100k_is_suppressed":true}
 `,
 	"cdc_hiv_data-black_women_by_age_national_current.json": `{"state_fips":"00","age":"All","hiv_prevalence_black_women_per_100k":1100.4}
 {"state_fips":"00","age":"25-34","hiv_prevalence_black_women_per_100k":950.2}
@@ -709,14 +725,11 @@ func trendsChart(n int) *shareChartData {
 
 func TestLoadShareChart(t *testing.T) {
 	useTestShareObjects(t)
-	var meta shareMeta
-	if err := json.Unmarshal([]byte(testShareMeta), &meta); err != nil {
-		t.Fatal(err)
-	}
+	meta := testMeta(t, t.TempDir())
 
 	t.Run("national race breakdown", func(t *testing.T) {
 		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}})
-		chart, gen, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		chart, gen, err := loadShareChart(context.Background(), report, meta)
 		if err != nil || chart == nil {
 			t.Fatalf("chart=%v err=%v", chart, err)
 		}
@@ -742,7 +755,7 @@ func TestLoadShareChart(t *testing.T) {
 	t.Run("intersectional topic labels its All as the subgroup's total", func(t *testing.T) {
 		// The dataset's All row is Black women's own total, not everyone's.
 		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv_black_women-3.00"}})
-		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		chart, _, err := loadShareChart(context.Background(), report, meta)
 		if err != nil || chart == nil {
 			t.Fatalf("chart=%v err=%v", chart, err)
 		}
@@ -775,7 +788,7 @@ func TestLoadShareChart(t *testing.T) {
 
 	t.Run("rates over time draws a line per group", func(t *testing.T) {
 		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {"rates-over-time"}})
-		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		chart, _, err := loadShareChart(context.Background(), report, meta)
 		if err != nil || chart == nil || chart.lines == nil {
 			t.Fatalf("chart=%+v err=%v", chart, err)
 		}
@@ -800,7 +813,7 @@ func TestLoadShareChart(t *testing.T) {
 
 	t.Run("population vs. distribution pairs each group's two shares", func(t *testing.T) {
 		report, _ := meta.describeReport(url.Values{"mls": {"1.hiv-3.00"}, "dt1": {"hiv_diagnoses"}, "card": {"population-vs-distribution"}})
-		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		chart, _, err := loadShareChart(context.Background(), report, meta)
 		if err != nil || chart == nil || chart.pairLabels == nil {
 			t.Fatalf("chart=%+v err=%v", chart, err)
 		}
@@ -866,15 +879,10 @@ func TestWriteLiveShareImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var meta shareMeta
-	if err := json.Unmarshal(raw, &meta); err != nil {
+	meta, err := parseShareMeta(raw, filepath.Dir(metaPath))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.palette, err = newSharePalette(meta.Colors); err != nil {
-		t.Fatal(err)
-	}
-	meta.palette.groups = parseGroupColors(meta.GroupColors)
-	meta.palette.fallback = parseColorList(meta.FallbackGroupColors)
 	orig := readShareChartData
 	t.Cleanup(func() { readShareChartData = orig })
 	readShareChartData = func(ctx context.Context, name string) ([]byte, int64, error) {
@@ -910,7 +918,7 @@ func TestWriteLiveShareImages(t *testing.T) {
 			t.Errorf("%s: no report", query)
 			continue
 		}
-		chart, _, err := loadShareChart(context.Background(), report, meta.GroupShortLabels)
+		chart, _, err := loadShareChart(context.Background(), report, meta)
 		if err != nil {
 			t.Errorf("%s: %v", query, err)
 		}

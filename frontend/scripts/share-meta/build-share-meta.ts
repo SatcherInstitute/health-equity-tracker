@@ -6,13 +6,24 @@
 // column and demographic groups the report's rate chart does. Runs after
 // `vite build`.
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { rgb } from 'd3'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  mapColorInterpolator,
+  mapColorRange,
+  usesAdherenceBreakpoints,
+} from '../../src/charts/choroplethMap/colorSchemes'
+import {
+  PHRMA_ADHERENCE_BREAKPOINTS,
+  unknownsMapConfig,
+} from '../../src/charts/mapGlobals'
 import {
   RATE_BAR_DROPPED_GROUP,
   RATE_BAR_EXCLUDED_GROUPS,
 } from '../../src/charts/rateBarChart/constants'
 import { GROUP_COLOR_MAP } from '../../src/charts/trendsChart/constants'
+import { unknownsChartTitle } from '../../src/charts/utils'
 import { FALLBACK_GROUP_COLORS } from '../../src/charts/trendsChart/groupColors'
 import type { DatasetId } from '../../src/data/config/DatasetMetadata'
 import type { DropdownVarId } from '../../src/data/config/DropDownIds'
@@ -30,7 +41,9 @@ import type {
 } from '../../src/data/config/MetricConfigTypes'
 import {
   applyGeoOverrides,
+  getUnknownsMetricConfig,
   metricConfigFromDtConfig,
+  rateMapMetricConfig,
 } from '../../src/data/config/MetricConfigUtils'
 import { PROVIDER_REGISTRATIONS } from '../../src/data/loading/VariableProviderMap'
 import {
@@ -59,9 +72,16 @@ import { getDefaultDemographic } from '../../src/reports/defaultDemographic'
 import { getAllDemographicOptions } from '../../src/reports/reportUtils'
 import { colors } from '../../src/styles/tokens/colors'
 import { DROPDOWN_TOPIC_MAP } from '../../src/utils/MadLibs'
+import { writeShareGeo } from './shareGeo'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const outPath = resolve(here, '../../build/share-meta.json')
+const geoDir = resolve(here, '../../src/assets/geo')
+const geoOutDir = resolve(here, '../../build/share-geo')
+
+// The unknowns map's continuous scale, sampled finely enough that the server's
+// nearest step is within a shade of the app's color.
+const UNKNOWNS_RAMP_STEPS = 256
 
 // One place per geography level. Dataset routing and group exclusions depend
 // on the level, never on which state or county, so a representative place
@@ -87,6 +107,35 @@ interface ShareChart {
   // The population vs. distribution card, when the data type has share
   // figures and a population to compare them with here.
   shares?: ShareShares
+  // The rate map and unknown demographic map cards, which draw this place's
+  // states or counties. National and state reports only.
+  map?: ShareMap
+  unknownsMap?: ShareUnknownsMap
+}
+
+// What the rate map card colors each state or county by (MapCard).
+interface ShareMap {
+  dataset: string // the children's dataset; county files also get "-<state fips>"
+  metric: string
+  title: string // e.g. "Rates of new HIV diagnoses"
+  colors: string[] // the stepped scale's colors, lowest values first
+  zero: string // the color for a rate of zero
+  // Fixed thresholds between the colors instead of the data's quantiles.
+  breakpoints?: number[]
+  suppressed?: string // the column flagging a withheld rate
+  // The children's source, which can differ from the report's own: a state's
+  // counties can come from another source than the state.
+  source?: string
+}
+
+// What the unknown demographic map card colors each state or county by
+// (UnknownsMapCard): the higher of its shares with unknown race or ethnicity.
+interface ShareUnknownsMap {
+  dataset: string
+  metric: string
+  title: string // e.g. "Share of total HIV diagnoses with unknown race/ethnicity"
+  groups: string[] // the unknown groups, of which a place takes the highest
+  source?: string
 }
 
 // What the card's paired bars read (StackedSharesBarChartCard).
@@ -107,6 +156,18 @@ interface ShareTrends {
   electionYears?: boolean // keeps only presidential election years
   // Groups the chart colors by another name, as CAWP's women's labels.
   colorKeys?: Record<string, string>
+}
+
+// The acronym of the source a dataset comes from, e.g. "CDC".
+function sourceFor(datasetId: string): string | undefined {
+  return Object.values(dataSourceMetadataMap).find((meta) =>
+    meta.dataset_ids.includes(datasetId as DatasetId),
+  )?.data_source_acronym
+}
+
+const withSource = (datasetId: string) => {
+  const source = sourceFor(datasetId)
+  return source ? { source } : {}
 }
 
 // Report combinations the app has no dataset for, counted by datasetFor.
@@ -221,6 +282,64 @@ function sharesFor(
   }
 }
 
+// The rate map's states or counties for a report on the place, or undefined
+// for a county report (its map is the county alone) or no data at that level.
+function mapFor(
+  config: DataTypeConfig,
+  demo: DemographicType,
+  fips: Fips,
+): ShareMap | undefined {
+  if (fips.isCounty()) return undefined
+  const childBreakdown = fips.getChildGeographicBreakdown()
+  const childCode = SAMPLE_PLACES[childBreakdown]
+  const metric = rateMapMetricConfig(applyGeoOverrides(config, childBreakdown))
+  if (!childCode || !metric) return undefined
+  const dataset = datasetFor(
+    config.dataTypeId,
+    metric.metricId,
+    Breakdowns.forFips(new Fips(childCode)).addBreakdown(demo),
+  )
+  if (!dataset) return undefined
+  return {
+    dataset,
+    metric: metric.metricId,
+    title: metric.chartTitle,
+    colors: mapColorRange(config.mapConfig),
+    zero: config.mapConfig.zero,
+    ...(usesAdherenceBreakpoints(metric)
+      ? { breakpoints: PHRMA_ADHERENCE_BREAKPOINTS }
+      : {}),
+    ...(metric.suppressionFlagMetricId
+      ? { suppressed: metric.suppressionFlagMetricId }
+      : {}),
+    ...withSource(dataset),
+  }
+}
+
+function unknownsMapFor(
+  config: DataTypeConfig,
+  demo: DemographicType,
+  fips: Fips,
+): ShareUnknownsMap | undefined {
+  if (fips.isCounty()) return undefined
+  const childCode = SAMPLE_PLACES[fips.getChildGeographicBreakdown()]
+  const metric = getUnknownsMetricConfig(config)
+  if (!childCode || !metric) return undefined
+  const dataset = datasetFor(
+    config.dataTypeId,
+    metric.metricId,
+    Breakdowns.forFips(new Fips(childCode)).addBreakdown(demo),
+  )
+  if (!dataset) return undefined
+  return {
+    dataset,
+    metric: metric.metricId,
+    title: unknownsChartTitle(metric.chartTitle, demo),
+    groups: [UNKNOWN, UNKNOWN_RACE, UNKNOWN_ETHNICITY],
+    ...withSource(dataset),
+  }
+}
+
 function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
   const charts: Record<string, ShareChart> = {}
 
@@ -249,9 +368,6 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
       )
       if (!datasetId) continue
 
-      const source = Object.values(dataSourceMetadataMap).find((meta) =>
-        meta.dataset_ids.includes(datasetId),
-      )
       // The groups RateBarChartCard leaves out: the shared exclusion list,
       // its own query filter, and the group it drops from the rows.
       const exclude = new Set<string>([
@@ -271,13 +387,15 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
           'historical',
         )
       const shares = sharesFor(resolved, demo, fips)
+      const map = mapFor(config, demo, fips)
+      const unknownsMap = unknownsMapFor(config, demo, fips)
 
       charts[`${demo}|${geo}`] = {
         dataset: datasetId,
         metric: rate.metricId,
         label: rate.shortLabel,
         exclude: [...exclude],
-        ...(source ? { source: source.data_source_acronym } : {}),
+        ...withSource(datasetId),
         ...(allLabel ? { allLabel } : {}),
         ...(trendsDataset
           ? {
@@ -294,6 +412,8 @@ function chartsFor(config: DataTypeConfig): Record<string, ShareChart> {
             }
           : {}),
         ...(shares ? { shares } : {}),
+        ...(map ? { map } : {}),
+        ...(unknownsMap ? { unknownsMap } : {}),
       }
     }
   }
@@ -381,16 +501,29 @@ writeFileSync(
     // The colors for a group the map above doesn't name, in the order the
     // trends chart hands them out (see assignGroupColors).
     fallbackGroupColors: FALLBACK_GROUP_COLORS,
+    // The unknown demographic map's colors: its continuous scale, lowest
+    // share first, and the color for a share of zero.
+    unknownsMap: {
+      ramp: Array.from({ length: UNKNOWNS_RAMP_STEPS }, (_, i) =>
+        rgb(
+          mapColorInterpolator(unknownsMapConfig, true)(
+            i / (UNKNOWNS_RAMP_STEPS - 1),
+          ),
+        ).formatHex(),
+      ),
+      zero: unknownsMapConfig.zero,
+    },
     // What a report with no topic-specific default opens on.
     defaultDemographic: getDefaultDemographic(),
     // The site's design tokens, which the card draws in.
     colors,
   }),
 )
+const geoFiles = await writeShareGeo(geoDir, geoOutDir)
 const chartCount = Object.values(dataTypes).reduce(
   (n, dt) => n + Object.keys(dt.charts).length,
   0,
 )
 console.log(
-  `share-meta: ${Object.keys(topics).length} topics, ${Object.keys(dataTypes).length} data types, ${chartCount} charts, ${Object.keys(places).length} places (${combinationsWithoutData} combinations have no dataset) -> ${outPath}`,
+  `share-meta: ${Object.keys(topics).length} topics, ${Object.keys(dataTypes).length} data types, ${chartCount} charts, ${Object.keys(places).length} places (${combinationsWithoutData} combinations have no dataset) -> ${outPath}; ${geoFiles} map files -> ${geoOutDir}`,
 )

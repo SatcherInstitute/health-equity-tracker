@@ -1,0 +1,449 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"image"
+	"image/color"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+
+	"golang.org/x/image/vector"
+)
+
+// The rate map and unknown demographic map cards' share image: the report's
+// states or counties, colored by the scale the app's map uses. Everything that
+// could drift from the app comes from the build: build-share-meta.ts records
+// each map's dataset, column and colors (from the app's mapColorRange and
+// mapColorInterpolator), and shareGeo.ts projects the shapes with the app's
+// own map code. What stays here is applying the scale to the rows, which
+// depends on the data and so can't be done at build time; TestMapScaleParity
+// holds it to createColorScale.
+
+// shareMapSpec is what the rate map card reads (MapCard).
+type shareMapSpec struct {
+	Dataset string `json:"dataset"`
+	Metric  string `json:"metric"`
+	Title   string `json:"title"`
+	// The stepped scale's colors, lowest values first.
+	Colors []string `json:"colors"`
+	Zero   string   `json:"zero"`
+	// Fixed thresholds between the colors, for Medicare adherence rates,
+	// instead of the data's quantiles.
+	Breakpoints []float64 `json:"breakpoints"`
+	// The column flagging a withheld rate, for sources that suppress.
+	Suppressed string `json:"suppressed"`
+	// The children's data source, which can differ from the report's own
+	// (a state's counties can come from another source than the state).
+	Source string `json:"source"`
+}
+
+// shareUnknownsMapSpec is what the unknown demographic map card reads
+// (UnknownsMapCard): each place's highest share among the unknown groups.
+type shareUnknownsMapSpec struct {
+	Dataset string   `json:"dataset"`
+	Metric  string   `json:"metric"`
+	Title   string   `json:"title"`
+	Groups  []string `json:"groups"`
+	Source  string   `json:"source"`
+}
+
+// shareRegion is one state or county on a map card. Its kind sets its
+// outline: a place with no data is white, so it needs a gray edge to show.
+type shareRegion struct {
+	rings [][]float32 // closed rings as x, y pairs in the shapes' box
+	fill  color.RGBA
+	kind  shareRegionKind
+}
+
+type shareRegionKind int
+
+// In drawing order, so a suppressed place's dark outline lands on top of its
+// neighbors', as in the app.
+const (
+	shareRegionValue shareRegionKind = iota
+	shareRegionNoData
+	shareRegionSuppressed
+)
+
+// shareGeo is one file from share-geo/: a map's places, already projected.
+type shareGeo struct {
+	Shapes map[string][][]float32 `json:"shapes"`
+}
+
+var shareGeoCache sync.Map // path -> *shareGeo
+
+// readShareGeo is replaced in tests.
+var readShareGeo = os.ReadFile
+
+// loadShareGeo reads the shapes for a map of the place, or nil when the build
+// has none for it. The build is immutable, so a file is read once.
+func loadShareGeo(dir, placeCode string) (*shareGeo, error) {
+	name := "states.json"
+	if geoLevel(placeCode) == "state" {
+		name = "counties-" + placeCode + ".json"
+	}
+	path := filepath.Join(dir, name)
+	if v, ok := shareGeoCache.Load(path); ok {
+		return v.(*shareGeo), nil
+	}
+	raw, err := readShareGeo(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var geo shareGeo
+	if err := json.Unmarshal(raw, &geo); err != nil {
+		return nil, err
+	}
+	actual, _ := shareGeoCache.LoadOrStore(path, &geo)
+	return actual.(*shareGeo), nil
+}
+
+// eachChildRow calls fn with each row for a place the report's map draws: the
+// states on a national map, the state's counties on a state map. The children
+// come from the dataset for the level below, which for counties is split by
+// state, as appendFipsIfNeeded does in the frontend.
+func eachChildRow(ctx context.Context, dataset, placeCode string, fn func(fips string, row map[string]any)) (int64, error) {
+	name, column, keep := dataset+".json", "state_fips", func(fips string) bool { return fips != usaFips }
+	if geoLevel(placeCode) == "state" {
+		name, column = dataset+"-"+placeCode+".json", "county_fips"
+		keep = func(fips string) bool { return strings.HasPrefix(fips, placeCode) }
+	}
+	raw, gen, err := readShareChartData(ctx, name)
+	if err != nil {
+		return 0, err
+	}
+	return gen, eachRow(raw, func(row map[string]any) {
+		if fips, _ := row[column].(string); keep(fips) {
+			fn(fips, row)
+		}
+	})
+}
+
+// loadShareRateMap reads each child place's overall rate, as the rate map card
+// draws it before a group is picked.
+func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
+	spec := report.chart.Map
+	geo, err := loadShareGeo(meta.geoDir, report.placeCode)
+	if err != nil || geo == nil {
+		return nil, 0, err
+	}
+	values := map[string]float64{}
+	suppressed := map[string]bool{}
+	gen, err := eachChildRow(ctx, spec.Dataset, report.placeCode, func(fips string, row map[string]any) {
+		if row[report.demo] != "All" {
+			return
+		}
+		if v, ok := row[spec.Metric].(float64); ok {
+			values[fips] = v
+		} else if spec.Suppressed != "" && row[spec.Suppressed] == true {
+			suppressed[fips] = true
+		}
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	// As the card, which says the map is unavailable when no place has a
+	// rate or a withheld one.
+	if len(values) == 0 && len(suppressed) == 0 {
+		return nil, gen, nil
+	}
+	colors := parseColorList(spec.Colors)
+	zero, _ := parseHexColor(spec.Zero)
+	scale := steppedMapScale(mapValues(values), colors, spec.Breakpoints)
+	return &shareChartData{
+		label:   spec.Title,
+		source:  sourceLabel(spec.Source),
+		regions: mapRegions(geo, values, suppressed, zero, scale, meta.palette),
+		legend:  colors,
+	}, gen, nil
+}
+
+// loadShareUnknownsMap reads each child place's share with an unknown group,
+// taking the higher of unknown race and unknown ethnicity where a source
+// reports both, as the unknown demographic map card does.
+func loadShareUnknownsMap(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
+	spec := report.chart.UnknownsMap
+	ramp := meta.palette.unknownsRamp
+	geo, err := loadShareGeo(meta.geoDir, report.placeCode)
+	if err != nil || geo == nil || len(ramp) == 0 {
+		return nil, 0, err
+	}
+	unknown := map[string]bool{}
+	for _, g := range spec.Groups {
+		unknown[g] = true
+	}
+	values := map[string]float64{}
+	gen, err := eachChildRow(ctx, spec.Dataset, report.placeCode, func(fips string, row map[string]any) {
+		group, _ := row[report.demo].(string)
+		v, ok := row[spec.Metric].(float64)
+		if !unknown[group] || !ok {
+			return
+		}
+		if prev, seen := values[fips]; !seen || v > prev {
+			values[fips] = v
+		}
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	// As the card: no map when no place reports unknowns, or every place
+	// reports none.
+	allZero := true
+	for _, v := range values {
+		allZero = allZero && v == 0
+	}
+	if allZero {
+		return nil, gen, nil
+	}
+	scale := symlogMapScale(mapValues(values), ramp)
+	return &shareChartData{
+		label:   spec.Title,
+		source:  sourceLabel(spec.Source),
+		regions: mapRegions(geo, values, nil, meta.palette.unknownsZero, scale, meta.palette),
+		legend:  ramp,
+	}, gen, nil
+}
+
+func mapValues(values map[string]float64) []float64 {
+	out := make([]float64, 0, len(values))
+	for _, v := range values {
+		out = append(out, v)
+	}
+	sort.Float64s(out)
+	return out
+}
+
+// mapRegions colors each shape as getFillColor does: zero in the scale's zero
+// color, a value by the scale, a withheld value gray, and no data white.
+func mapRegions(geo *shareGeo, values map[string]float64, suppressed map[string]bool, zero color.RGBA, scale func(float64) color.RGBA, pal sharePalette) []shareRegion {
+	regions := make([]shareRegion, 0, len(geo.Shapes))
+	for fips, rings := range geo.Shapes {
+		r := shareRegion{rings: rings, fill: pal.altWhite, kind: shareRegionNoData}
+		if v, ok := values[fips]; ok {
+			r.kind, r.fill = shareRegionValue, scale(v)
+			if v == 0 {
+				r.fill = zero
+			}
+		} else if suppressed[fips] {
+			r.kind, r.fill = shareRegionSuppressed, pal.altGray
+		}
+		regions = append(regions, r)
+	}
+	sort.SliceStable(regions, func(i, j int) bool { return regions[i].kind < regions[j].kind })
+	return regions
+}
+
+// steppedMapScale mirrors createColorScale's stepped scales (d3's
+// scaleThreshold and scaleQuantile): fixed breakpoints when given; else, when
+// the data has fewer distinct values than colors, one step per value; else
+// steps at the quantiles of the values above zero.
+func steppedMapScale(sorted []float64, colors []color.RGBA, breakpoints []float64) func(float64) color.RGBA {
+	if len(colors) == 0 {
+		return func(float64) color.RGBA { return color.RGBA{} }
+	}
+	thresholds, steps := breakpoints, colors
+	if thresholds == nil {
+		var domain []float64
+		for _, v := range sorted {
+			if v > 0 {
+				domain = append(domain, v)
+			}
+		}
+		var unique []float64
+		for i, v := range domain {
+			if i == 0 || v != domain[i-1] {
+				unique = append(unique, v)
+			}
+		}
+		if len(unique) > 0 && len(unique) < len(colors) {
+			thresholds, steps = unique, colors[:len(unique)+1]
+		} else {
+			for i := 1; i < len(colors); i++ {
+				thresholds = append(thresholds, quantileSorted(domain, float64(i)/float64(len(colors))))
+			}
+		}
+	}
+	return func(v float64) color.RGBA {
+		// d3's bisectRight: a value equal to a threshold takes the step above it.
+		i := sort.Search(len(thresholds), func(i int) bool { return thresholds[i] > v })
+		return steps[min(i, len(steps)-1)]
+	}
+}
+
+// quantileSorted is d3's quantileSorted (the R-7 method) on ascending values.
+func quantileSorted(sorted []float64, p float64) float64 {
+	if len(sorted) == 0 {
+		return math.NaN()
+	}
+	h := float64(len(sorted)-1) * p
+	lo := int(math.Floor(h))
+	if lo+1 >= len(sorted) {
+		return sorted[len(sorted)-1]
+	}
+	return sorted[lo] + (sorted[lo+1]-sorted[lo])*(h-float64(lo))
+}
+
+// symlogMapScale mirrors the unknowns map's scaleSequentialSymlog over the
+// data's range, reading each color off the app's interpolator sampled in ramp.
+func symlogMapScale(sorted []float64, ramp []color.RGBA) func(float64) color.RGBA {
+	symlog := func(x float64) float64 {
+		return math.Copysign(math.Log1p(math.Abs(x)), x)
+	}
+	t0, t1 := symlog(sorted[0]), symlog(sorted[len(sorted)-1])
+	return func(v float64) color.RGBA {
+		t := 0.5 // d3's sequential scale on a single value
+		if t1 != t0 {
+			t = (symlog(v) - t0) / (t1 - t0)
+		}
+		i := int(math.Round(t * float64(len(ramp)-1)))
+		return ramp[min(max(i, 0), len(ramp)-1)]
+	}
+}
+
+const (
+	// shareMapOverflow is how far past the panel's bottom a tall map may run
+	// so it can fill the panel's width; the fade hides the cut.
+	shareMapOverflow = 1.25
+	// shareMapFadeFrom is how far down the visible map the fade starts.
+	shareMapFadeFrom = 0.55
+	shareMapStroke   = 0.8
+)
+
+// drawShareMap draws a map card's teaser: the places filled as in the app,
+// under a legend strip from lower to higher with no values, fading out toward
+// the bottom so the full map is left to the report.
+func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
+	inner, titleBase := drawChartPanel(img, assets, pal, panel, chart.label, true)
+
+	face := newFace(assets.medium, 18)
+	defer face.Close()
+	legendMid := titleBase + 30
+	const stripW, stripH = 180, 14
+	stripX := drawText(img, face, pal.altBlack, inner.Min.X, legendMid+6, "Lower") + 10
+	for i, c := range chart.legend {
+		x0 := stripX + stripW*i/len(chart.legend)
+		x1 := stripX + stripW*(i+1)/len(chart.legend)
+		fillRect(img, image.Rect(x0, legendMid-stripH/2, x1, legendMid+stripH/2), c)
+	}
+	drawText(img, face, pal.altBlack, stripX+stripW+10, legendMid+6, "Higher")
+
+	// Fit the shapes to the panel's width, or its height when the map is
+	// tall, running a little past the bottom rather than shrinking.
+	area := image.Rect(inner.Min.X, legendMid+28, inner.Max.X, panel.Max.Y)
+	minX, minY := float32(math.Inf(1)), float32(math.Inf(1))
+	maxX, maxY := float32(math.Inf(-1)), float32(math.Inf(-1))
+	for _, r := range chart.regions {
+		for _, ring := range r.rings {
+			for i := 0; i+1 < len(ring); i += 2 {
+				minX, maxX = min(minX, ring[i]), max(maxX, ring[i])
+				minY, maxY = min(minY, ring[i+1]), max(maxY, ring[i+1])
+			}
+		}
+	}
+	w, h := maxX-minX, maxY-minY
+	if w <= 0 || h <= 0 {
+		return
+	}
+	scale := min(float32(area.Dx())/w, float32(area.Dy())*shareMapOverflow/h)
+	left := float32(area.Min.X) + (float32(area.Dx())-w*scale)/2
+	top := float32(area.Min.Y)
+	at := func(ring []float32) [][2]float32 {
+		pts := make([][2]float32, 0, len(ring)/2)
+		for i := 0; i+1 < len(ring); i += 2 {
+			pts = append(pts, [2]float32{left + (ring[i]-minX)*scale, top + (ring[i+1]-minY)*scale})
+		}
+		return pts
+	}
+
+	outline := map[shareRegionKind]color.RGBA{
+		shareRegionValue:      pal.altWhite,
+		shareRegionNoData:     pal.altGray,
+		shareRegionSuppressed: pal.altDark,
+	}
+	for _, r := range chart.regions {
+		var shapes [][][2]float32
+		for _, ring := range r.rings {
+			shapes = append(shapes, at(ring))
+		}
+		fillShapes(img, panel, shapes, r.fill)
+	}
+	for _, r := range chart.regions {
+		var shapes [][][2]float32
+		for _, ring := range r.rings {
+			shapes = append(shapes, at(ring))
+		}
+		strokeShapes(img, panel, shapes, shareMapStroke, outline[r.kind])
+	}
+
+	visibleBottom := min(int(top+h*scale), panel.Max.Y)
+	fadeTop := area.Min.Y + int(float32(visibleBottom-area.Min.Y)*shareMapFadeFrom)
+	fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, visibleBottom), pal.exploreBg)
+}
+
+// shapesBounds is the pixel box around shapes, grown by pad, within clip.
+func shapesBounds(shapes [][][2]float32, pad float32, clip image.Rectangle) image.Rectangle {
+	minX, minY := float32(math.Inf(1)), float32(math.Inf(1))
+	maxX, maxY := float32(math.Inf(-1)), float32(math.Inf(-1))
+	for _, pts := range shapes {
+		for _, p := range pts {
+			minX, maxX = min(minX, p[0]), max(maxX, p[0])
+			minY, maxY = min(minY, p[1]), max(maxY, p[1])
+		}
+	}
+	return image.Rect(
+		int(math.Floor(float64(minX-pad))), int(math.Floor(float64(minY-pad))),
+		int(math.Ceil(float64(maxX+pad))), int(math.Ceil(float64(maxY+pad))),
+	).Intersect(clip)
+}
+
+// fillShapes fills one place's rings. Its rasterizer covers only the place's
+// box, so a map of hundreds of counties stays fast.
+func fillShapes(img *image.RGBA, clip image.Rectangle, shapes [][][2]float32, c color.RGBA) {
+	b := shapesBounds(shapes, 0, clip)
+	if b.Empty() {
+		return
+	}
+	z := vector.NewRasterizer(b.Dx(), b.Dy())
+	offset := [2]float32{float32(b.Min.X), float32(b.Min.Y)}
+	for _, pts := range shapes {
+		addPolygon(z, pts, offset)
+	}
+	z.Draw(img, b, &image.Uniform{c}, image.Point{})
+}
+
+// strokeShapes outlines one place's rings, each edge as a thin quad.
+func strokeShapes(img *image.RGBA, clip image.Rectangle, shapes [][][2]float32, width float32, c color.RGBA) {
+	b := shapesBounds(shapes, width, clip)
+	if b.Empty() {
+		return
+	}
+	z := vector.NewRasterizer(b.Dx(), b.Dy())
+	offset := [2]float32{float32(b.Min.X), float32(b.Min.Y)}
+	r := width / 2
+	for _, pts := range shapes {
+		for i, p := range pts {
+			q := pts[(i+1)%len(pts)]
+			dx, dy := q[0]-p[0], q[1]-p[1]
+			length := float32(math.Hypot(float64(dx), float64(dy)))
+			if length == 0 {
+				continue
+			}
+			nx, ny := -dy/length*r, dx/length*r
+			addPolygon(z, [][2]float32{
+				{p[0] + nx, p[1] + ny}, {q[0] + nx, q[1] + ny},
+				{q[0] - nx, q[1] - ny}, {p[0] - nx, p[1] - ny},
+			}, offset)
+		}
+	}
+	z.Draw(img, b, &image.Uniform{c}, image.Point{})
+}
