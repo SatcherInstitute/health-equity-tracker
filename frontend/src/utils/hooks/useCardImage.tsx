@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { reportProviderSteps } from '../../reports/ReportProviderSteps'
 import { saveCardImage } from '../cardImageExportUtils'
-import { SHARE_CARD_PARAM } from '../urlutils'
+import { REPORT_INSIGHT_PARAM_KEY, SHARE_CARD_PARAM } from '../urlutils'
 import type { PopoverElements } from './usePopover'
 import type { ScrollableHashId } from './useStepObserver'
 
@@ -83,9 +83,12 @@ export function useCardImage(
 }
 
 // The link a card's share menu hands out: the card named in the `#hash` and in
-// the `card` param the server reads (see shareCardParam.ts).
+// the `card` param the server reads (see shareCardParam.ts). It leaves out the
+// report insight panel, which would open beside the card for the recipient and
+// could start a generation on their visit.
 export function cardLinkUrl(href: string, cardId: ScrollableHashId): string {
   const url = new URL(href)
+  url.searchParams.delete(REPORT_INSIGHT_PARAM_KEY)
   url.searchParams.set(SHARE_CARD_PARAM, cardId)
   url.hash = cardId
   return url.toString()
