@@ -125,7 +125,7 @@ A link's selected groups carry into the image on the cards that take them (#5487
 
 Other state a link can carry (#5492):
 
-- **Compare reports** (`mlp=comparegeos`, `comparevars`) get the headline card whatever `card` they name, and both columns' cards share one hash id, so a link can't say which column it came from.
+- **Compare reports** (`mlp=comparegeos`, `comparevars`) get the headline card whatever `card` they name, and both columns' cards share one hash id, so a link can't say which column it came from. A compare image of its own is #5495.
 - **The small multiples modal** writes `card=multimap-modal`, which previews and caches as the rate map (`shareCardAliases`); the recipient lands with the modal open (`multiple-maps=true`).
 - **The report insight panel** (`report-insight`) is left out of card links (`cardLinkUrl`), so a recipient doesn't land with it open or start a generation. A link copied from the address bar keeps it. Card-level insights live in app state, not the URL, so no link reopens them.
 - **The highest / lowest view** (`extremes`) and **the Atlanta region** (`city=atl`) open for the recipient, but the image draws every place on the full scale (#5494).
