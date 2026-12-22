@@ -2,7 +2,10 @@ import GridView from '@mui/icons-material/GridView'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
-import { createColorScale } from '../charts/choroplethMap/colorSchemes'
+import {
+  createColorScale,
+  usesAdherenceBreakpoints,
+} from '../charts/choroplethMap/colorSchemes'
 import ChoroplethMap from '../charts/choroplethMap/index'
 import { getMaternalContextByFips } from '../charts/choroplethMap/mapHelpers'
 import RateMapLegend from '../charts/choroplethMap/RateMapLegend'
@@ -21,7 +24,6 @@ import {
   COMBINED_QUALIFIER,
   PRIVATE_JAILS_QUALIFIER,
 } from '../data/config/MetricConfigPDOH'
-import { PHRMA_METRICS } from '../data/config/MetricConfigPhrma'
 import type {
   DataTypeConfig,
   MetricConfig,
@@ -663,8 +665,7 @@ function MapCardWithKey(props: MapCardProps) {
             ? highestValues.concat(lowestValues)
             : dataForActiveDemographicGroup
 
-        const isPhrmaAdherence =
-          PHRMA_METRICS.includes(metricId) && metricConfig.type === 'pct_rate'
+        const isPhrmaAdherence = usesAdherenceBreakpoints(metricConfig)
         const isSummaryLegend =
           (hasSelfButNotChildGeoData || props.fips.isCounty()) &&
           !isPhrmaAdherence
@@ -719,22 +720,11 @@ function MapCardWithKey(props: MapCardProps) {
           return createColorScale({
             data: displayData,
             metricId: metricConfig.metricId,
-            colorScheme: mapConfig.scheme,
             isUnknown: false,
-            fips: props.fips,
-            reverse: !mapConfig.higherIsBetter,
             isPhrmaAdherence,
             mapConfig,
           })
-        }, [
-          displayData,
-          metricConfig.metricId,
-          mapConfig.scheme,
-          props.fips,
-          mapConfig.higherIsBetter,
-          isPhrmaAdherence,
-          mapConfig,
-        ])
+        }, [displayData, metricConfig.metricId, isPhrmaAdherence, mapConfig])
 
         return (
           <>

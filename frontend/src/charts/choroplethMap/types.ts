@@ -82,11 +82,8 @@ export interface CreateColorScaleOptions {
   data: Array<Record<string, any>> | DataPoint[]
   metricId: MetricId
   mapConfig: MapConfig
-  colorScheme: ColorScheme
-  reverse?: boolean
   fieldRange?: FieldRange
   isUnknown?: boolean
-  fips: Fips
   isPhrmaAdherence: boolean
   isSummaryLegend?: boolean
 }

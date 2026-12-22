@@ -6,6 +6,8 @@ import {
   scaleSequentialSymlog,
   scaleThreshold,
 } from 'd3'
+import { PHRMA_METRICS } from '../../data/config/MetricConfigPhrma'
+import type { MetricConfig } from '../../data/config/MetricConfigTypes'
 import { colors } from '../../styles/tokens/colors'
 import { PHRMA_ADHERENCE_BREAKPOINTS } from '../mapGlobals'
 import { getLegendDataBounds } from '../mapHelperFunctions'
@@ -117,6 +119,15 @@ function getColorSchemeInterpolators(): Record<
   return _colorSchemeInterpolators
 }
 
+// Medicare adherence rates color by fixed clinical breakpoints rather than by
+// the spread of the data.
+export function usesAdherenceBreakpoints(metricConfig: MetricConfig): boolean {
+  return (
+    PHRMA_METRICS.includes(metricConfig.metricId) &&
+    metricConfig.type === 'pct_rate'
+  )
+}
+
 export function createColorScale(options: CreateColorScaleOptions): ColorScale {
   const COLOR_SCHEMES = getColorSchemes()
   const COLOR_SCHEME_INTERPOLATORS = getColorSchemeInterpolators()
@@ -125,13 +136,17 @@ export function createColorScale(options: CreateColorScaleOptions): ColorScale {
     data,
     metricId,
     fieldRange,
-    colorScheme,
-    reverse,
     isSummaryLegend,
     isPhrmaAdherence,
     mapConfig,
     isUnknown,
   } = options
+
+  const colorScheme = mapConfig.scheme
+  // Rate schemes run dark to light, so a map where higher is worse reverses
+  // them to draw the highest rates darkest. The unknowns scheme already runs
+  // light to dark.
+  const reverse = !isUnknown && !mapConfig.higherIsBetter
 
   let colorArray = COLOR_SCHEMES[colorScheme] || COLOR_SCHEMES.darkgreen
 

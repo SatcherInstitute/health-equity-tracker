@@ -3,12 +3,9 @@ import { createColorScale } from '../charts/choroplethMap/colorSchemes'
 import ChoroplethMap from '../charts/choroplethMap/index'
 import type { DataPoint } from '../charts/choroplethMap/types'
 import UnknownMapGradientLegend from '../charts/choroplethMap/UnknownMapGradientLegend'
-import { MAP_SCHEMES } from '../charts/mapGlobals'
+import { unknownsMapConfig } from '../charts/mapGlobals'
 import { generateChartTitle, generateSubtitle } from '../charts/utils'
-import type {
-  DataTypeConfig,
-  MapConfig,
-} from '../data/config/MetricConfigTypes'
+import type { DataTypeConfig } from '../data/config/MetricConfigTypes'
 import { getUnknownsMetricConfig } from '../data/config/MetricConfigUtils'
 import {
   Breakdowns,
@@ -26,7 +23,6 @@ import {
 import type { HetRow } from '../data/utils/DatasetTypes'
 import { Fips } from '../data/utils/Fips'
 import HetNotice from '../styles/HetComponents/HetNotice'
-import { colors } from '../styles/tokens/colors'
 import { useGuessPreloadHeight } from '../utils/hooks/useGuessPreloadHeight'
 import { useIsBreakpointAndUp } from '../utils/hooks/useIsBreakpointAndUp'
 import type { ScrollableHashId } from '../utils/hooks/useStepObserver'
@@ -133,12 +129,6 @@ function UnknownsMapCardWithKey(props: UnknownsMapCardProps) {
 
   const HASH_ID: ScrollableHashId = 'unknown-demographic-map'
 
-  const unknownMapConfig: MapConfig = {
-    scheme: MAP_SCHEMES.unknown,
-    zero: colors.unknownMapLeast,
-    mid: colors.unknownMapMid,
-  }
-
   return (
     <CardWrapper
       downloadTitle={chartTitle}
@@ -244,10 +234,8 @@ function UnknownsMapCardWithKey(props: UnknownsMapCardProps) {
           ? createColorScale({
               data: unknowns,
               metricId: metricConfig.metricId,
-              mapConfig: unknownMapConfig,
-              colorScheme: unknownMapConfig.scheme,
+              mapConfig: unknownsMapConfig,
               isUnknown: true,
-              fips: props.fips,
               isPhrmaAdherence: false,
             })
           : null
@@ -287,7 +275,7 @@ function UnknownsMapCardWithKey(props: UnknownsMapCardProps) {
                   geoData={geoData}
                   isUnknownsMap={true}
                   legendTitle={metricConfig?.unknownsLabel ?? ''}
-                  mapConfig={unknownMapConfig}
+                  mapConfig={unknownsMapConfig}
                   metricConfig={metricConfig}
                   showCounties={!props.fips.isUsa()}
                   signalListeners={signalListeners}
