@@ -13,7 +13,8 @@ import (
 // with its place when comparing places or its topic when comparing topics.
 
 // shareCompareColumn is one column of a compare report: the data type and
-// place it shows, the chart spec its map reads, and the map group it selects.
+// place it shows, the chart spec its map reads, the map group it selects, and
+// the map views it opens on.
 type shareCompareColumn struct {
 	dataType    string
 	name        string // the data type's name, e.g. "Diabetes"
@@ -21,6 +22,8 @@ type shareCompareColumn struct {
 	spec        shareChartSpec // at the map's level: a county's is its state's
 	groupsParam string         // group1 or group2, the column's MAP1/MAP2_GROUP_PARAM
 	groups      []string
+	cityRegion  string
+	extremes    bool
 }
 
 // shareCompareMap is one column's map on the compare image.
@@ -34,6 +37,8 @@ type shareCompareMap struct {
 // its place's level leaves the report on the headline card.
 func (m *shareMeta) describeCompare(q url.Values, mode string, dataTypeIDs, placeCodes []string, report *shareReport) {
 	var columns []shareCompareColumn
+	// Each column's highest / lowest view, MapCard's EXTREMES_1/EXTREMES_2_PARAM_KEY.
+	extremesParams := []string{"extremes", "extremes2"}
 	for i, param := range []string{"group1", "group2"} {
 		col := shareCompareColumn{dataType: dataTypeIDs[0], placeCode: placeCodes[0], groupsParam: param}
 		if mode == "comparegeos" {
@@ -56,6 +61,16 @@ func (m *shareMeta) describeCompare(q url.Values, mode string, dataTypeIDs, plac
 			col.groups = strings.Split(v, groupListSeparator)
 			report.params.Set(param, v)
 		}
+		// One `city` param serves both columns, as each card's useCityRegion
+		// reads it; it zooms whichever column's state has the region.
+		if id := m.cityRegionFor(q, col.placeCode); id != "" {
+			col.cityRegion = id
+			report.params.Set("city", id)
+		}
+		if q.Get(extremesParams[i]) == "true" {
+			col.extremes = true
+			report.params.Set(extremesParams[i], "true")
+		}
 		columns = append(columns, col)
 	}
 	report.compare = columns
@@ -68,7 +83,7 @@ func loadShareCompare(ctx context.Context, report shareReport, meta *shareMeta) 
 	sameTopic := report.compare[0].dataType == report.compare[1].dataType
 	var gen int64
 	for _, col := range report.compare {
-		m, g, err := loadShareRateMap(ctx, shareReport{chart: &col.spec, placeCode: col.placeCode, demo: report.demo, groups: col.groups}, meta)
+		m, g, err := loadShareRateMap(ctx, shareReport{chart: &col.spec, placeCode: col.placeCode, demo: report.demo, groups: col.groups, cityRegion: col.cityRegion, extremes: col.extremes}, meta)
 		// Either dataset's rewrite changes the key.
 		gen += g
 		if err != nil || m == nil {
@@ -77,6 +92,9 @@ func loadShareCompare(ctx context.Context, report shareReport, meta *shareMeta) 
 		title := col.name
 		if sameTopic {
 			title = upperFirst(strings.TrimPrefix(meta.Places[col.placeCode], "the "))
+			if region, ok := meta.CityRegions[col.cityRegion]; ok {
+				title = upperFirst(region.Label)
+			}
 		}
 		if m.groupName != "" {
 			title += ": " + m.groupName

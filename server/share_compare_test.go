@@ -73,6 +73,21 @@ func TestShareCompare(t *testing.T) {
 		t.Errorf("keys: group %q, unmatched %q, plain %q", withGroup, unmatched, plain)
 	}
 
+	// The city region zooms the column whose state has it, and each column
+	// takes its own highest / lowest view.
+	report, chart = load(places(url.Values{"mls": {"1.hiv-3.00-5.13"}, "city": {"atl"}, "extremes": {"true"}}))
+	us, ga = chart.compare[0], chart.compare[1]
+	if ga.title != "1-county Test Region" || len(ga.chart.regions) != 1 || report.params.Get("city") != "atl" {
+		t.Errorf("Georgia: title %q, regions %d, params %v", ga.title, len(ga.chart.regions), report.params)
+	}
+	if !us.chart.grayOutlines || ga.chart.grayOutlines {
+		t.Errorf("gray outlines: nation %v, Georgia %v", us.chart.grayOutlines, ga.chart.grayOutlines)
+	}
+	_, chart = load(places(url.Values{"mls": {"1.hiv-3.00-5.13"}, "extremes2": {"true"}}))
+	if chart.compare[0].chart.grayOutlines || !chart.compare[1].chart.grayOutlines {
+		t.Errorf("extremes2 should narrow only the second column")
+	}
+
 	// A county draws alone, from its state's county map.
 	stateSpec := meta.DataTypes["hiv_diagnoses"].Charts["race_and_ethnicity|state"]
 	county, _, err := loadShareRateMap(context.Background(), shareReport{chart: &stateSpec, placeCode: "13121", demo: "race_and_ethnicity"}, meta)

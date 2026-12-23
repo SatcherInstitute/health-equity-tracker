@@ -413,16 +413,11 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 	return report, true
 }
 
-// readMapViews keeps the rate map views a link opens on: the city region
-// (`city`, or the legacy `atl=true`, as useCityRegion reads them) when the
-// state has it, and the highest / lowest view (`extremes`, MapCard's
+// readMapViews keeps the rate map views a link opens on: the city region when
+// the state has it, and the highest / lowest view (`extremes`, MapCard's
 // EXTREMES_1_PARAM_KEY).
 func (m *shareMeta) readMapViews(q url.Values, report *shareReport) {
-	id := q.Get("city")
-	if id == "" && q.Get("atl") == "true" {
-		id = "atl"
-	}
-	if region, ok := m.CityRegions[id]; ok && region.StateFips == report.placeCode {
+	if id := m.cityRegionFor(q, report.placeCode); id != "" {
 		report.cityRegion = id
 		report.params.Set("city", id)
 	}
@@ -430,6 +425,20 @@ func (m *shareMeta) readMapViews(q url.Values, report *shareReport) {
 		report.extremes = true
 		report.params.Set("extremes", "true")
 	}
+}
+
+// cityRegionFor is the city region a link opens on the place's map (`city`,
+// or the legacy `atl=true`, as useCityRegion reads them), or empty when the
+// place has no such region.
+func (m *shareMeta) cityRegionFor(q url.Values, placeCode string) string {
+	id := q.Get("city")
+	if id == "" && q.Get("atl") == "true" {
+		id = "atl"
+	}
+	if region, ok := m.CityRegions[id]; ok && region.StateFips == placeCode {
+		return id
+	}
+	return ""
 }
 
 // enabledDemographics mirrors getAllDemographicOptions: one data type's

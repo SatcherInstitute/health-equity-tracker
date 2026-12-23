@@ -293,4 +293,3 @@ func TestShareMapCityRegion(t *testing.T) {
 		}
 	}
 }
-
