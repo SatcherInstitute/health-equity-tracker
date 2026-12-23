@@ -444,7 +444,7 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 	legendMid := titleBase + 30
 	drawMapLegend(img, face, pal, inner.Min.X, legendMid, 180, chart.legend)
 	area := image.Rect(inner.Min.X, legendMid+28, inner.Max.X, panel.Max.Y)
-	drawn := drawMapRegions(img, pal, chart, area, panel)
+	drawn := drawMapRegions(img, pal, chart, area, panel, shareMapOverflow)
 	fadeMapBottom(img, pal, area.Min.Y, image.Rect(panel.Min.X, 0, panel.Max.X, min(drawn.Max.Y, panel.Max.Y)))
 }
 
@@ -470,9 +470,9 @@ func drawMapLegend(img *image.RGBA, face font.Face, pal sharePalette, x, mid, st
 
 // drawMapRegions fills and outlines a map's places in area, clipped to clip,
 // and returns where the map lands before clipping. The map fits the area's
-// width, or its height when the map is tall, running a little past the bottom
-// rather than shrinking.
-func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, area, clip image.Rectangle) image.Rectangle {
+// width, or its height times overflow when the map is tall, so an overflow
+// above 1 runs it past the bottom rather than shrinking it.
+func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, area, clip image.Rectangle, overflow float32) image.Rectangle {
 	places := make([][][][2]float32, len(chart.regions))
 	var all [][][2]float32
 	for i, r := range chart.regions {
@@ -490,7 +490,7 @@ func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, ar
 	if w <= 0 || h <= 0 {
 		return image.Rectangle{}
 	}
-	scale := min(float32(area.Dx())/w, float32(area.Dy())*shareMapOverflow/h)
+	scale := min(float32(area.Dx())/w, float32(area.Dy())*overflow/h)
 	left := float32(area.Min.X) + (float32(area.Dx())-w*scale)/2
 	top := float32(area.Min.Y)
 	for _, pts := range all {

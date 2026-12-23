@@ -4,15 +4,13 @@ import (
 	"context"
 	"image"
 	"net/url"
+	"slices"
 	"strings"
-
-	"golang.org/x/image/font"
 )
 
 // The compare reports' share image: each column's rate map side by side, as
 // the report shows them, each on its own scale with its own legend, titled
 // with its place when comparing places or its topic when comparing topics.
-// The headline above names the rest.
 
 // shareCompareColumn is one column of a compare report: the data type and
 // place it shows, the chart spec its map reads, and the map group it selects.
@@ -101,28 +99,41 @@ func joinSources(a, b string) string {
 	return a + ", " + strings.TrimPrefix(b, "Source: ")
 }
 
-// drawShareCompare draws the two maps side by side across the full-width
-// panel, each under a row with its title and legend, with one fade along the
-// bottom of both.
+// drawShareCompare draws the two maps in rows, each beside its title in bold,
+// under one legend when both use the same colors, or one per row when not.
 func drawShareCompare(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
 	fillRect(img, panel, pal.exploreBg)
-	const pad, gap, stripW = 24, 40, 100
+	const pad, labelW, labelGap, rowGap = 24, 150, 20, 24
 	inner := panel.Inset(pad)
-	legendFace := newFace(assets.medium, 16)
+	legendFace := newFace(assets.medium, 18)
 	defer legendFace.Close()
-	legendW := font.MeasureString(legendFace, "Lower").Ceil() + stripW + font.MeasureString(legendFace, "Higher").Ceil() + 20
-
-	halfW := (inner.Dx() - gap) / 2
-	rowMid := inner.Min.Y + 12
-	mapTop := rowMid + 28
-	for i, col := range chart.compare {
-		x0 := inner.Min.X + i*(halfW+gap)
-		titleFace, lines, _ := fitText(assets.bold, col.title, []float64{22, 20, 18, 16}, halfW-legendW-16, 1)
-		drawText(img, titleFace, pal.altBlack, x0, rowMid+8, lines[0])
-		titleFace.Close()
-		drawMapLegend(img, legendFace, pal, x0+halfW-legendW, rowMid, stripW, col.chart.legend)
-		column := image.Rect(x0, mapTop, x0+halfW, panel.Max.Y)
-		drawMapRegions(img, pal, col.chart, column, column)
+	first, second := chart.compare[0].chart.legend, chart.compare[1].chart.legend
+	shared := slices.Equal(first, second)
+	top := inner.Min.Y
+	if shared {
+		drawMapLegend(img, legendFace, pal, inner.Min.X, top+10, 180, first)
+		top += 44
 	}
-	fadeMapBottom(img, pal, mapTop, image.Rect(panel.Min.X, 0, panel.Max.X, panel.Max.Y))
+
+	rowH := (inner.Max.Y - top - rowGap) / 2
+	for i, col := range chart.compare {
+		row := image.Rect(inner.Min.X, top+i*(rowH+rowGap), inner.Max.X, top+i*(rowH+rowGap)+rowH)
+		face, lines, size := fitText(assets.bold, col.title, []float64{26, 24, 22, 20, 18}, labelW, 3)
+		lead := int(size * 1.2)
+		block := len(lines) * lead
+		if !shared {
+			block += 32
+		}
+		y := row.Min.Y + (rowH-block)/2
+		for _, line := range lines {
+			y += lead
+			drawText(img, face, pal.darkGreen, row.Min.X, y-int(size*0.25), line)
+		}
+		face.Close()
+		if !shared {
+			drawMapLegend(img, legendFace, pal, row.Min.X, y+20, 40, col.chart.legend)
+		}
+		area := image.Rect(row.Min.X+labelW+labelGap, row.Min.Y, row.Max.X, row.Max.Y)
+		drawMapRegions(img, pal, col.chart, area, area, 1)
+	}
 }
