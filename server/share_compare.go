@@ -5,12 +5,14 @@ import (
 	"image"
 	"net/url"
 	"strings"
+
+	"golang.org/x/image/font"
 )
 
 // The compare reports' share image: each column's rate map side by side, as
-// the report shows them, each on its own scale with its own legend. Comparing
-// two places titles each map with its place; comparing two topics titles the
-// panel with the place and each map with its topic.
+// the report shows them, each on its own scale with its own legend, titled
+// with its place when comparing places or its topic when comparing topics.
+// The headline above names the rest.
 
 // shareCompareColumn is one column of a compare report: the data type and
 // place it shows, the chart spec its map reads, and the map group it selects.
@@ -85,11 +87,6 @@ func loadShareCompare(ctx context.Context, report shareReport, meta *shareMeta) 
 		chart.compareSelections = append(chart.compareSelections, m.selection)
 		chart.source = joinSources(chart.source, m.source)
 	}
-	if sameTopic {
-		chart.label = report.compare[0].spec.Map.Title
-	} else {
-		chart.label = upperFirst(strings.TrimPrefix(meta.Places[report.compare[0].placeCode], "the "))
-	}
 	return chart, gen, nil
 }
 
@@ -104,24 +101,28 @@ func joinSources(a, b string) string {
 	return a + ", " + strings.TrimPrefix(b, "Source: ")
 }
 
-// drawShareCompare draws the two maps, each in its half of the panel under its
-// title and legend.
+// drawShareCompare draws the two maps side by side across the full-width
+// panel, each under a row with its title and legend, with one fade along the
+// bottom of both.
 func drawShareCompare(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
-	inner, titleBase := drawChartPanel(img, assets, pal, panel, chart.label, true)
+	fillRect(img, panel, pal.exploreBg)
+	const pad, gap, stripW = 24, 40, 100
+	inner := panel.Inset(pad)
 	legendFace := newFace(assets.medium, 16)
 	defer legendFace.Close()
+	legendW := font.MeasureString(legendFace, "Lower").Ceil() + stripW + font.MeasureString(legendFace, "Higher").Ceil() + 20
 
-	const gap = 24
 	halfW := (inner.Dx() - gap) / 2
+	rowMid := inner.Min.Y + 12
+	mapTop := rowMid + 28
 	for i, col := range chart.compare {
 		x0 := inner.Min.X + i*(halfW+gap)
-		titleFace, lines, _ := fitText(assets.medium, col.title, []float64{20, 18, 16}, halfW, 1)
-		base := titleBase + 36
-		drawText(img, titleFace, pal.altBlack, x0, base, lines[0])
+		titleFace, lines, _ := fitText(assets.bold, col.title, []float64{22, 20, 18, 16}, halfW-legendW-16, 1)
+		drawText(img, titleFace, pal.altBlack, x0, rowMid+8, lines[0])
 		titleFace.Close()
-		legendMid := base + 24
-		drawMapLegend(img, legendFace, pal, x0, legendMid, 80, col.chart.legend)
-		column := image.Rect(x0, panel.Min.Y, x0+halfW, panel.Max.Y)
-		drawMapRegions(img, pal, col.chart, image.Rect(x0, legendMid+22, x0+halfW, panel.Max.Y), column)
+		drawMapLegend(img, legendFace, pal, x0+halfW-legendW, rowMid, stripW, col.chart.legend)
+		column := image.Rect(x0, mapTop, x0+halfW, panel.Max.Y)
+		drawMapRegions(img, pal, col.chart, column, column)
 	}
+	fadeMapBottom(img, pal, mapTop, image.Rect(panel.Min.X, 0, panel.Max.X, panel.Max.Y))
 }

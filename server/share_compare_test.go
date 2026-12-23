@@ -40,21 +40,20 @@ func TestShareCompare(t *testing.T) {
 		return q
 	}
 
-	// Comparing places: each place's own map, titled with the place, under
-	// the map's title.
+	// Comparing places: each place's own map, titled with the place.
 	report, chart := load(places(url.Values{"mls": {"1.hiv-3.00-5.13"}}))
 	us, ga := chart.compare[0], chart.compare[1]
-	if chart.label != "HIV diagnoses" || us.title != "United States" || ga.title != "Georgia" {
-		t.Errorf("label %q, titles %q, %q", chart.label, us.title, ga.title)
+	if us.title != "United States" || ga.title != "Georgia" {
+		t.Errorf("titles %q, %q", us.title, ga.title)
 	}
 	if len(us.chart.regions) != 2 || len(ga.chart.regions) != 3 || report.chartSubject() != "HIV diagnoses in each place" {
 		t.Errorf("regions: nation %d, Georgia %d; subject %q", len(us.chart.regions), len(ga.chart.regions), report.chartSubject())
 	}
 
-	// Comparing topics: the place as the title, each map titled with its topic.
+	// Comparing topics: each map titled with its topic.
 	report, chart = load(url.Values{"mls": {"1.hiv-3.hiv-5.00"}, "mlp": {"comparevars"}, "dt1": {"hiv_diagnoses"}, "dt2": {"hiv_prevalence"}})
-	if chart.label != "United States" || chart.compare[0].title != "New HIV diagnoses" || chart.compare[1].title != "HIV prevalence" {
-		t.Errorf("label %q, titles %q, %q", chart.label, chart.compare[0].title, chart.compare[1].title)
+	if chart.compare[0].title != "New HIV diagnoses" || chart.compare[1].title != "HIV prevalence" {
+		t.Errorf("titles %q, %q", chart.compare[0].title, chart.compare[1].title)
 	}
 	if got := report.chartSubject(); got != "new HIV diagnoses and HIV prevalence" {
 		t.Errorf("subject = %q", got)

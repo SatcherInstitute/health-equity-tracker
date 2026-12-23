@@ -443,7 +443,16 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 	defer face.Close()
 	legendMid := titleBase + 30
 	drawMapLegend(img, face, pal, inner.Min.X, legendMid, 180, chart.legend)
-	drawMapRegions(img, pal, chart, image.Rect(inner.Min.X, legendMid+28, inner.Max.X, panel.Max.Y), panel)
+	area := image.Rect(inner.Min.X, legendMid+28, inner.Max.X, panel.Max.Y)
+	drawn := drawMapRegions(img, pal, chart, area, panel)
+	fadeMapBottom(img, pal, area.Min.Y, image.Rect(panel.Min.X, 0, panel.Max.X, min(drawn.Max.Y, panel.Max.Y)))
+}
+
+// fadeMapBottom fades a map out toward the bottom of r, from partway down
+// between top and r's bottom.
+func fadeMapBottom(img *image.RGBA, pal sharePalette, top int, r image.Rectangle) {
+	r.Min.Y = top + int(float32(r.Max.Y-top)*shareMapFadeFrom)
+	fadeDown(img, r, pal.exploreBg)
 }
 
 // drawMapLegend draws a strip of a map's colors, stripW wide and centered on
@@ -460,10 +469,10 @@ func drawMapLegend(img *image.RGBA, face font.Face, pal sharePalette, x, mid, st
 }
 
 // drawMapRegions fills and outlines a map's places in area, clipped to clip,
-// and fades them out toward the bottom.
-func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, area, clip image.Rectangle) {
-	// Fit the shapes to the area's width, or its height when the map is
-	// tall, running a little past the bottom rather than shrinking.
+// and returns where the map lands before clipping. The map fits the area's
+// width, or its height when the map is tall, running a little past the bottom
+// rather than shrinking.
+func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, area, clip image.Rectangle) image.Rectangle {
 	places := make([][][][2]float32, len(chart.regions))
 	var all [][][2]float32
 	for i, r := range chart.regions {
@@ -479,7 +488,7 @@ func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, ar
 	minX, minY, maxX, maxY := shapesBox(all)
 	w, h := maxX-minX, maxY-minY
 	if w <= 0 || h <= 0 {
-		return
+		return image.Rectangle{}
 	}
 	scale := min(float32(area.Dx())/w, float32(area.Dy())*shareMapOverflow/h)
 	left := float32(area.Min.X) + (float32(area.Dx())-w*scale)/2
@@ -505,9 +514,7 @@ func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, ar
 		strokeShapes(img, clip, places[i], shareMapStroke, outline[r.kind])
 	}
 
-	visibleBottom := min(int(top+h*scale), clip.Max.Y)
-	fadeTop := area.Min.Y + int(float32(visibleBottom-area.Min.Y)*shareMapFadeFrom)
-	fadeDown(img, image.Rect(clip.Min.X, fadeTop, clip.Max.X, visibleBottom), pal.exploreBg)
+	return image.Rect(int(left), int(top), int(left+w*scale), int(top+h*scale))
 }
 
 // shapesBox is the box around shapes' points.

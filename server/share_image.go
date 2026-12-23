@@ -358,44 +358,58 @@ func renderShareImage(report shareReport, chart *shareChartData, pal sharePalett
 
 	footerTop := 510
 
-	// Headline, then the subhead directly beneath it, vertically centered in
-	// the space between the header and the footer. With a chart, the text
-	// takes the left column and the chart the right.
-	textWidth := shareImageWidth - 2*shareMarginX
-	headSizes := []float64{80, 72, 64, 56, 50}
-	subSizes := []float64{44, 40, 36, 32}
-	headMax, subMax := 2, 2
-	if chart != nil {
-		textWidth = shareChartLeft - 40 - shareMarginX
-		headSizes = []float64{60, 54, 48, 42, 38}
-		subSizes = []float64{30, 28, 26, 24}
-		headMax, subMax = 4, 3
-	}
-	headFace, headLines, headSize := fitText(assets.bold, report.headline, headSizes, textWidth, headMax)
-	defer headFace.Close()
-	subFace, subLines, subSize := fitText(assets.medium, report.subhead, subSizes, textWidth, subMax)
-	defer subFace.Close()
+	if chart != nil && chart.compare != nil {
+		// Two maps need the full width: the headline and subhead move up
+		// beside the wordmark, a line each, and the panel spans the image.
+		x := shareMarginX + logoW + 20 + font.MeasureString(wordmark, "Health Equity Tracker").Ceil() + 48
+		width := shareImageWidth - 40 - x
+		headFace, headLines, _ := fitText(assets.bold, report.headline, []float64{40, 36, 32, 28}, width, 1)
+		defer headFace.Close()
+		subFace, subLines, _ := fitText(assets.medium, report.subhead, []float64{24, 22, 20, 18}, width, 1)
+		defer subFace.Close()
+		drawText(img, headFace, pal.darkGreen, x, 92, headLines[0])
+		drawText(img, subFace, pal.altBlack, x, 128, subLines[0])
+		drawShareChart(img, assets, pal, chart, image.Rect(40, 150, shareImageWidth-40, footerTop-18))
+	} else {
+		// Headline, then the subhead directly beneath it, vertically centered in
+		// the space between the header and the footer. With a chart, the text
+		// takes the left column and the chart the right.
+		textWidth := shareImageWidth - 2*shareMarginX
+		headSizes := []float64{80, 72, 64, 56, 50}
+		subSizes := []float64{44, 40, 36, 32}
+		headMax, subMax := 2, 2
+		if chart != nil {
+			textWidth = shareChartLeft - 40 - shareMarginX
+			headSizes = []float64{60, 54, 48, 42, 38}
+			subSizes = []float64{30, 28, 26, 24}
+			headMax, subMax = 4, 3
+		}
+		headFace, headLines, headSize := fitText(assets.bold, report.headline, headSizes, textWidth, headMax)
+		defer headFace.Close()
+		subFace, subLines, subSize := fitText(assets.medium, report.subhead, subSizes, textWidth, subMax)
+		defer subFace.Close()
 
-	headLead := int(headSize * 1.1)
-	subLead := int(subSize * 1.25)
-	gap := 18
-	blockHeight := len(headLines)*headLead + gap + len(subLines)*subLead
-	top := 150 + (footerTop-150-blockHeight)/2
+		headLead := int(headSize * 1.1)
+		subLead := int(subSize * 1.25)
+		gap := 18
+		blockHeight := len(headLines)*headLead + gap + len(subLines)*subLead
+		top := 150 + (footerTop-150-blockHeight)/2
 
-	y := top
-	for _, line := range headLines {
-		y += headLead
-		drawText(img, headFace, pal.darkGreen, shareMarginX, y-int(headSize*0.22), line)
-	}
-	y += gap
-	for _, line := range subLines {
-		y += subLead
-		drawText(img, subFace, pal.altBlack, shareMarginX, y-int(subSize*0.3), line)
-	}
+		y := top
+		for _, line := range headLines {
+			y += headLead
+			drawText(img, headFace, pal.darkGreen, shareMarginX, y-int(headSize*0.22), line)
+		}
+		y += gap
+		for _, line := range subLines {
+			y += subLead
+			drawText(img, subFace, pal.altBlack, shareMarginX, y-int(subSize*0.3), line)
+		}
 
-	if chart != nil {
-		panel := image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18)
-		drawShareChart(img, assets, pal, chart, panel)
+		if chart != nil {
+			panel := image.Rect(shareChartLeft, 44, shareImageWidth-40, footerTop-18)
+			drawShareChart(img, assets, pal, chart, panel)
+		}
 	}
 
 	// Footer: domain on the left, partner mark on the right.
