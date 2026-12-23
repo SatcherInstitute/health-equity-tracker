@@ -83,6 +83,8 @@ func testPalette(t *testing.T) sharePalette {
 
 // Rows shaped like the exported NDJSON files, keyed by GCS object name.
 var testShareObjects = map[string]string{
+	"cdc_hiv_data-manifest.json": `{"id":"cdc_hiv_data-race_and_ethnicity_national_current","topics":{"hiv_diagnoses":{"min":"2022","max":"2022"}}}
+`,
 	"cdc_hiv_data-race_and_ethnicity_national_current.json": `{"state_fips":"00","race_and_ethnicity":"Asian (NH)","hiv_diagnoses_per_100k":5.6,"hiv_diagnoses_pct_share":2.6,"hiv_population_pct":6.1}
 {"state_fips":"00","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":40.1,"hiv_diagnoses_pct_share":40.2,"hiv_population_pct":12.4}
 {"state_fips":"00","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":20.4,"hiv_diagnoses_pct_share":29.1,"hiv_population_pct":null}
@@ -199,6 +201,7 @@ func metaContent(t *testing.T, page, property string) string {
 }
 
 func TestShareTagsDescribeTheReport(t *testing.T) {
+	useTestShareObjects(t)
 	dir := writeShareSite(t, true)
 
 	tests := []struct {
@@ -410,6 +413,7 @@ func TestShareMetaWithoutColorsIsIgnored(t *testing.T) {
 }
 
 func TestShareTagsEscapeTheURL(t *testing.T) {
+	useTestShareObjects(t)
 	dir := writeShareSite(t, true)
 	page := getIndex(t, dir, `/exploredata?mls=1.diabetes-3.13&x="><script>alert(1)</script>`)
 	if strings.Contains(page, "<script>alert") {
@@ -989,5 +993,38 @@ func TestWriteLiveShareImages(t *testing.T) {
 		} else {
 			t.Logf("%s: %s (no chart)", query, report.title())
 		}
+	}
+}
+
+func TestShareImageLogsOneLine(t *testing.T) {
+	useTestShareObjects(t)
+	var logs bytes.Buffer
+	orig := shareLogOut
+	shareLogOut = &logs
+	t.Cleanup(func() { shareLogOut = orig })
+	h := shareImageHandler(writeShareSite(t, true))
+
+	for _, target := range []string{
+		"?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=rate-map", // no map shapes here: the bar chart
+		"?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=rate-map", // the same image, from the cache
+		"?mls=1.not_a_topic-3.13",                         // no report: the default image
+	} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, shareImagePath+target, nil))
+	}
+	var got []shareImageEvent
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var entry struct {
+			Severity   string          `json:"severity"`
+			ShareImage shareImageEvent `json:"shareImage"`
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil || entry.Severity != "INFO" {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		got = append(got, entry.ShareImage)
+	}
+	if len(got) != 3 ||
+		got[0].Outcome != shareImageChart || got[0].Card != shareCardMap || got[0].Kind != "bars" || got[0].Cached ||
+		!got[1].Cached || got[2].Outcome != shareImageRedirect {
+		t.Errorf("events = %+v", got)
 	}
 }

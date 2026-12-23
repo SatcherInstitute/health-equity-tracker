@@ -1,0 +1,54 @@
+{
+  "description": "A report's data years, as a card footer writes them. Read by TestDataYearsParity (server/share_years_test.go) and SourceManifest.test.ts, so the link description and the report name the same years.",
+  "cases": [
+    {
+      "name": "the years of the topic the metric belongs to",
+      "dataset": "cdc_hiv_data-race_and_ethnicity_state_current",
+      "topics": {"hiv_prep": {"min": "2017", "max": "2021"}, "hiv_deaths": {"min": "2008", "max": "2022"}},
+      "metric": "hiv_prep_coverage",
+      "label": "2017-2021"
+    },
+    {
+      "name": "a single year",
+      "dataset": "cdc_hiv_data-race_and_ethnicity_national_current",
+      "topics": {"hiv_diagnoses": {"min": "2022", "max": "2022"}},
+      "metric": "hiv_diagnoses_per_100k",
+      "label": "2022"
+    },
+    {
+      "name": "every matching topic's span",
+      "dataset": "chr_data-race_and_ethnicity_county_current",
+      "topics": {"diabetes": {"min": "2019", "max": "2020"}, "diabetes_per": {"min": "2021", "max": "2022"}},
+      "metric": "diabetes_per_100k",
+      "label": "2019-2022"
+    },
+    {
+      "name": "months, with spaced dashes",
+      "dataset": "cdc_restricted_data-by_race_state_processed",
+      "topics": {"covid_cases": {"min": "2020-01", "max": "2024-05"}},
+      "metric": "covid_cases_per_100k",
+      "label": "January 2020 - May 2024"
+    },
+    {
+      "name": "no topic for the metric",
+      "dataset": "acs_condition-by_race_state_current",
+      "topics": {"uninsured": {"min": "2022", "max": "2022"}},
+      "metric": "poverty_per_100k",
+      "label": ""
+    },
+    {
+      "name": "years and months don't mix",
+      "dataset": "cdc_hiv_data-age_state_current",
+      "topics": {"hiv": {"min": "2019", "max": "2021"}, "hiv_care": {"min": "2020-01", "max": "2020-06"}},
+      "metric": "hiv_care_linkage",
+      "label": ""
+    },
+    {
+      "name": "population a source borrows is left out",
+      "dataset": "geo_context-state",
+      "topics": {"population": {"min": "2019", "max": "2019"}, "svi": {"min": "2022", "max": "2022"}},
+      "metric": "population",
+      "label": ""
+    }
+  ]
+}

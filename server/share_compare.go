@@ -4,7 +4,6 @@ import (
 	"context"
 	"image"
 	"net/url"
-	"slices"
 	"strings"
 )
 
@@ -117,40 +116,29 @@ func joinSources(a, b string) string {
 	return a + ", " + strings.TrimPrefix(b, "Source: ")
 }
 
-// drawShareCompare draws the two maps in rows, each beside its title in bold,
-// under one legend when both use the same colors, or one per row when not.
+// drawShareCompare draws the two maps in rows, each beside its title in bold
+// and its own legend: each map is on its own scale, as in the report, so one
+// legend over both would read as a shared scale.
 func drawShareCompare(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
 	fillRect(img, panel, pal.exploreBg)
 	const pad, labelW, labelGap, rowGap = 24, 150, 20, 24
 	inner := panel.Inset(pad)
 	legendFace := newFace(assets.medium, 18)
 	defer legendFace.Close()
-	first, second := chart.compare[0].chart.legend, chart.compare[1].chart.legend
-	shared := slices.Equal(first, second)
-	top := inner.Min.Y
-	if shared {
-		drawMapLegend(img, legendFace, pal, inner.Min.X, top+10, 180, first)
-		top += 44
-	}
 
-	rowH := (inner.Max.Y - top - rowGap) / 2
+	rowH := (inner.Dy() - rowGap) / 2
 	for i, col := range chart.compare {
-		row := image.Rect(inner.Min.X, top+i*(rowH+rowGap), inner.Max.X, top+i*(rowH+rowGap)+rowH)
+		top := inner.Min.Y + i*(rowH+rowGap)
+		row := image.Rect(inner.Min.X, top, inner.Max.X, top+rowH)
 		face, lines, size := fitText(assets.bold, col.title, []float64{26, 24, 22, 20, 18}, labelW, 3)
 		lead := int(size * 1.2)
-		block := len(lines) * lead
-		if !shared {
-			block += 32
-		}
-		y := row.Min.Y + (rowH-block)/2
+		y := row.Min.Y + (rowH-len(lines)*lead-32)/2
 		for _, line := range lines {
 			y += lead
 			drawText(img, face, pal.darkGreen, row.Min.X, y-int(size*0.25), line)
 		}
 		face.Close()
-		if !shared {
-			drawMapLegend(img, legendFace, pal, row.Min.X, y+20, 40, col.chart.legend)
-		}
+		drawMapLegend(img, legendFace, pal, row.Min.X, y+20, 40, col.chart.legend)
 		area := image.Rect(row.Min.X+labelW+labelGap, row.Min.Y, row.Max.X, row.Max.Y)
 		drawMapRegions(img, pal, col.chart, area, area, 1)
 	}

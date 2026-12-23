@@ -8,7 +8,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"log"
 	"maps"
 	"math"
 	"net/http"
@@ -879,9 +878,12 @@ const shareChartTimeout = 8 * time.Second
 
 // shareImageHandler serves the card for the report the query describes. A
 // query that names no report it can describe redirects to the site's default
-// share image, so a card never breaks.
+// share image, so a card never breaks. Every request logs one line
+// (logShareImage).
 func shareImageHandler(staticDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		ev := shareImageEvent{}
+		defer logShareImage(&ev, time.Now())
 		site, err := loadShareSite(staticDir)
 		var report shareReport
 		ok := false
@@ -893,9 +895,11 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 			if err == nil && site.defaults.image != "" {
 				fallback = site.defaults.image
 			}
+			ev.Outcome = shareImageRedirect
 			http.Redirect(w, r, fallback, http.StatusFound)
 			return
 		}
+		ev.Card = report.card
 
 		var chart *shareChartData
 		cacheable := true
@@ -907,17 +911,28 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 			if err != nil {
 				// Serve the headline card now, and try the chart again on the
 				// next request rather than caching its absence.
-				log.Printf("share image: chart data unavailable for %q: %v", report.params.Encode(), err)
+				ev.Error = err.Error()
 				cacheable = false
 			}
 		}
 		key := shareImageKey(report, chart, gen)
+		ev.Kind = shareChartKind(chart)
+		switch {
+		case !cacheable:
+			ev.Outcome = shareImageFallback
+		case chart == nil:
+			ev.Outcome = shareImageHeadline
+		default:
+			ev.Outcome = shareImageChart
+		}
 
 		data, hit := shareImageCache.get(key)
-		if !hit {
+		if hit {
+			ev.Cached = true
+		} else {
 			data, err = renderShareImage(report, chart, site.meta.palette)
 			if err != nil {
-				log.Printf("share image: render failed for %q: %v", key, err)
+				ev.Outcome, ev.Error = shareImageError, err.Error()
 				http.Error(w, "share image unavailable", http.StatusInternalServerError)
 				return
 			}
