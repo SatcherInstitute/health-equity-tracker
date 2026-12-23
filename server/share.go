@@ -38,7 +38,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "12"
+	shareImageVersion = "13"
 	// The card params naming cards with share images of their own (#5465).
 	shareCardTrends      = "rates-over-time"
 	shareCardShares      = "population-vs-distribution"
@@ -87,7 +87,16 @@ type shareMeta struct {
 		// level, in the app's order (getAllDemographicOptions).
 		Demographics map[string][]string `json:"demographics"`
 	} `json:"dataTypes"`
-	Places           map[string]string `json:"places"`
+	Places map[string]string `json:"places"`
+	// What a national, state or territory map calls its places, e.g.
+	// "counties" (getPluralChildFipsTypeDisplayName).
+	ChildPlaces map[string]string `json:"childPlaces"`
+	// The regions a state's rate map can zoom to, by the id the `city` param
+	// names (CITY_REGIONS).
+	CityRegions map[string]shareCityRegion `json:"cityRegions"`
+	// How many places at each end the rate map's highest / lowest view keeps
+	// (SIZE_OF_HIGHEST_LOWEST_GEOS_RATES_LIST).
+	MapExtremesCount int               `json:"mapExtremesCount"`
 	Demographics     map[string]string `json:"demographics"`
 	GroupShortLabels map[string]string `json:"groupShortLabels"`
 	// How a card names a selected group, per demographic, with
@@ -109,6 +118,13 @@ type shareMeta struct {
 	} `json:"unknownsMap"`
 	palette sharePalette
 	geoDir  string // where the map cards' shapes are
+}
+
+// shareCityRegion is a multi-county region a state map can zoom to.
+type shareCityRegion struct {
+	StateFips string   `json:"stateFips"`
+	Counties  []string `json:"counties"`
+	Label     string   `json:"label"` // e.g. "11-county Atlanta Region"
 }
 
 // shortLabels is the short race labels the site's chart legends use.
@@ -237,9 +253,15 @@ type shareReport struct {
 	// drawn.
 	groupsParam string
 	groups      []string
-	placeCode   string
-	demo        string
-	demoName    string
+	// The rate map's views: the region it zooms to, by its `city` id, and the
+	// highest / lowest view.
+	cityRegion string
+	extremes   bool
+	// A compare report's two columns, when both have a chart to read.
+	compare   []shareCompareColumn
+	placeCode string
+	demo      string
+	demoName  string
 }
 
 func (r shareReport) title() string { return r.headline + " " + r.subhead }
@@ -361,7 +383,9 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 		subhead += " and " + places[1]
 	}
 	report := shareReport{headline: headline, subhead: subhead, params: params, demo: demo, demoName: demoName}
-	if mode == "disparity" {
+	if mode != "disparity" {
+		m.describeCompare(q, mode, dataTypeIDs, placeCodes, &report)
+	} else {
 		report.placeCode = canonical[3]
 		if spec, ok := m.DataTypes[params.Get("dt1")].Charts[demo+"|"+geoLevel(report.placeCode)]; ok {
 			report.chart = &spec
@@ -380,10 +404,41 @@ func (m *shareMeta) describeReport(q url.Values) (shareReport, bool) {
 						params.Set(name, v)
 					}
 				}
+				if card == shareCardMap {
+					m.readMapViews(q, &report)
+				}
 			}
 		}
 	}
 	return report, true
+}
+
+// readMapViews keeps the rate map views a link opens on: the city region when
+// the state has it, and the highest / lowest view (`extremes`, MapCard's
+// EXTREMES_1_PARAM_KEY).
+func (m *shareMeta) readMapViews(q url.Values, report *shareReport) {
+	if id := m.cityRegionFor(q, report.placeCode); id != "" {
+		report.cityRegion = id
+		report.params.Set("city", id)
+	}
+	if q.Get("extremes") == "true" {
+		report.extremes = true
+		report.params.Set("extremes", "true")
+	}
+}
+
+// cityRegionFor is the city region a link opens on the place's map (`city`,
+// or the legacy `atl=true`, as useCityRegion reads them), or empty when the
+// place has no such region.
+func (m *shareMeta) cityRegionFor(q url.Values, placeCode string) string {
+	id := q.Get("city")
+	if id == "" && q.Get("atl") == "true" {
+		id = "atl"
+	}
+	if region, ok := m.CityRegions[id]; ok && region.StateFips == placeCode {
+		return id
+	}
+	return ""
 }
 
 // enabledDemographics mirrors getAllDemographicOptions: one data type's
@@ -447,6 +502,11 @@ func (r shareReport) chartSubject() string {
 		return strings.ToLower(s[:1]) + s[1:]
 	}
 	switch {
+	case r.compare != nil:
+		if r.compare[0].dataType == r.compare[1].dataType {
+			return lowerFirst(r.compare[0].spec.Map.Title) + " in each place"
+		}
+		return lowerFirst(r.compare[0].name) + " and " + lowerFirst(r.compare[1].name)
 	case r.card == shareCardShares && r.chart.Shares.Title != "":
 		return lowerFirst(r.chart.Shares.Title) + " by group"
 	case r.card == shareCardMap && r.chart.Map.Title != "":
@@ -475,7 +535,7 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			q.Set("v", shareImageVersion)
 			image = origin + shareImagePath + "?" + q.Encode()
 			imageAlt = "Health Equity Tracker: " + report.title()
-			if report.chart != nil {
+			if report.chart != nil || report.compare != nil {
 				imageAlt += ", with a chart of " + report.chartSubject()
 			}
 			imageSized = true

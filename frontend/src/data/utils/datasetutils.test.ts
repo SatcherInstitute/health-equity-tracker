@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { DatasetId } from '../config/DatasetMetadata'
 import { METRIC_CONFIG } from '../config/MetricConfig'
 import type {
@@ -389,4 +391,36 @@ describe('DatasetUtils.splitIntoKnownsAndUnknowns() Unit Tests', () => {
     expect(knowns).toEqual([])
     expect(unknowns).toEqual([])
   })
+})
+
+// The cases live in server/testdata/map_extremes_parity.json, which the Go
+// share image's extremePlaces also reads, so both pick the same places.
+describe('getExtremeValues matches the share image', () => {
+  const parity = JSON.parse(
+    // Vitest runs from frontend/.
+    readFileSync(
+      resolve('../server/testdata/map_extremes_parity.json'),
+      'utf8',
+    ),
+  ) as {
+    cases: Array<{
+      name: string
+      size: number
+      rows: Array<[string, number]>
+      lowest: string[]
+      highest: string[]
+    }>
+  }
+  for (const tc of parity.cases) {
+    test(tc.name, () => {
+      const rows = tc.rows.map(([fips, rate]) => ({ fips, rate }))
+      const { lowestValues, highestValues } = getExtremeValues(
+        rows,
+        'rate' as MetricId,
+        tc.size,
+      )
+      expect(lowestValues.map((row) => row.fips)).toEqual(tc.lowest)
+      expect(highestValues.map((row) => row.fips)).toEqual(tc.highest)
+    })
+  }
 })

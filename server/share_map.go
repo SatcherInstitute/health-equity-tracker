@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,10 +11,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 
+	"golang.org/x/image/font"
 	"golang.org/x/image/vector"
 )
 
@@ -138,18 +141,41 @@ func eachChildRow(ctx context.Context, dataset, placeCode string, fn func(fips s
 // selects, or overall when it selects none, as the rate map card draws it.
 func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
 	spec := report.chart.Map
-	geo, err := loadShareGeo(meta.geoDir, report.placeCode)
-	if err != nil || geo == nil {
-		return nil, 0, err
-	}
 	type groupRates struct {
 		values     map[string]float64
 		suppressed map[string]bool
+		order      []string // the places with a value, in the dataset's order
+	}
+	// A city region draws only its counties, as the app's map does, and a
+	// county (a compare column) only itself, from its state's county map.
+	mapCode := report.placeCode
+	var inRegion map[string]bool
+	if geoLevel(mapCode) == "county" {
+		inRegion = map[string]bool{mapCode: true}
+		mapCode = mapCode[:2]
+	} else if region, ok := meta.CityRegions[report.cityRegion]; ok {
+		inRegion = map[string]bool{}
+		for _, fips := range region.Counties {
+			inRegion[fips] = true
+		}
+	}
+	geo, err := loadShareGeo(meta.geoDir, mapCode)
+	if err != nil || geo == nil {
+		return nil, 0, err
+	}
+	if inRegion != nil {
+		shapes := map[string][][]float32{}
+		for fips, rings := range geo.Shapes {
+			if inRegion[fips] {
+				shapes[fips] = rings
+			}
+		}
+		geo = &shareGeo{Shapes: shapes}
 	}
 	byGroup := map[string]*groupRates{}
-	gen, err := eachChildRow(ctx, spec.Dataset, report.placeCode, func(fips string, row map[string]any) {
+	gen, err := eachChildRow(ctx, spec.Dataset, mapCode, func(fips string, row map[string]any) {
 		group, _ := row[report.demo].(string)
-		if group != "All" && report.selectionIndex(group, meta) < 0 {
+		if group != "All" && report.selectionIndex(group, meta) < 0 || inRegion != nil && !inRegion[fips] {
 			return
 		}
 		rates := byGroup[group]
@@ -159,6 +185,7 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 		}
 		if v, ok := row[spec.Metric].(float64); ok {
 			rates.values[fips] = v
+			rates.order = append(rates.order, fips)
 		} else if spec.Suppressed != "" && row[spec.Suppressed] == true {
 			rates.suppressed[fips] = true
 		}
@@ -169,6 +196,9 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 	// The selected group, when some place has a rate or a withheld one for
 	// it; otherwise the overall map, as a selection naming no group gets.
 	chart := &shareChartData{label: spec.Title, source: sourceLabel(spec.Source)}
+	if region, ok := meta.CityRegions[report.cityRegion]; ok {
+		chart.label += " in the " + region.Label
+	}
 	shown, shownGroup := byGroup["All"], ""
 	for group, rates := range byGroup {
 		if group == "All" || len(rates.values) == 0 && len(rates.suppressed) == 0 {
@@ -180,7 +210,8 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 		}
 	}
 	if shownGroup != "" {
-		chart.label += ": " + meta.groupLabel(report.demo, shownGroup)
+		chart.groupName = meta.groupLabel(report.demo, shownGroup)
+		chart.label += ": " + chart.groupName
 		chart.selection = groupParam(shownGroup, meta.shortLabels())
 	}
 	// As the card, which says the map is unavailable when no place has a
@@ -188,10 +219,23 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 	if shown == nil || len(shown.values) == 0 && len(shown.suppressed) == 0 {
 		return nil, gen, nil
 	}
+	values, suppressed := shown.values, shown.suppressed
+	// The highest / lowest view keeps only the extreme places, colors them on
+	// their own scale, and leaves the rest white, withheld or not, as MapCard
+	// does when more than one place has a rate.
+	if report.extremes && len(values) > 1 {
+		lowest, highest := extremePlaces(shown.order, values, meta.MapExtremesCount)
+		values, suppressed = map[string]float64{}, nil
+		for _, fips := range slices.Concat(lowest, highest) {
+			values[fips] = shown.values[fips]
+		}
+		chart.label += " (only " + meta.ChildPlaces[report.placeCode] + " with rate extremes)"
+		chart.grayOutlines = true
+	}
 	colors := parseColorList(spec.Colors)
 	zero, _ := parseHexColor(spec.Zero)
-	scale := steppedMapScale(mapValues(shown.values), colors, spec.Breakpoints)
-	chart.regions = mapRegions(geo, shown.values, shown.suppressed, zero, scale, meta.palette)
+	scale := steppedMapScale(mapValues(values), colors, spec.Breakpoints)
+	chart.regions = mapRegions(geo, values, suppressed, zero, scale, meta.palette)
 	chart.legend = colors
 	return chart, gen, nil
 }
@@ -240,6 +284,42 @@ func loadShareUnknownsMap(ctx context.Context, report shareReport, meta *shareMe
 		regions: mapRegions(geo, values, nil, meta.palette.unknownsZero, scale, meta.palette),
 		legend:  ramp,
 	}, gen, nil
+}
+
+// extremePlaces mirrors getExtremeValues: the size lowest and highest places,
+// or every place tied at an end when more than one is, with no place in
+// both. order is the places in the dataset's order, which settles ties.
+func extremePlaces(order []string, values map[string]float64, size int) (lowest, highest []string) {
+	if len(order) == 0 {
+		return nil, nil
+	}
+	sorted := slices.Clone(order)
+	slices.SortStableFunc(sorted, func(a, b string) int { return cmp.Compare(values[a], values[b]) })
+	size = min(size, len(sorted))
+	tiedAt := func(places []string, v float64) []string {
+		var out []string
+		for _, fips := range places {
+			if values[fips] == v {
+				out = append(out, fips)
+			}
+		}
+		return out
+	}
+	lowest = slices.Clone(sorted[:size])
+	if tied := tiedAt(sorted, values[sorted[0]]); len(tied) > 1 {
+		lowest = tied
+	}
+	slices.Reverse(sorted)
+	top := sorted[:size]
+	if tied := tiedAt(sorted, values[sorted[0]]); len(tied) > 1 {
+		top = tied
+	}
+	for _, fips := range top {
+		if !slices.Contains(lowest, fips) {
+			highest = append(highest, fips)
+		}
+	}
+	return lowest, highest
 }
 
 func mapValues(values map[string]float64) []float64 {
@@ -362,18 +442,37 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 	face := newFace(assets.medium, 18)
 	defer face.Close()
 	legendMid := titleBase + 30
-	const stripW, stripH = 180, 14
-	stripX := drawText(img, face, pal.altBlack, inner.Min.X, legendMid+6, "Lower") + 10
-	for i, c := range chart.legend {
-		x0 := stripX + stripW*i/len(chart.legend)
-		x1 := stripX + stripW*(i+1)/len(chart.legend)
-		fillRect(img, image.Rect(x0, legendMid-stripH/2, x1, legendMid+stripH/2), c)
-	}
-	drawText(img, face, pal.altBlack, stripX+stripW+10, legendMid+6, "Higher")
-
-	// Fit the shapes to the panel's width, or its height when the map is
-	// tall, running a little past the bottom rather than shrinking.
+	drawMapLegend(img, face, pal, inner.Min.X, legendMid, 180, chart.legend)
 	area := image.Rect(inner.Min.X, legendMid+28, inner.Max.X, panel.Max.Y)
+	drawn := drawMapRegions(img, pal, chart, area, panel, shareMapOverflow)
+	fadeMapBottom(img, pal, area.Min.Y, image.Rect(panel.Min.X, 0, panel.Max.X, min(drawn.Max.Y, panel.Max.Y)))
+}
+
+// fadeMapBottom fades a map out toward the bottom of r, from partway down
+// between top and r's bottom.
+func fadeMapBottom(img *image.RGBA, pal sharePalette, top int, r image.Rectangle) {
+	r.Min.Y = top + int(float32(r.Max.Y-top)*shareMapFadeFrom)
+	fadeDown(img, r, pal.exploreBg)
+}
+
+// drawMapLegend draws a strip of a map's colors, stripW wide and centered on
+// mid, between "Lower" and "Higher", starting at x.
+func drawMapLegend(img *image.RGBA, face font.Face, pal sharePalette, x, mid, stripW int, colors []color.RGBA) {
+	const stripH = 14
+	stripX := drawText(img, face, pal.altBlack, x, mid+6, "Lower") + 10
+	for i, c := range colors {
+		x0 := stripX + stripW*i/len(colors)
+		x1 := stripX + stripW*(i+1)/len(colors)
+		fillRect(img, image.Rect(x0, mid-stripH/2, x1, mid+stripH/2), c)
+	}
+	drawText(img, face, pal.altBlack, stripX+stripW+10, mid+6, "Higher")
+}
+
+// drawMapRegions fills and outlines a map's places in area, clipped to clip,
+// and returns where the map lands before clipping. The map fits the area's
+// width, or its height times overflow when the map is tall, so an overflow
+// above 1 runs it past the bottom rather than shrinking it.
+func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, area, clip image.Rectangle, overflow float32) image.Rectangle {
 	places := make([][][][2]float32, len(chart.regions))
 	var all [][][2]float32
 	for i, r := range chart.regions {
@@ -389,9 +488,9 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 	minX, minY, maxX, maxY := shapesBox(all)
 	w, h := maxX-minX, maxY-minY
 	if w <= 0 || h <= 0 {
-		return
+		return image.Rectangle{}
 	}
-	scale := min(float32(area.Dx())/w, float32(area.Dy())*shareMapOverflow/h)
+	scale := min(float32(area.Dx())/w, float32(area.Dy())*overflow/h)
 	left := float32(area.Min.X) + (float32(area.Dx())-w*scale)/2
 	top := float32(area.Min.Y)
 	for _, pts := range all {
@@ -405,16 +504,17 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 		shareRegionNoData:     pal.altGray,
 		shareRegionSuppressed: pal.altDark,
 	}
-	for i, r := range chart.regions {
-		fillShapes(img, panel, places[i], r.fill)
+	if chart.grayOutlines {
+		outline[shareRegionValue], outline[shareRegionSuppressed] = pal.altGray, pal.altGray
 	}
 	for i, r := range chart.regions {
-		strokeShapes(img, panel, places[i], shareMapStroke, outline[r.kind])
+		fillShapes(img, clip, places[i], r.fill)
+	}
+	for i, r := range chart.regions {
+		strokeShapes(img, clip, places[i], shareMapStroke, outline[r.kind])
 	}
 
-	visibleBottom := min(int(top+h*scale), panel.Max.Y)
-	fadeTop := area.Min.Y + int(float32(visibleBottom-area.Min.Y)*shareMapFadeFrom)
-	fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, visibleBottom), pal.exploreBg)
+	return image.Rect(int(left), int(top), int(left+w*scale), int(top+h*scale))
 }
 
 // shapesBox is the box around shapes' points.

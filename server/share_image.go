@@ -455,6 +455,8 @@ const (
 // drawShareChart draws the chart panel for the chart's kind.
 func drawShareChart(img *image.RGBA, assets *shareAssetSet, pal sharePalette, chart *shareChartData, panel image.Rectangle) {
 	switch {
+	case chart.compare != nil:
+		drawShareCompare(img, assets, pal, chart, panel)
 	case chart.lines != nil:
 		drawShareTrends(img, assets, pal, chart, panel)
 	case chart.regions != nil:
@@ -858,8 +860,14 @@ func shareImageKey(report shareReport, chart *shareChartData, gen int64) string 
 			params.Set(report.groupsParam, chart.selection)
 		}
 	}
+	for i, col := range report.compare {
+		params.Del(col.groupsParam)
+		if chart != nil && chart.compareSelections[i] != "" {
+			params.Set(col.groupsParam, chart.compareSelections[i])
+		}
+	}
 	key := params.Encode()
-	if report.chart != nil {
+	if report.chart != nil || report.compare != nil {
 		key += "|gen=" + strconv.FormatInt(gen, 10)
 	}
 	return key
@@ -892,7 +900,7 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 		var chart *shareChartData
 		cacheable := true
 		var gen int64
-		if report.chart != nil {
+		if report.chart != nil || report.compare != nil {
 			ctx, cancel := context.WithTimeout(r.Context(), shareChartTimeout)
 			chart, gen, err = loadShareChart(ctx, report, site.meta)
 			cancel()
