@@ -41,7 +41,7 @@ const testShareMeta = `{
       "race_and_ethnicity|state": {"dataset": "cdc_hiv_data-race_and_ethnicity_state_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown", "Unknown race", "Unknown ethnicity"], "source": "CDC",
         "map": {"dataset": "cdc_hiv_data-race_and_ethnicity_county_current", "metric": "hiv_diagnoses_per_100k", "title": "HIV diagnoses", "colors": ["#f2e62f", "#185e49"], "zero": "#fff9c1", "source": "CDC"}},
       "sex|county": {"dataset": "cdc_hiv_data-sex_county_current", "metric": "hiv_diagnoses_per_100k", "label": "HIV diagnoses per 100k", "exclude": ["Unknown"], "source": "CDC"}
-    }, "mapColors": ["#f2e62f", "#185e49"]},
+    }},
     "hiv_prevalence_black_women": {"name": "HIV prevalence for Black (NH) women", "topic": "hiv_black_women",
       "demographics": {"national": ["age"], "state": ["age"]},
       "charts": {

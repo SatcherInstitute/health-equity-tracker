@@ -139,12 +139,12 @@ type shareChartData struct {
 	// scale, and the scale's colors from lowest to highest for the legend.
 	regions []shareRegion
 	legend  []color.RGBA
-	// Two places side by side instead, for compare reports, and the group
-	// each column drew in the URL's form, or empty for All.
-	compare           []shareComparePlace
+	// Two maps side by side instead, for compare reports, and the group each
+	// column drew in the URL's form, or empty for All.
+	compare           []shareCompareMap
 	compareSelections []string
-	// The compare columns are two data types in one place, not two places.
-	compareTopics bool
+	// The group a map draws, as the card names it, or empty for All.
+	groupName string
 	// Every place outlined gray, as the rate map's highest / lowest view draws it.
 	grayOutlines bool
 	// The groups the link selects that the chart draws, in the URL's form, or

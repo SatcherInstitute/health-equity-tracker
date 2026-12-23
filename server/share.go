@@ -86,8 +86,6 @@ type shareMeta struct {
 		// The demographics a report on this data type offers, by geography
 		// level, in the app's order (getAllDemographicOptions).
 		Demographics map[string][]string `json:"demographics"`
-		// The rate map's colors, lowest values first.
-		MapColors []string `json:"mapColors"`
 	} `json:"dataTypes"`
 	Places map[string]string `json:"places"`
 	// What a national, state or territory map calls its places, e.g.
@@ -497,9 +495,9 @@ func (r shareReport) chartSubject() string {
 	switch {
 	case r.compare != nil:
 		if r.compare[0].dataType == r.compare[1].dataType {
-			return lowerFirst(r.compare[0].spec.Label) + " in each place"
+			return lowerFirst(r.compare[0].spec.Map.Title) + " in each place"
 		}
-		return lowerFirst(r.compare[0].spec.Label) + " and " + lowerFirst(r.compare[1].spec.Label)
+		return lowerFirst(r.compare[0].name) + " and " + lowerFirst(r.compare[1].name)
 	case r.card == shareCardShares && r.chart.Shares.Title != "":
 		return lowerFirst(r.chart.Shares.Title) + " by group"
 	case r.card == shareCardMap && r.chart.Map.Title != "":

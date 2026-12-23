@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"golang.org/x/image/font"
 	"golang.org/x/image/vector"
 )
 
@@ -140,22 +141,29 @@ func eachChildRow(ctx context.Context, dataset, placeCode string, fn func(fips s
 // selects, or overall when it selects none, as the rate map card draws it.
 func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) (*shareChartData, int64, error) {
 	spec := report.chart.Map
-	geo, err := loadShareGeo(meta.geoDir, report.placeCode)
-	if err != nil || geo == nil {
-		return nil, 0, err
-	}
 	type groupRates struct {
 		values     map[string]float64
 		suppressed map[string]bool
 		order      []string // the places with a value, in the dataset's order
 	}
-	// A city region draws only its counties, as the app's map does.
+	// A city region draws only its counties, as the app's map does, and a
+	// county (a compare column) only itself, from its state's county map.
+	mapCode := report.placeCode
 	var inRegion map[string]bool
-	if region, ok := meta.CityRegions[report.cityRegion]; ok {
+	if geoLevel(mapCode) == "county" {
+		inRegion = map[string]bool{mapCode: true}
+		mapCode = mapCode[:2]
+	} else if region, ok := meta.CityRegions[report.cityRegion]; ok {
 		inRegion = map[string]bool{}
 		for _, fips := range region.Counties {
 			inRegion[fips] = true
 		}
+	}
+	geo, err := loadShareGeo(meta.geoDir, mapCode)
+	if err != nil || geo == nil {
+		return nil, 0, err
+	}
+	if inRegion != nil {
 		shapes := map[string][][]float32{}
 		for fips, rings := range geo.Shapes {
 			if inRegion[fips] {
@@ -165,7 +173,7 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 		geo = &shareGeo{Shapes: shapes}
 	}
 	byGroup := map[string]*groupRates{}
-	gen, err := eachChildRow(ctx, spec.Dataset, report.placeCode, func(fips string, row map[string]any) {
+	gen, err := eachChildRow(ctx, spec.Dataset, mapCode, func(fips string, row map[string]any) {
 		group, _ := row[report.demo].(string)
 		if group != "All" && report.selectionIndex(group, meta) < 0 || inRegion != nil && !inRegion[fips] {
 			return
@@ -202,7 +210,8 @@ func loadShareRateMap(ctx context.Context, report shareReport, meta *shareMeta) 
 		}
 	}
 	if shownGroup != "" {
-		chart.label += ": " + meta.groupLabel(report.demo, shownGroup)
+		chart.groupName = meta.groupLabel(report.demo, shownGroup)
+		chart.label += ": " + chart.groupName
 		chart.selection = groupParam(shownGroup, meta.shortLabels())
 	}
 	// As the card, which says the map is unavailable when no place has a
@@ -433,18 +442,28 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 	face := newFace(assets.medium, 18)
 	defer face.Close()
 	legendMid := titleBase + 30
-	const stripW, stripH = 180, 14
-	stripX := drawText(img, face, pal.altBlack, inner.Min.X, legendMid+6, "Lower") + 10
-	for i, c := range chart.legend {
-		x0 := stripX + stripW*i/len(chart.legend)
-		x1 := stripX + stripW*(i+1)/len(chart.legend)
-		fillRect(img, image.Rect(x0, legendMid-stripH/2, x1, legendMid+stripH/2), c)
-	}
-	drawText(img, face, pal.altBlack, stripX+stripW+10, legendMid+6, "Higher")
+	drawMapLegend(img, face, pal, inner.Min.X, legendMid, 180, chart.legend)
+	drawMapRegions(img, pal, chart, image.Rect(inner.Min.X, legendMid+28, inner.Max.X, panel.Max.Y), panel)
+}
 
-	// Fit the shapes to the panel's width, or its height when the map is
+// drawMapLegend draws a strip of a map's colors, stripW wide and centered on
+// mid, between "Lower" and "Higher", starting at x.
+func drawMapLegend(img *image.RGBA, face font.Face, pal sharePalette, x, mid, stripW int, colors []color.RGBA) {
+	const stripH = 14
+	stripX := drawText(img, face, pal.altBlack, x, mid+6, "Lower") + 10
+	for i, c := range colors {
+		x0 := stripX + stripW*i/len(colors)
+		x1 := stripX + stripW*(i+1)/len(colors)
+		fillRect(img, image.Rect(x0, mid-stripH/2, x1, mid+stripH/2), c)
+	}
+	drawText(img, face, pal.altBlack, stripX+stripW+10, mid+6, "Higher")
+}
+
+// drawMapRegions fills and outlines a map's places in area, clipped to clip,
+// and fades them out toward the bottom.
+func drawMapRegions(img *image.RGBA, pal sharePalette, chart *shareChartData, area, clip image.Rectangle) {
+	// Fit the shapes to the area's width, or its height when the map is
 	// tall, running a little past the bottom rather than shrinking.
-	area := image.Rect(inner.Min.X, legendMid+28, inner.Max.X, panel.Max.Y)
 	places := make([][][][2]float32, len(chart.regions))
 	var all [][][2]float32
 	for i, r := range chart.regions {
@@ -480,15 +499,15 @@ func drawShareMap(img *image.RGBA, assets *shareAssetSet, pal sharePalette, char
 		outline[shareRegionValue], outline[shareRegionSuppressed] = pal.altGray, pal.altGray
 	}
 	for i, r := range chart.regions {
-		fillShapes(img, panel, places[i], r.fill)
+		fillShapes(img, clip, places[i], r.fill)
 	}
 	for i, r := range chart.regions {
-		strokeShapes(img, panel, places[i], shareMapStroke, outline[r.kind])
+		strokeShapes(img, clip, places[i], shareMapStroke, outline[r.kind])
 	}
 
-	visibleBottom := min(int(top+h*scale), panel.Max.Y)
+	visibleBottom := min(int(top+h*scale), clip.Max.Y)
 	fadeTop := area.Min.Y + int(float32(visibleBottom-area.Min.Y)*shareMapFadeFrom)
-	fadeDown(img, image.Rect(panel.Min.X, fadeTop, panel.Max.X, visibleBottom), pal.exploreBg)
+	fadeDown(img, image.Rect(clip.Min.X, fadeTop, clip.Max.X, visibleBottom), pal.exploreBg)
 }
 
 // shapesBox is the box around shapes' points.

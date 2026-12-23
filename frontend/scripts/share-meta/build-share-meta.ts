@@ -486,9 +486,6 @@ const dataTypes: Record<
     topic: string
     charts: Record<string, ShareChart>
     demographics: Record<string, string[]>
-    // The rate map's stepped colors, lowest values first, at any level: the
-    // compare card fills each place with them.
-    mapColors: string[]
   }
 > = {}
 
@@ -523,7 +520,6 @@ for (const [topicId, configs] of Object.entries(METRIC_CONFIG)) {
       topic: topicId,
       charts: chartsFor(config),
       demographics: demographicsFor(config),
-      mapColors: mapColorRange(config.mapConfig),
     }
   }
 }
