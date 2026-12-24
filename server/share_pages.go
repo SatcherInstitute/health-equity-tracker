@@ -22,9 +22,13 @@ type sharePage struct {
 // path's own entry, or its nearest listed parent's, so a methodology or
 // policy section shares its page's preview.
 func (m *shareMeta) page(path string) (string, sharePage, bool) {
-	// No listed page is anywhere near this long; a longer path is no page's.
-	if m == nil || len(path) > maxSharePagePath {
+	if m == nil {
 		return "", sharePage{}, false
+	}
+	// No listed page is anywhere near this long, so a longer path starts its
+	// walk at its first whole segments under the limit.
+	if len(path) > maxSharePagePath {
+		path = path[:strings.LastIndex(path[:maxSharePagePath], "/")]
 	}
 	for p := strings.TrimRight(path, "/"); p != ""; p = p[:strings.LastIndex(p, "/")] {
 		if pg, ok := m.Pages[p]; ok {

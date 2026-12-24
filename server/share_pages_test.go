@@ -28,9 +28,9 @@ func TestSharePageTags(t *testing.T) {
 			t.Errorf("%s: og:image %q", tc.path, got)
 		}
 	}
-	// So does an overlong one, without walking its parents.
-	if got := metaContent(t, getIndex(t, dir, "/methodology"+strings.Repeat("/x", 200)), "og:image"); got != "https://healthequitytracker.org/img/graphics/het-share.png" {
-		t.Errorf("overlong route og:image %q", got)
+	// An overlong section still previews as its page.
+	if got := metaContent(t, getIndex(t, dir, "/methodology"+strings.Repeat("/x", 200)), "og:title"); got != "Methodology" {
+		t.Errorf("overlong route og:title %q", got)
 	}
 	// An unknown route keeps the site's card.
 	if got := metaContent(t, getIndex(t, dir, "/nowhere/else"), "og:image"); got != "https://healthequitytracker.org/img/graphics/het-share.png" {
