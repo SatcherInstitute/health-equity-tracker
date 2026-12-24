@@ -83,8 +83,6 @@ func testPalette(t *testing.T) sharePalette {
 
 // Rows shaped like the exported NDJSON files, keyed by GCS object name.
 var testShareObjects = map[string]string{
-	"cdc_hiv_data-manifest.json": `{"id":"cdc_hiv_data-race_and_ethnicity_national_current","topics":{"hiv_diagnoses":{"min":"2022","max":"2022"}}}
-`,
 	"cdc_hiv_data-race_and_ethnicity_national_current.json": `{"state_fips":"00","race_and_ethnicity":"Asian (NH)","hiv_diagnoses_per_100k":5.6,"hiv_diagnoses_pct_share":2.6,"hiv_population_pct":6.1}
 {"state_fips":"00","race_and_ethnicity":"Black or African American (NH)","hiv_diagnoses_per_100k":40.1,"hiv_diagnoses_pct_share":40.2,"hiv_population_pct":12.4}
 {"state_fips":"00","race_and_ethnicity":"Hispanic or Latino","hiv_diagnoses_per_100k":20.4,"hiv_diagnoses_pct_share":29.1,"hiv_population_pct":null}
@@ -201,7 +199,6 @@ func metaContent(t *testing.T, page, property string) string {
 }
 
 func TestShareTagsDescribeTheReport(t *testing.T) {
-	useTestShareObjects(t)
 	dir := writeShareSite(t, true)
 
 	tests := []struct {
@@ -413,7 +410,6 @@ func TestShareMetaWithoutColorsIsIgnored(t *testing.T) {
 }
 
 func TestShareTagsEscapeTheURL(t *testing.T) {
-	useTestShareObjects(t)
 	dir := writeShareSite(t, true)
 	page := getIndex(t, dir, `/exploredata?mls=1.diabetes-3.13&x="><script>alert(1)</script>`)
 	if strings.Contains(page, "<script>alert") {

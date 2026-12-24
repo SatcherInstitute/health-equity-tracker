@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import type { MetricId } from '../config/MetricConfigTypes'
 import {
   formatTimePeriodRange,
@@ -7,7 +5,6 @@ import {
   getDatasetYears,
   getDataYears,
   getOwnTopics,
-  type TopicTimePeriods,
   toSourceManifest,
 } from './SourceManifest'
 
@@ -113,30 +110,4 @@ describe('getOwnTopics', () => {
       TOPICS,
     )
   })
-})
-
-// The cases live in server/testdata/data_years_parity.json, which the Go link
-// description's dataYearsLabel also reads, so both name the same years.
-describe('data years match the link description', () => {
-  const parity = JSON.parse(
-    // Vitest runs from frontend/.
-    readFileSync(resolve('../server/testdata/data_years_parity.json'), 'utf8'),
-  ) as {
-    cases: Array<{
-      name: string
-      dataset: string
-      topics: TopicTimePeriods
-      metric: string
-      label: string
-    }>
-  }
-  for (const tc of parity.cases) {
-    it(tc.name, () => {
-      const range = getDataYears(
-        getOwnTopics({ [tc.dataset]: tc.topics }, tc.dataset),
-        [tc.metric as MetricId],
-      )
-      expect(range ? formatTimePeriodRange(range) : '').toBe(tc.label)
-    })
-  }
 })

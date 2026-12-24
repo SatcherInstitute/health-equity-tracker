@@ -531,7 +531,7 @@ func (s *shareSite) renderTags(r *http.Request) string {
 		if report, ok := s.meta.describeReport(r.URL.Query()); ok {
 			title = report.title()
 			description = report.title() + ". "
-			if credit := report.dataCredit(r.Context()); credit != "" {
+			if credit := report.dataCredit(); credit != "" {
 				description += credit + " "
 			}
 			description += shareReportDescription
