@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 test('Voter Participation Flow', async ({ page }) => {
   await page.goto('/exploredata?mls=1.voter_participation-3.00&group1=All')
@@ -6,10 +6,9 @@ test('Voter Participation Flow', async ({ page }) => {
   await page
     .getByRole('button', { name: 'Check your voter registration' })
     .click()
-  await page
-    .frameLocator('iframe[title="Vote\\.org Registration Checker"]')
-    .getByRole('heading', { name: 'Are You Registered to Vote?' })
-    .click()
+  // Only our modal and its embed: what vote.org serves inside it is theirs,
+  // and an outage swaps in a fallback page.
+  await expect(page.getByTitle('Vote.org Registration Checker')).toBeVisible()
   await page.getByLabel('close dialog').click()
   await page
     .locator('#rate-map')
