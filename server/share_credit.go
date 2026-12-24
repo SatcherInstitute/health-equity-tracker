@@ -6,12 +6,17 @@ import (
 )
 
 // dataSources is the sources of the charts a report shows first: its rate
-// chart's, or each compare column's.
+// chart's, or each compare column's map's, whose places can come from another
+// source than the column's own (a state's counties).
 func (r shareReport) dataSources() []string {
 	if r.compare != nil {
 		var out []string
 		for _, col := range r.compare {
-			out = append(out, col.spec.Source)
+			src := col.spec.Source
+			if col.spec.Map != nil && col.spec.Map.Source != "" {
+				src = col.spec.Map.Source
+			}
+			out = append(out, src)
 		}
 		return out
 	}

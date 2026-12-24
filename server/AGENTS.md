@@ -138,7 +138,9 @@ Images are cached in memory for a day, keyed by their canonical params and the d
 ```bash
 gcloud logging read 'resource.type="cloud_run_revision" resource.labels.service_name="frontend-service" jsonPayload.shareImage.outcome=("chart" OR "fallback")' \
   --project "$PROJECT" --freshness=7d --format='value(jsonPayload.shareImage.outcome)' | sort | uniq -c
-``` To look at a design change:
+```
+
+To look at a design change:
 
 ```bash
 SHARE_IMAGE_OUT=/some/dir go test -run TestWriteShareImageSamples

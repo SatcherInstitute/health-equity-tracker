@@ -13,6 +13,12 @@ func TestDataCredit(t *testing.T) {
 	if got := report.dataCredit(); got != "Data from CDC; CHR." {
 		t.Errorf("credit = %q", got)
 	}
+	// A column credits its map's source when the map's places have their own.
+	jail := shareChartSpec{Source: "BJS", Map: &shareMapSpec{Source: "Vera"}}
+	report = shareReport{compare: []shareCompareColumn{{spec: jail}, {spec: jail}}}
+	if got := report.dataCredit(); got != "Data from Vera." {
+		t.Errorf("credit = %q", got)
+	}
 }
 
 func TestShareTagsCreditTheData(t *testing.T) {

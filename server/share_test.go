@@ -997,7 +997,9 @@ func TestShareImageLogsOneLine(t *testing.T) {
 	var logs bytes.Buffer
 	orig := shareLogOut
 	shareLogOut = &logs
-	t.Cleanup(func() { shareLogOut = orig })
+	origCache := shareImageCache
+	shareImageCache = newByteCache(32*1024*1024, shareImageMaxAge)
+	t.Cleanup(func() { shareLogOut, shareImageCache = orig, origCache })
 	h := shareImageHandler(writeShareSite(t, true))
 
 	for _, target := range []string{
