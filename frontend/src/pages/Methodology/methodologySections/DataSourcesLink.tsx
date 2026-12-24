@@ -1,11 +1,13 @@
 import HetAddressBlock from '../../../styles/HetComponents/HetAddressBlock'
 import HetTerm from '../../../styles/HetComponents/HetTerm'
+import { SOURCES_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 
 export default function DataSourcesLink() {
   return (
     <section id='data-sources'>
       <article>
-        <title>Data Sources - Health Equity Tracker</title>
+        <title>{pageTitle(SOURCES_LINK)}</title>
 
         <div>
           <p>

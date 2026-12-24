@@ -16,6 +16,7 @@ import {
   EXPLORE_DATA_PAGE_LINK,
 } from '../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS, useSearchParams } from '../../utils/urlutils'
+import { pageTitle } from '../pageMeta'
 import DataSourceListing from './DataSourceListing'
 
 // Map of filter id to list of datasets selected by that filter, or empty list
@@ -99,7 +100,7 @@ export default function DataCatalogPage() {
 
   return (
     <>
-      <title>Data Downloads - Health Equity Tracker</title>
+      <title>{pageTitle(DATA_CATALOG_PAGE_LINK)}</title>
       <section
         id='main-content'
         className='max-w-lgplus mx-auto flex w-svw flex-col justify-center px-2 py-16 sm:px-16 md:px-24 lg:px-56'

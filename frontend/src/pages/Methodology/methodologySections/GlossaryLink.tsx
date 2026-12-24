@@ -1,3 +1,5 @@
+import { GLOSSARY_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import GlossaryTerm from '../methodologyComponents/GlossaryTerm'
 import Resources from '../methodologyComponents/Resources'
 import {
@@ -19,7 +21,7 @@ function GlossaryLink() {
   return (
     <section id='health-equity-terms'>
       <article>
-        <title>Glossary - Health Equity Tracker</title>
+        <title>{pageTitle(GLOSSARY_LINK)}</title>
 
         <GlossaryTerm definitionItems={termDefinitions} />
 

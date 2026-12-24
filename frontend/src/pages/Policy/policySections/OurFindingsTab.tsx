@@ -1,6 +1,8 @@
 import HetLazyLoader from '../../../styles/HetComponents/HetLazyLoader'
 import { HetOverline } from '../../../styles/HetComponents/HetOverline'
 import HetTextArrowLink from '../../../styles/HetComponents/HetTextArrowLink'
+import { OUR_FINDINGS_TAB } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import {
   homicideFacts,
   suicideFacts,
@@ -11,7 +13,7 @@ import {
 export default function OurFindingsTab() {
   return (
     <>
-      <title>Addressing Inequities - Health Equity Tracker</title>
+      <title>{pageTitle(OUR_FINDINGS_TAB)}</title>
       <section id='ga-youth-fatalities'>
         <div className='mb-0'>
           <h1 className='sr-only'>Our Findings</h1>

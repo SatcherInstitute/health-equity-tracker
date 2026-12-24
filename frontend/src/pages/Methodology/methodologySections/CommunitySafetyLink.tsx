@@ -5,8 +5,12 @@ import { COMMUNITY_SAFETY_DROPDOWNIDS } from '../../../data/config/MetricConfigC
 import HetNotice from '../../../styles/HetComponents/HetNotice'
 import HetTerm from '../../../styles/HetComponents/HetTerm'
 import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemographics'
-import { DATA_CATALOG_PAGE_LINK } from '../../../utils/internalRoutes'
+import {
+  COMMUNITY_SAFETY_LINK,
+  DATA_CATALOG_PAGE_LINK,
+} from '../../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS } from '../../../utils/urlutils'
+import { pageTitle } from '../../pageMeta'
 import KeyTermsTopicsAccordion from '../methodologyComponents/KeyTermsTopicsAccordion'
 import StripedTable from '../methodologyComponents/StripedTable'
 import { buildTopicsString } from './linkUtils'
@@ -29,7 +33,7 @@ const CommunitySafetyLink = () => {
   return (
     <section id='community-safety'>
       <article>
-        <title>Community Safety - Health Equity Tracker</title>
+        <title>{pageTitle(COMMUNITY_SAFETY_LINK)}</title>
 
         <StripedTable
           id='categories-table'

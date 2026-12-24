@@ -1,3 +1,6 @@
+import { TERMS_OF_USE_PAGE_LINK } from '../../utils/internalRoutes'
+import { pageTitle } from '../pageMeta'
+
 interface TermsContent {
   title: string
   paragraphs: React.ReactNode | string
@@ -74,7 +77,7 @@ const termsOfUseContent: TermsContent[] = [
 export default function TermsOfUsePage() {
   return (
     <>
-      <title>Terms of Use - Health Equity Tracker</title>
+      <title>{pageTitle(TERMS_OF_USE_PAGE_LINK)}</title>
 
       <section
         id='main-content'

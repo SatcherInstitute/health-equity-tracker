@@ -6,6 +6,8 @@ import SchoolRounded from '@mui/icons-material/SchoolRounded'
 import HetHighlightSpan from '../../../styles/HetComponents/HetHighlightSpan'
 import { HetOverline } from '../../../styles/HetComponents/HetOverline'
 import HetTerm from '../../../styles/HetComponents/HetTerm'
+import { CURRENT_EFFORTS_TAB } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import ResourceSection from '../policyComponents/ResourceSection'
 import {
   communityResources,
@@ -18,7 +20,7 @@ import {
 export default function CurrentEffortsTab() {
   return (
     <>
-      <title>Current Efforts - Health Equity Tracker</title>
+      <title>{pageTitle(CURRENT_EFFORTS_TAB)}</title>
 
       <p className='my-2'>
         We identify and analyze current intervention policies in Atlanta,

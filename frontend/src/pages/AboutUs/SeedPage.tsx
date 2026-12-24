@@ -1,10 +1,12 @@
 import SeedLogo from '../../assets/icons/seedling-256w.webp'
+import { ABOUT_SEED_LINK } from '../../utils/internalRoutes'
+import { pageTitle } from '../pageMeta'
 import GoalListItem from './GoalListItem'
 
 export default function SeedPage() {
   return (
     <>
-      <title>About the SEED Program - Health Equity Tracker</title>
+      <title>{pageTitle(ABOUT_SEED_LINK)}</title>
       <section className='max-w-lgplus mx-auto flex w-svw flex-col justify-center px-8 py-16'>
         <header>
           <img src={SeedLogo} alt='SEED logo' className='mx-auto max-h-24' />

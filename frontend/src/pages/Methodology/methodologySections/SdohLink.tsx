@@ -12,8 +12,10 @@ import { urlMap } from '../../../utils/externalUrls'
 import {
   AGE_ADJUSTMENT_LINK,
   DATA_CATALOG_PAGE_LINK,
+  SDOH_LINK,
 } from '../../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS } from '../../../utils/urlutils'
+import { pageTitle } from '../../pageMeta'
 import AhrMetrics from '../methodologyComponents/AhrMetrics'
 import KeyTermsTopicsAccordion from '../methodologyComponents/KeyTermsTopicsAccordion'
 import NoteBrfss from '../methodologyComponents/NoteBrfss'
@@ -56,7 +58,7 @@ function SdohLink() {
   return (
     <section id='sdoh'>
       <article>
-        <title>Social Determinants of Health - Health Equity Tracker</title>
+        <title>{pageTitle(SDOH_LINK)}</title>
 
         <StripedTable
           id='categories-table'

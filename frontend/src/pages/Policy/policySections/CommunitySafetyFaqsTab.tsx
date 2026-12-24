@@ -1,10 +1,12 @@
 import HetAccordion from '../../../styles/HetComponents/HetAccordion'
+import { FAQS_TAB } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import { communitySafetyFaqs } from '../policyContent/CommunitySafetyFaqsContent'
 
 export default function CommunitySafetyFaqsTab() {
   return (
     <>
-      <title>FAQs - Health Equity Tracker</title>
+      <title>{pageTitle(FAQS_TAB)}</title>
 
       <HetAccordion
         accordionData={communitySafetyFaqs}

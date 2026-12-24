@@ -6,8 +6,10 @@ import {
   AGE_ADJUST_COVID_DEATHS_US_SETTING,
   AGE_ADJUST_COVID_HOSP_US_SETTING,
   AGE_ADJUST_HIV_DEATHS_US_SETTING,
+  AGE_ADJUSTMENT_LINK,
   EXPLORE_DATA_PAGE_LINK,
 } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import FormulaFormat from '../methodologyComponents/FormulaFormat'
 import KeyTermsAccordion from '../methodologyComponents/KeyTermsAccordion'
 import Resources from '../methodologyComponents/Resources'
@@ -54,7 +56,7 @@ const AgeAdjustmentLink = () => {
   return (
     <>
       <section id='age-adjusted-ratios'>
-        <title>Age-Adjustment - Health Equity Tracker</title>
+        <title>{pageTitle(AGE_ADJUSTMENT_LINK)}</title>
         <article className='pb-6'>
           <div className='font-sans-text text-alt-black text-small text-left'>
             <HetNotice>

@@ -2,13 +2,15 @@ import { dataSourceMetadataMap } from '../../../data/config/MetadataMap'
 import { COMMUNITY_SAFETY_DROPDOWNIDS } from '../../../data/config/MetricConfigCommunitySafety'
 import { HetOverline } from '../../../styles/HetComponents/HetOverline'
 import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemographics'
+import { DATA_COLLECTION_TAB } from '../../../utils/internalRoutes'
 import StripedTable from '../../Methodology/methodologyComponents/StripedTable'
+import { pageTitle } from '../../pageMeta'
 import { gvDefinitions } from '../policyContent/DataCollectionContent'
 
 export default function DataCollectionTab() {
   return (
     <>
-      <title>Data Collection - Health Equity Tracker</title>
+      <title>{pageTitle(DATA_COLLECTION_TAB)}</title>
       <section id='source-profile'>
         <article className='group border-methodology-green bg-alt-white shadow-raised-tighter mt-8 mb-8 rounded-md border border-solid p-4'>
           <HetOverline className='my-0' text='Source Profile' />

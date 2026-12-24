@@ -3,7 +3,8 @@ import HetLazyLoader from '../../styles/HetComponents/HetLazyLoader'
 import HetSocialIconLinks from '../../styles/HetComponents/HetSocialIconLinks'
 import HetTextArrowLink from '../../styles/HetComponents/HetTextArrowLink'
 import { urlMap } from '../../utils/externalUrls'
-import { ABOUT_SEED_LINK } from '../../utils/internalRoutes'
+import { ABOUT_SEED_LINK, ABOUT_US_PAGE_LINK } from '../../utils/internalRoutes'
+import { pageTitle } from '../pageMeta'
 import GoalListItem from './GoalListItem'
 import {
   GOOGLE_FELLOWS,
@@ -18,7 +19,7 @@ import {
 export default function AboutUsPage() {
   return (
     <>
-      <title>About Us - Health Equity Tracker</title>
+      <title>{pageTitle(ABOUT_US_PAGE_LINK)}</title>
       <section className='max-w-lgplus mx-auto flex w-svw flex-col justify-center px-8 py-16'>
         <header>
           <h1

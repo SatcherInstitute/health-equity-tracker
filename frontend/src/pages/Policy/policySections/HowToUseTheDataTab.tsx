@@ -1,10 +1,12 @@
 import { HetOverline } from '../../../styles/HetComponents/HetOverline'
+import { HOW_TO_USE_THE_DATA_TAB } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import { dataVisuals } from '../policyContent/HowToUseTheDataContent'
 
 export default function HowToUseTheDataTab() {
   return (
     <div className='mx-0 w-full max-w-svw px-0'>
-      <title>How To Use The Data - Health Equity Tracker</title>
+      <title>{pageTitle(HOW_TO_USE_THE_DATA_TAB)}</title>
       <section
         id='het-data-visualizations'
         className='mx-0 w-fit max-w-svw px-0'

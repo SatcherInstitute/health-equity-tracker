@@ -5,8 +5,12 @@ import { CDC_CANCER_CATEGORY_DROPDOWNIDS } from '../../../data/config/MetricConf
 import { CANCER_SCREENING_CATEGORY_DROPDOWNIDS } from '../../../data/config/MetricConfigPhrmaBrfss'
 import HetNotice from '../../../styles/HetComponents/HetNotice'
 import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemographics'
-import { DATA_CATALOG_PAGE_LINK } from '../../../utils/internalRoutes'
+import {
+  CANCER_LINK,
+  DATA_CATALOG_PAGE_LINK,
+} from '../../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS } from '../../../utils/urlutils'
+import { pageTitle } from '../../pageMeta'
 import KeyTermsTopicsAccordion from '../methodologyComponents/KeyTermsTopicsAccordion'
 import Resources from '../methodologyComponents/Resources'
 import StripedTable from '../methodologyComponents/StripedTable'
@@ -34,7 +38,7 @@ function CancerLink() {
   return (
     <section id='cancer'>
       <article>
-        <title>Cancer and Cancer Screenings - Health Equity Tracker</title>
+        <title>{pageTitle(CANCER_LINK)}</title>
 
         <StripedTable
           id='categories-table'

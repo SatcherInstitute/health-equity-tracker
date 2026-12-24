@@ -1,14 +1,16 @@
 import type { DropdownVarId } from '../../../data/config/DropDownIds'
 import { METRIC_CONFIG } from '../../../data/config/MetricConfig'
 import type { DataTypeConfig } from '../../../data/config/MetricConfigTypes'
+import { TOPIC_DEFINITIONS_LINK } from '../../../utils/internalRoutes'
 import { CATEGORIES_LIST } from '../../../utils/MadLibs'
 import { slugify } from '../../../utils/urlutils'
+import { pageTitle } from '../../pageMeta'
 
 export default function TopicDefinitionsLink() {
   return (
     <section id='topic-definitions'>
       <article>
-        <title>Topic Definitions - Health Equity Tracker</title>
+        <title>{pageTitle(TOPIC_DEFINITIONS_LINK)}</title>
 
         {CATEGORIES_LIST.map((category) => {
           const categoryConfigs = category.options.flatMap(

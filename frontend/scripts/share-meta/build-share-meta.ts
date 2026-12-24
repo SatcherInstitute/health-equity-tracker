@@ -78,6 +78,7 @@ import {
 } from '../../src/data/utils/cityRegions'
 import { getExclusionList } from '../../src/data/utils/datasetutils'
 import { Fips } from '../../src/data/utils/Fips'
+import { PAGE_META } from '../../src/pages/pageMeta'
 import { FIPS_MAP } from '../../src/data/utils/FipsData'
 import { getDefaultDemographic } from '../../src/reports/defaultDemographic'
 import { getAllDemographicOptions } from '../../src/reports/reportUtils'
@@ -604,6 +605,8 @@ writeFileSync(
     defaultDemographic: getDefaultDemographic(),
     // The site's design tokens, which the card draws in.
     colors,
+    // Every other shareable page's name and description, by path.
+    pages: PAGE_META,
   }),
 )
 const geoFiles = await writeShareGeo(geoDir, geoOutDir)

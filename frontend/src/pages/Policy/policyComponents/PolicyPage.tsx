@@ -2,6 +2,8 @@ import { Outlet, useLocation, useMatch } from 'react-router'
 import HetOnThisPageMenu from '../../../styles/HetComponents/HetOnThisPageMenu'
 import { HetOverline } from '../../../styles/HetComponents/HetOverline'
 import { useResponsiveWidth } from '../../../utils/hooks/useResponsiveWidth'
+import { POLICY_PAGE_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import { policyRouteConfigs } from '../policyContent/policyRouteConfigs'
 import PolicyCardMenu from './PolicyCardMenu'
 import PolicyCardMenuMobile from './PolicyCardMenuMobile'
@@ -17,7 +19,7 @@ export default function PolicyPage() {
 
   return (
     <>
-      <title>Policy Context - Health Equity Tracker</title>
+      <title>{pageTitle(POLICY_PAGE_LINK)}</title>
 
       <section
         ref={ref}

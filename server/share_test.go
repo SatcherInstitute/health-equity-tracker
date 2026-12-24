@@ -52,6 +52,7 @@ const testShareMeta = `{
       "demographics": {"national": ["race_and_ethnicity", "age", "sex"], "state": ["race_and_ethnicity", "age", "sex"], "county": ["race_and_ethnicity"]}}
   },
   "places": {"00": "the United States", "13": "Georgia", "06": "California", "13121": "Fulton County, Georgia"},
+  "pages": {"/methodology": {"title": "Methodology", "description": "How the tracker works."}, "/methodology/glossary": {"title": "Glossary", "description": "Definitions of terms."}},
   "childPlaces": {"00": "states/territories", "13": "counties", "06": "counties"},
   "cityRegions": {"atl": {"stateFips": "13", "counties": ["13121"], "label": "1-county Test Region"}},
   "mapExtremesCount": 1,
@@ -361,7 +362,7 @@ func TestShareTagsDefaultCard(t *testing.T) {
 
 	for _, target := range []string{
 		"/",
-		"/methodology",
+		"/aboutus",                            // a page with no entry of its own
 		"/exploredata",                        // no topic chosen yet
 		"/exploredata?mls=1.default-3.00",     // the empty madlib
 		"/exploredata?mls=1.not_a_topic-3.13", // unknown topic

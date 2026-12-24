@@ -1,3 +1,5 @@
+import { FULL_FAQS_LINK } from '../../utils/internalRoutes'
+import { pageTitle } from '../pageMeta'
 import FaqGroup from './FaqGroup'
 import {
   dataFaqGroup,
@@ -8,7 +10,7 @@ import {
 export default function FaqsPage() {
   return (
     <>
-      <title>Frequently Asked Questions - Health Equity Tracker</title>
+      <title>{pageTitle(FULL_FAQS_LINK)}</title>
 
       <section
         id='main-content'
