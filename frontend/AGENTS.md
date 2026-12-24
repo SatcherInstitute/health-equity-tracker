@@ -276,4 +276,5 @@ Flag params are **stripped from the URL** once read, because `setMadLibWithParam
 | Geography topojson source + split script | `scripts/geo/` |
 | Generated geography files | `src/assets/geo/` (gitignored, except `place-index.json`) |
 | What the Go server's link previews read from the app: names, chart routing, exclusions, default demographic, color tokens and map scales (written to `build/share-meta.json` after `vite build`; see `server/AGENTS.md` → Link previews). The map previews' shapes, projected by the app's map code into `build/share-geo/`. | `scripts/share-meta/build-share-meta.ts`, `scripts/share-meta/shareGeo.ts` |
+| Each shareable page's name and one-line description: its browser title (`pageTitle`) and its link preview (written into `share-meta.json`). Add an entry for a new page. | `src/pages/pageMeta.ts` |
 | Committed place index + refresh script | `src/assets/geo/place-index.json`, `scripts/geo/build-place-index.ts` (`npm run places:refresh`) |
