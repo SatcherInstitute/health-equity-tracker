@@ -6,8 +6,12 @@ import { BEHAVIORAL_HEALTH_CATEGORY_DROPDOWNIDS } from '../../../data/config/Met
 import LifelineAlert from '../../../reports/ui/LifelineAlert'
 import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemographics'
 import { urlMap } from '../../../utils/externalUrls'
-import { DATA_CATALOG_PAGE_LINK } from '../../../utils/internalRoutes'
+import {
+  BEHAVIORAL_HEALTH_LINK,
+  DATA_CATALOG_PAGE_LINK,
+} from '../../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS } from '../../../utils/urlutils'
+import { pageTitle } from '../../pageMeta'
 import AhrMetrics from '../methodologyComponents/AhrMetrics'
 import KeyTermsTopicsAccordion from '../methodologyComponents/KeyTermsTopicsAccordion'
 import NoteBrfss from '../methodologyComponents/NoteBrfss'
@@ -37,7 +41,7 @@ export const behavioralHealthTopicsString = buildTopicsString(
 export default function BehavioralHealthLink() {
   return (
     <section id='behavioral-health'>
-      <title>Behavioral Health - Health Equity Tracker</title>
+      <title>{pageTitle(BEHAVIORAL_HEALTH_LINK)}</title>
       <article>
         <StripedTable
           id='categories-table'

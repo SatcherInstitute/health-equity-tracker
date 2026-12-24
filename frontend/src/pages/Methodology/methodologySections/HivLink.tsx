@@ -4,8 +4,9 @@ import { METRIC_CONFIG } from '../../../data/config/MetricConfig'
 import { HIV_CATEGORY_DROPDOWNIDS } from '../../../data/config/MetricConfigHivCategory'
 import HetNotice from '../../../styles/HetComponents/HetNotice'
 import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemographics'
-import { DATA_CATALOG_PAGE_LINK } from '../../../utils/internalRoutes'
+import { DATA_CATALOG_PAGE_LINK, HIV_LINK } from '../../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS } from '../../../utils/urlutils'
+import { pageTitle } from '../../pageMeta'
 import FormulaFormat from '../methodologyComponents/FormulaFormat'
 import KeyTermsTopicsAccordion from '../methodologyComponents/KeyTermsTopicsAccordion'
 import Resources from '../methodologyComponents/Resources'
@@ -32,7 +33,7 @@ const HivLink = () => {
   return (
     <section id='hiv'>
       <article>
-        <title>HIV - Health Equity Tracker</title>
+        <title>{pageTitle(HIV_LINK)}</title>
 
         <StripedTable
           id='categories-table'

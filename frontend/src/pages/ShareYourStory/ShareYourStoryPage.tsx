@@ -1,5 +1,7 @@
 import HetButtonSecondary from '../../styles/HetComponents/HetButtonSecondary'
 import { useIsBreakpointAndUp } from '../../utils/hooks/useIsBreakpointAndUp'
+import { SHARE_YOUR_STORY_PATH } from '../../utils/internalRoutes'
+import { pageTitle } from '../pageMeta'
 import CardLeftNumber from './CardLeftNumber'
 import { submissionGuidelines } from './ShareYourStoryContent'
 
@@ -7,7 +9,7 @@ export default function ShareYourStory() {
   const isMdAndUp = useIsBreakpointAndUp('md')
   return (
     <>
-      <title>Share Your Story - Health Equity Tracker</title>
+      <title>{pageTitle(`/${SHARE_YOUR_STORY_PATH}`)}</title>
 
       <section
         id='main-content'

@@ -1,5 +1,7 @@
 import { Outlet, useLocation, useMatch } from 'react-router'
 import HetOnThisPageMenu from '../../../styles/HetComponents/HetOnThisPageMenu'
+import { METHODOLOGY_PAGE_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import { methodologyRouteConfigs } from '../methodologyContent/methodologyRouteConfigs'
 import MethodologyCardMenu from './MethodologyCardMenu'
 import MethodologyCardMenuMobile from './MethodologyCardMenuMobile'
@@ -14,7 +16,7 @@ export default function MethodologyPage() {
 
   return (
     <>
-      <title>Methodology - Health Equity Tracker</title>
+      <title>{pageTitle(METHODOLOGY_PAGE_LINK)}</title>
 
       <section
         className='flex w-full max-w-full justify-center text-left'

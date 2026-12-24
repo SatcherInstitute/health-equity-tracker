@@ -2,6 +2,8 @@ import { HetOverline } from '../../../styles/HetComponents/HetOverline'
 import HetQuoteLink from '../../../styles/HetComponents/HetQuoteLink'
 import { urlMap } from '../../../utils/externalUrls'
 import { useIsBreakpointAndUp } from '../../../utils/hooks/useIsBreakpointAndUp'
+import { CRISIS_OVERVIEW_TAB } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import FactCard from '../policyComponents/FactCard'
 import {
   gvaFacts,
@@ -13,7 +15,7 @@ export default function CrisisOverviewTab() {
 
   return (
     <>
-      <title>Crisis Overview - Health Equity Tracker</title>
+      <title>{pageTitle(CRISIS_OVERVIEW_TAB)}</title>
 
       <div className='flex flex-col gap-2'>
         <section id='introduction'>

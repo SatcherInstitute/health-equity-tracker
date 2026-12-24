@@ -1,6 +1,8 @@
 import HetNotice from '../../../styles/HetComponents/HetNotice'
 import HetTerm from '../../../styles/HetComponents/HetTerm'
 import { urlMap } from '../../../utils/externalUrls'
+import { RACES_AND_ETHNICITIES_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import {
   ethnicityDefinitions,
   moreNonStandardDefinitions,
@@ -12,7 +14,7 @@ export default function RacesAndEthnicitiesLink() {
   return (
     <section id='races-and-ethnicities'>
       <article>
-        <title>Races and Ethnicities - Health Equity Tracker</title>
+        <title>{pageTitle(RACES_AND_ETHNICITIES_LINK)}</title>
 
         <h2 className='text-title mt-12 font-medium' id='data-gaps'>
           Addressing Data Gaps Stemming from Structural Inequities

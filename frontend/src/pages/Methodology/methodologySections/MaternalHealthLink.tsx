@@ -8,9 +8,11 @@ import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemograp
 import { urlMap } from '../../../utils/externalUrls'
 import {
   DATA_CATALOG_PAGE_LINK,
+  MATERNAL_HEALTH_LINK,
   METRICS_LINK,
 } from '../../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS } from '../../../utils/urlutils'
+import { pageTitle } from '../../pageMeta'
 import KeyTermsTopicsAccordion from '../methodologyComponents/KeyTermsTopicsAccordion'
 import StripedTable from '../methodologyComponents/StripedTable'
 import { buildTopicsString } from './linkUtils'
@@ -38,7 +40,7 @@ const MaternalHealthLink = () => {
   return (
     <section id='maternal-health'>
       <article>
-        <title>Maternal and Infant Health - Health Equity Tracker</title>
+        <title>{pageTitle(MATERNAL_HEALTH_LINK)}</title>
 
         <StripedTable
           id='categories-table'

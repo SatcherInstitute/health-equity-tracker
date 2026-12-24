@@ -1,10 +1,12 @@
 import Card from '@mui/material/Card'
 import { CITATION_APA } from '../../../cards/ui/SourcesHelpers'
+import { RECOMMENDED_CITATION_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 
 export default function RecommendedCitationLink() {
   return (
     <>
-      <title>Recommended Citation - Health Equity Tracker</title>
+      <title>{pageTitle(RECOMMENDED_CITATION_LINK)}</title>
       <article id='recommended-citation'>
         <p>
           The Health Equity Tracker is a testament to Morehouse School of

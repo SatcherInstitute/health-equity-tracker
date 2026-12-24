@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { HetOverline } from '../../styles/HetComponents/HetOverline'
 import { HetTermRaised } from '../../styles/HetComponents/HetTermRaised'
+import { WHAT_IS_HEALTH_EQUITY_PAGE_LINK } from '../../utils/internalRoutes'
+import { pageTitle } from '../pageMeta'
 import WIHECardMenu from './wiheComponents/WIHECardMenu'
 import ExternalResourcesTab from './wiheSections/ExternalResourcesTab'
 import FaqSection from './wiheSections/FaqSection'
@@ -15,7 +17,7 @@ export default function WhatIsHealthEquityPage() {
 
   return (
     <>
-      <title>What is Health Equity? - Health Equity Tracker</title>
+      <title>{pageTitle(WHAT_IS_HEALTH_EQUITY_PAGE_LINK)}</title>
 
       <section
         id='main-content'

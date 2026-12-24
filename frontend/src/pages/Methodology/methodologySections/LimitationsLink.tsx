@@ -1,3 +1,5 @@
+import { LIMITATIONS_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 // TODO: Refactor the missingDataBlurbs to be structured data, then use both here and conditionally on the ExploreData pages. Use the endnote citation concept from the description fields on METRIC_CONFIG to handle any embedded links. See GitHub #2866
 
 import type { DropdownVarId } from '../../../data/config/DropDownIds'
@@ -10,7 +12,7 @@ export default function LimitationsLink() {
   return (
     <section id='limitations'>
       <article>
-        <title>Limitations and Missing Data - Health Equity Tracker</title>
+        <title>{pageTitle(LIMITATIONS_LINK)}</title>
 
         <h2 className='text-title mt-12 font-medium'>Limitations</h2>
         <p>While we strive for accuracy, some of the limitations include:</p>

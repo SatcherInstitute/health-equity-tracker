@@ -1,8 +1,10 @@
+import { AI_INSIGHTS_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 export default function AiInsightsLink() {
   return (
     <section id='ai-insights'>
       <article>
-        <title>AI-Generated Insights - Health Equity Tracker</title>
+        <title>{pageTitle(AI_INSIGHTS_LINK)}</title>
 
         <h2 className='text-title mt-12 font-medium'>AI-Generated Insights</h2>
         <p>

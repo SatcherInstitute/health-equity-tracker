@@ -1,8 +1,11 @@
+import { METHODOLOGY_PAGE_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
+
 const MethodologyHomeLink = () => {
   return (
     <section>
       <article>
-        <title>Methodology - Health Equity Tracker</title>
+        <title>{pageTitle(METHODOLOGY_PAGE_LINK)}</title>
 
         <div>
           <p>

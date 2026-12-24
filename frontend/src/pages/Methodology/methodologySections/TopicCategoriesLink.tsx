@@ -1,4 +1,6 @@
 import { dataSourceMetadataMap } from '../../../data/config/MetadataMap'
+import { TOPIC_CATEGORIES_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import StripedTable from '../methodologyComponents/StripedTable'
 import { behavioralHealthTopicsString } from './BehavioralHealthLink'
 import { cancerTopicsString } from './CancerLink'
@@ -16,7 +18,7 @@ export default function TopicCategoriesLink() {
   return (
     <section id='categories'>
       <article>
-        <title>Topics by Category - Health Equity Tracker</title>
+        <title>{pageTitle(TOPIC_CATEGORIES_LINK)}</title>
 
         <p>
           The Health Equity Tracker (HET) was initially conceived in 2020 as a

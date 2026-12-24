@@ -1,5 +1,7 @@
 import HetNotice from '../../../styles/HetComponents/HetNotice'
 import HetTerm from '../../../styles/HetComponents/HetTerm'
+import { METRICS_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import FormulaFormat from '../methodologyComponents/FormulaFormat'
 import ConditionVariable from '../methodologyContent/ConditionVariable'
 import { metricDefinitions } from '../methodologyContent/MetricsDefinitions'
@@ -40,7 +42,7 @@ export default function MetricsLink() {
   return (
     <section id='metrics'>
       <article>
-        <title>Metrics - Health Equity Tracker</title>
+        <title>{pageTitle(METRICS_LINK)}</title>
 
         <ConditionVariable definitions={firstHalfDefinitions} />
 

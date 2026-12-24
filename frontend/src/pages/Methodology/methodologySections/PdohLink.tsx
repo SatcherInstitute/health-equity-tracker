@@ -8,8 +8,12 @@ import { PDOH_CATEGORY_DROPDOWNIDS } from '../../../data/config/MetricConfigPDOH
 import { flag } from '../../../featureFlags'
 import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemographics'
 import { urlMap } from '../../../utils/externalUrls'
-import { DATA_CATALOG_PAGE_LINK } from '../../../utils/internalRoutes'
+import {
+  DATA_CATALOG_PAGE_LINK,
+  PDOH_LINK,
+} from '../../../utils/internalRoutes'
 import { DATA_SOURCE_PRE_FILTERS } from '../../../utils/urlutils'
+import { pageTitle } from '../../pageMeta'
 import KeyTermsTopicsAccordion from '../methodologyComponents/KeyTermsTopicsAccordion'
 import Resources from '../methodologyComponents/Resources'
 import StripedTable from '../methodologyComponents/StripedTable'
@@ -40,7 +44,7 @@ const PdohLink = () => {
   return (
     <section id='pdoh'>
       <article>
-        <title>Political Determinants of Health - Health Equity Tracker</title>
+        <title>{pageTitle(PDOH_LINK)}</title>
 
         <StripedTable
           id='categories-table'

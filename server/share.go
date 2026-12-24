@@ -88,6 +88,8 @@ type shareMeta struct {
 		Demographics map[string][]string `json:"demographics"`
 	} `json:"dataTypes"`
 	Places map[string]string `json:"places"`
+	// Every other shareable page, by path (PAGE_META).
+	Pages map[string]sharePage `json:"pages"`
 	// What a national, state or territory map calls its places, e.g.
 	// "counties" (getPluralChildFipsTypeDisplayName).
 	ChildPlaces map[string]string `json:"childPlaces"`
@@ -544,6 +546,12 @@ func (s *shareSite) renderTags(r *http.Request) string {
 			}
 			imageSized = true
 		}
+	} else if path, pg, ok := s.meta.page(r.URL.Path); ok {
+		title = pg.Title
+		description = pg.Description
+		image = origin + shareImagePath + "?" + url.Values{"page": {path}, "v": {shareImageVersion}}.Encode()
+		imageAlt = "Health Equity Tracker: " + pg.Title
+		imageSized = true
 	}
 
 	pageURL := origin + r.URL.EscapedPath()

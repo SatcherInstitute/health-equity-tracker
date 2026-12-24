@@ -888,7 +888,9 @@ func shareImageHandler(staticDir string) http.HandlerFunc {
 		var report shareReport
 		ok := false
 		if err == nil {
-			report, ok = site.meta.describeReport(r.URL.Query())
+			if report, ok = site.meta.describePage(r.URL.Query()); !ok {
+				report, ok = site.meta.describeReport(r.URL.Query())
+			}
 		}
 		if !ok {
 			fallback := "/img/graphics/het-share.png"

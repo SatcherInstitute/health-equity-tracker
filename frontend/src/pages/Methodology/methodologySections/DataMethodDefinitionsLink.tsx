@@ -1,5 +1,7 @@
 import type { DatasetId } from '../../../data/config/DatasetMetadata'
 import { useDatasetYears } from '../../../data/react/useDatasetYears'
+import { DATA_METHOD_DEFINITIONS_LINK } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 
 const ACS_DATASET_ID: DatasetId =
   'acs_population-race_and_ethnicity_national_current'
@@ -13,7 +15,7 @@ export default function DataMethodDefinitionsLink() {
   return (
     <section id='data-methods'>
       <article>
-        <title>Data Methods - Health Equity Tracker</title>
+        <title>{pageTitle(DATA_METHOD_DEFINITIONS_LINK)}</title>
 
         <h2 className='text-title mt-12 font-medium'>Population</h2>
         <p>

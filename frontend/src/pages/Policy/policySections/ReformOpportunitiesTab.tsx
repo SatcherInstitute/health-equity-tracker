@@ -4,6 +4,8 @@ import HetQuoteLink from '../../../styles/HetComponents/HetQuoteLink'
 import HetTextArrowLink from '../../../styles/HetComponents/HetTextArrowLink'
 import { urlMap } from '../../../utils/externalUrls'
 import { useIsBreakpointAndUp } from '../../../utils/hooks/useIsBreakpointAndUp'
+import { REFORM_OPPORTUNITIES_TAB } from '../../../utils/internalRoutes'
+import { pageTitle } from '../../pageMeta'
 import CardLeftIcon from '../policyComponents/CardLeftIcon'
 import {
   effortsAndInsights,
@@ -14,7 +16,7 @@ export default function ReformOpportunitiesTab() {
   const isMdAndUp = useIsBreakpointAndUp('md')
   return (
     <>
-      <title>Reform Opportunities - Health Equity Tracker</title>
+      <title>{pageTitle(REFORM_OPPORTUNITIES_TAB)}</title>
       <p>
         Our data points to several reform opportunities, particularly in
         enhancing community-based interventions, improving data collection on
