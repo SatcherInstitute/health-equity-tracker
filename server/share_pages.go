@@ -10,6 +10,8 @@ import (
 // (frontend/src/pages/pageMeta.ts) by way of share-meta.json, and its image
 // is the headline card with the name over the description.
 
+const maxSharePagePath = 256
+
 // sharePage is one page's name and one-line description.
 type sharePage struct {
 	Title       string `json:"title"`
@@ -20,7 +22,8 @@ type sharePage struct {
 // path's own entry, or its nearest listed parent's, so a methodology or
 // policy section shares its page's preview.
 func (m *shareMeta) page(path string) (string, sharePage, bool) {
-	if m == nil {
+	// No listed page is anywhere near this long; a longer path is no page's.
+	if m == nil || len(path) > maxSharePagePath {
 		return "", sharePage{}, false
 	}
 	for p := strings.TrimRight(path, "/"); p != ""; p = p[:strings.LastIndex(p, "/")] {

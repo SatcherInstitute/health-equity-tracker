@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,10 @@ func TestSharePageTags(t *testing.T) {
 		if got := metaContent(t, page, "og:image"); !bytes.Contains([]byte(got), []byte(shareImagePath+"?"+tc.image)) {
 			t.Errorf("%s: og:image %q", tc.path, got)
 		}
+	}
+	// So does an overlong one, without walking its parents.
+	if got := metaContent(t, getIndex(t, dir, "/methodology"+strings.Repeat("/x", 200)), "og:image"); got != "https://healthequitytracker.org/img/graphics/het-share.png" {
+		t.Errorf("overlong route og:image %q", got)
 	}
 	// An unknown route keeps the site's card.
 	if got := metaContent(t, getIndex(t, dir, "/nowhere/else"), "og:image"); got != "https://healthequitytracker.org/img/graphics/het-share.png" {
