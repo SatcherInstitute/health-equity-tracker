@@ -991,3 +991,38 @@ func TestWriteLiveShareImages(t *testing.T) {
 		}
 	}
 }
+
+func TestShareImageLogsOneLine(t *testing.T) {
+	useTestShareObjects(t)
+	var logs bytes.Buffer
+	orig := shareLogOut
+	shareLogOut = &logs
+	origCache := shareImageCache
+	shareImageCache = newByteCache(32*1024*1024, shareImageMaxAge)
+	t.Cleanup(func() { shareLogOut, shareImageCache = orig, origCache })
+	h := shareImageHandler(writeShareSite(t, true))
+
+	for _, target := range []string{
+		"?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=rate-map", // no map shapes here: the bar chart
+		"?mls=1.hiv-3.00&dt1=hiv_diagnoses&card=rate-map", // the same image, from the cache
+		"?mls=1.not_a_topic-3.13",                         // no report: the default image
+	} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, shareImagePath+target, nil))
+	}
+	var got []shareImageEvent
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var entry struct {
+			Severity   string          `json:"severity"`
+			ShareImage shareImageEvent `json:"shareImage"`
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil || entry.Severity != "INFO" {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		got = append(got, entry.ShareImage)
+	}
+	if len(got) != 3 ||
+		got[0].Outcome != shareImageChart || got[0].Card != shareCardMap || got[0].Kind != "bars" || got[0].Cached ||
+		!got[1].Cached || got[2].Outcome != shareImageRedirect {
+		t.Errorf("events = %+v", got)
+	}
+}

@@ -38,7 +38,7 @@ const (
 	usaFips           = "00"
 	// Bump when the image design changes, so platforms that cache a card by
 	// its image URL fetch the new one.
-	shareImageVersion = "13"
+	shareImageVersion = "14"
 	// The card params naming cards with share images of their own (#5465).
 	shareCardTrends      = "rates-over-time"
 	shareCardShares      = "population-vs-distribution"
@@ -530,7 +530,11 @@ func (s *shareSite) renderTags(r *http.Request) string {
 	if r.URL.Path == exploreDataPath {
 		if report, ok := s.meta.describeReport(r.URL.Query()); ok {
 			title = report.title()
-			description = report.title() + ". " + shareReportDescription
+			description = report.title() + ". "
+			if credit := report.dataCredit(); credit != "" {
+				description += credit + " "
+			}
+			description += shareReportDescription
 			q := report.params
 			q.Set("v", shareImageVersion)
 			image = origin + shareImagePath + "?" + q.Encode()
@@ -570,8 +574,8 @@ func (s *shareSite) renderTags(r *http.Request) string {
 	return b.String()
 }
 
-const shareReportDescription = "Free, open data on health equity across the United States " +
-	"from the Satcher Health Leadership Institute at Morehouse School of Medicine."
+// The description's closing line, after the report's title and data credit.
+const shareReportDescription = "Free, open data from the Health Equity Tracker."
 
 // serveIndex writes index.html with this request's share tags filled in. A
 // build whose index.html has no markers is served as built.
