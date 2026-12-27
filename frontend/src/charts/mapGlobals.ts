@@ -74,7 +74,7 @@ export const womenHigherIsWorseMapConfig: MapConfig = {
 export const menHigherIsWorseMapConfig: MapConfig = {
   scheme: MAP_SCHEMES.men,
   zero: colors.mapLightZero,
-  mid: colors.mapMid,
+  mid: colors.mapMenMid,
   higherIsBetter: false,
 }
 
@@ -95,7 +95,7 @@ export const medicareHigherIsWorseMapConfig: MapConfig = {
 export const youthHigherIsWorseMapConfig: MapConfig = {
   scheme: MAP_SCHEMES.youth,
   zero: colors.mapLightZero,
-  mid: colors.mapMid,
+  mid: colors.mapYouthDarker,
   higherIsBetter: false,
 }
 
