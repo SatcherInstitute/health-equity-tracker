@@ -78,9 +78,15 @@ Tooling (not deployed)
   - ...
 
 <N> commits. Dev smoke: passed. CI: <state>.
+
+DAG plan (run on prod one at a time after the deploy, stopping on a failure)
+  1. <dag>.yml: <datasource file> (#<PR>)
+  ...
 ```
 
-Ask: "Publish $NEW_TAG to production?" Continue only on an explicit yes.
+Build the DAG plan from commits that change what a datasource writes (`python/datasources/` or `python/ingestion/`, beyond comments, types or tests). Map each changed file to its DAG as the root `AGENTS.md` describes; a shared `python/ingestion/` helper maps to every DAG whose datasource imports it. Confirm each DAG exists in the prod repo (`gh workflow list --repo SatcherInstitute/health-equity-tracker-prod`). With no pipeline changes, write "DAG plan: none".
+
+Ask: "Publish $NEW_TAG to production and run the DAG plan?" Continue only on an explicit yes. If the user accepts the release but not the plan, skip Step 7 and list the DAGs in the summary.
 
 ---
 
@@ -113,7 +119,15 @@ The release is already live, so failures here are warnings for a human to invest
 
 ---
 
-## Step 7: Start the nightly E2E run
+## Step 7: Run the DAG plan
+
+Run the accepted plan in the prod repo, one DAG at a time, in a single `run_in_background` call so it doesn't wait on you between DAGs. For each DAG: note its latest run id, `gh workflow run <dag>.yml --repo SatcherInstitute/health-equity-tracker-prod`, wait for a new run id to appear, then `gh run watch <id> --repo SatcherInstitute/health-equity-tracker-prod --exit-status`. Print each DAG's run URL and result. Stop at the first failure and report its URL; never rerun it yourself.
+
+Go on to Steps 8 and 9 while it runs. A milestone that waits on these DAGs closes only after they all succeed.
+
+---
+
+## Step 8: Start the nightly E2E run
 
 ```bash
 gh workflow run e2eScheduled.yml --ref main
@@ -122,7 +136,7 @@ gh run list --workflow e2eScheduled.yml --limit 1 --json url -q '.[0].url'
 
 ---
 
-## Step 8: Close finished milestones
+## Step 9: Close finished milestones
 
 A milestone is finished once its work is on production. Find the open milestones of the PRs this release shipped that have no open issues or PRs left:
 
@@ -134,7 +148,7 @@ for pr in $(git log --format=%s "$DIFF_BASE..$NEW_TAG" | grep -oE '[(]#[0-9]+[)]
 done | sort -u
 ```
 
-Close each one without asking, unless its description names an end state this release doesn't meet (a DAG rerun, a follow-up on another system); list those for the user instead.
+Close each one without asking, unless its description names an end state this release doesn't meet (a follow-up on another system, or a DAG rerun that hasn't succeeded yet); list those for the user instead.
 
 ```bash
 gh api -X PATCH "repos/{owner}/{repo}/milestones/<number>" -f state=closed -q .title
@@ -142,17 +156,16 @@ gh api -X PATCH "repos/{owner}/{repo}/milestones/<number>" -f state=closed -q .t
 
 ---
 
-## Step 9: Summary
+## Step 10: Summary
 
 ```
 Release: <tag> (<release URL>)
 Prod deploy: completed
 Prod smoke: <passed>/<total>
 Nightly E2E: <run URL>
+DAGs: <each DAG and its result, "declined" or "none">
 Milestones closed: <titles or none> (left open: <titles and why, or none>)
 
 What's Changed:
 <the release notes' list>
 ```
-
-If any pipeline or datasource code shipped, remind the user to rerun the affected DAGs from the prod repo's Actions tab.
