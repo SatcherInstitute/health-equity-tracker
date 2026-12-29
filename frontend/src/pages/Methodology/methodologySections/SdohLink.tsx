@@ -313,7 +313,10 @@ function TransportationMethodology() {
         not its transit or roads. Each PLACES release covers{' '}
         {PLACES_STATES_PER_RELEASE} states and the District of Columbia; a
         state's counties all come from the newest release covering it, so
-        counties in the states listed above show 2022. PLACES has no breakdowns
+        counties in the states listed above show 2022. Connecticut's counties
+        show "No data": PLACES reports Connecticut by the 9 planning regions
+        that replaced its counties in Census geography in 2022, and the
+        tracker's map still uses the 8 older counties. PLACES has no breakdowns
         by race and ethnicity, sex, or age, and its releases use different
         inputs, so the tracker shows no county history.
       </p>
