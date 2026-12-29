@@ -219,10 +219,7 @@ const CATEGORIES_LIST: Category[] = [
   {
     title: 'Social Determinants of Health',
     definition: '',
-    // Transportation is previewable before launch; delete the filter to launch
-    options: SDOH_CATEGORY_DROPDOWNIDS.filter(
-      (id) => id !== 'transportation' || flag('VITE_SHOW_TRANSPORTATION'),
-    ) as unknown as DropdownVarId[],
+    options: SDOH_CATEGORY_DROPDOWNIDS as unknown as DropdownVarId[],
   },
   {
     title: 'COVID-19',

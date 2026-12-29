@@ -1,9 +1,4 @@
-import { flag } from '../../featureFlags'
 import type { DataSourceMetadata, DatasetMetadata } from '../utils/DatasetTypes'
-
-// Hidden from the data catalog until the transportation topic, its first
-// consumer, launches
-const HIDE_UNTIL_LAUNCH = !flag('VITE_SHOW_TRANSPORTATION')
 
 export type DatasetIdCdcCdi =
   | 'cdc_cdi_data-alls_national_current'
@@ -98,7 +93,6 @@ export const DatasetMetadataMapCdcCdi: Record<
 }
 
 export const datasourceMetadataCdcCdi: DataSourceMetadata = {
-  hideFromUser: HIDE_UNTIL_LAUNCH,
   id: 'cdc_cdi',
   data_source_name: 'CDC Chronic Disease Indicators',
   data_source_acronym: 'CDC',

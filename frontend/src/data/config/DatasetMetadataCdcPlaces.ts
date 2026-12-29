@@ -1,9 +1,4 @@
-import { flag } from '../../featureFlags'
 import type { DataSourceMetadata, DatasetMetadata } from '../utils/DatasetTypes'
-
-// Hidden from the data catalog until the transportation topic, its first
-// consumer, launches
-const HIDE_UNTIL_LAUNCH = !flag('VITE_SHOW_TRANSPORTATION')
 
 export type DatasetIdCdcPlaces = 'cdc_places_data-alls_county_current'
 
@@ -20,7 +15,6 @@ export const DatasetMetadataMapCdcPlaces: Record<
 }
 
 export const datasourceMetadataCdcPlaces: DataSourceMetadata = {
-  hideFromUser: HIDE_UNTIL_LAUNCH,
   id: 'cdc_places',
   data_source_name: 'CDC PLACES',
   data_source_acronym: 'CDC',

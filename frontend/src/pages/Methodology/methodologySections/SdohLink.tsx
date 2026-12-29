@@ -4,8 +4,7 @@ import { datasourceMetadataAhr } from '../../../data/config/DatasetMetadataAhr'
 import { datasourceMetadataChr } from '../../../data/config/DatasetMetadataChr'
 import { dataSourceMetadataMap } from '../../../data/config/MetadataMap'
 import { METRIC_CONFIG } from '../../../data/config/MetricConfig'
-import { SDOH_CATEGORY_DROPDOWNIDS as ALL_SDOH_DROPDOWNIDS } from '../../../data/config/MetricConfigSDOH'
-import { flag } from '../../../featureFlags'
+import { SDOH_CATEGORY_DROPDOWNIDS } from '../../../data/config/MetricConfigSDOH'
 import HetTerm from '../../../styles/HetComponents/HetTerm'
 import HetTopicDemographics from '../../../styles/HetComponents/HetTopicDemographics'
 import { urlMap } from '../../../utils/externalUrls'
@@ -31,20 +30,12 @@ const ACS_CONDITION_EARLIEST_YEAR = '2012'
 const ACS_CONDITION_CURRENT_YEAR = '2022'
 const ACS_CONDITION_CURRENT_YEAR_RANGE_START = '2018'
 
-// Transportation is previewable before launch; delete the flag checks to launch
-const SHOW_TRANSPORTATION = flag('VITE_SHOW_TRANSPORTATION')
-
-const SDOH_CATEGORY_DROPDOWNIDS = ALL_SDOH_DROPDOWNIDS.filter(
-  (id) => id !== 'transportation' || SHOW_TRANSPORTATION,
-)
-
 const sdohDataSources = [
   dataSourceMetadataMap.acs,
   dataSourceMetadataMap.ahr,
   dataSourceMetadataMap.chr,
-  ...(SHOW_TRANSPORTATION
-    ? [dataSourceMetadataMap.cdc_places, dataSourceMetadataMap.cdc_cdi]
-    : []),
+  dataSourceMetadataMap.cdc_places,
+  dataSourceMetadataMap.cdc_cdi,
   dataSourceMetadataMap.geo_context,
 ]
 
@@ -174,7 +165,7 @@ function SdohLink() {
           race/ethnicity, age, and sex.
         </p>
 
-        {SHOW_TRANSPORTATION && <TransportationMethodology />}
+        <TransportationMethodology />
 
         <h3
           className='text-title mt-12 font-medium'
@@ -322,7 +313,10 @@ function TransportationMethodology() {
         not its transit or roads. Each PLACES release covers{' '}
         {PLACES_STATES_PER_RELEASE} states and the District of Columbia; a
         state's counties all come from the newest release covering it, so
-        counties in the states listed above show 2022. PLACES has no breakdowns
+        counties in the states listed above show 2022. Connecticut's counties
+        show "No data": PLACES reports Connecticut by the 9 planning regions
+        that replaced its counties in Census geography in 2022, and the
+        tracker's map still uses the 8 older counties. PLACES has no breakdowns
         by race and ethnicity, sex, or age, and its releases use different
         inputs, so the tracker shows no county history.
       </p>
