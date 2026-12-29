@@ -48,7 +48,7 @@ Every `_current` table is built with `dataset_utils.build_current_table(df, topi
 
 A source that publishes rates but no counts (AHR, CDI) gets shares by estimating each group's count as its rate times its ACS population (`dataset_utils.generate_estimated_total_col`), then `generate_pct_share_col_of_summed_alls`. That helper rebuilds "All" from the groups present, so a group with no rate drops out and the rest still total 100%. Null the shares for any place and year where a group lacks a rate, as `cdc_cdi.add_share_cols` does.
 
-The denominator must count the same people as the rate. `merge_intersectional_pop(..., age_specific_group="18+")` reads ACS age-by-race tables, which have a non-Hispanic version only for White; every other `_NH` group gets a population that includes Hispanic people (nationally, about 2.8 times the non-Hispanic count for Two or more races). Don't use it for a source's non-Hispanic race groups (#5476).
+The denominator must count the same people as the rate. `merge_intersectional_pop(..., age_specific_group="18+")` reads ACS age-by-race tables, which have a non-Hispanic version only for White; every other `_NH` group gets a population that includes Hispanic people (nationally, about 2.8 times the non-Hispanic count for Two or more races). Its 18+ sum also drops most adult ages for race rows, since the race tables use different age buckets. Don't use it for a source's non-Hispanic race groups: CDI and AHR publish rates only by race, with no adult counts, shares or inequity, until #5476 adds a matching population.
 
 ## Table metadata
 
