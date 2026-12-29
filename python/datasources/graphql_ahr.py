@@ -254,9 +254,19 @@ class GraphQlAHRData(DataSource):
         breakdown_df = generate_pct_share_col_of_summed_alls(breakdown_df, raw_to_share_all_ages_map, share_demo)
         breakdown_df = generate_pct_share_col_of_summed_alls(breakdown_df, raw_to_share_18plus, share_demo)
 
-        # build the 18+ population count and share cols; race/sex need an intersectional
-        # merge to get them, age can derive them from the adult buckets it already has
-        if demographic != std_col.AGE_COL:
+        ahr_pop18plus_col = std_col.AHR_18PLUS_POPULATION_RAW
+        ahr_pop_18plus_pct_col = std_col.AHR_18PLUS_POPULATION_PCT
+
+        # build the 18+ population count and share cols; sex needs an intersectional
+        # merge to get them, age can derive them from the adult buckets it already has.
+        # Race gets none, as in cdc_cdi: there is no adult population by race that matches
+        # AHR's non-Hispanic groups yet, so its 18+ counts, shares and inequity would be
+        # wrong (#5476). Suicide is all ages and keeps its shares.
+        if demographic == std_col.RACE_OR_HISPANIC_COL:
+            adult_derived_cols = [*RAW_TO_SHARE_18PLUS_MAP.keys(), *RAW_TO_SHARE_18PLUS_MAP.values()]
+            breakdown_df = breakdown_df.drop(columns=[col for col in adult_derived_cols if col in breakdown_df.columns])
+
+        elif demographic != std_col.AGE_COL:
 
             breakdown_df, pop_18plus_col = merge_intersectional_pop(
                 breakdown_df, geo_level, demographic, age_specific_group="18+"
@@ -276,7 +286,6 @@ class GraphQlAHRData(DataSource):
             )
 
             # all columns need to be provider-specific for the frontend
-            ahr_pop18plus_col = std_col.AHR_18PLUS_POPULATION_RAW
             # save the generated intersectional population column for later use writing to bq
             breakdown_df = breakdown_df.rename(columns={pop_18plus_col: ahr_pop18plus_col})
             self.intersectional_pop_cols.append(ahr_pop18plus_col)
@@ -300,7 +309,6 @@ class GraphQlAHRData(DataSource):
             breakdown_df[ahr_pop18plus_col] = breakdown_df[ahr_pop18plus_col].mask(
                 _rows_with_only_birth_outcome_topics(breakdown_df, share_demo)
             )
-            ahr_pop_18plus_pct_col = std_col.AHR_18PLUS_POPULATION_PCT
             breakdown_df = generate_pct_share_col_of_summed_alls(
                 breakdown_df, {ahr_pop18plus_col: ahr_pop_18plus_pct_col}, share_demo
             )
@@ -308,12 +316,10 @@ class GraphQlAHRData(DataSource):
         else:
             # For an age breakdown each adult bucket's 18+ population is its own population.
             # See ADULT_AGE_GROUPS_18PLUS for why finer buckets are excluded.
-            ahr_pop18plus_col = std_col.AHR_18PLUS_POPULATION_RAW
             breakdown_df[ahr_pop18plus_col] = breakdown_df[std_col.POPULATION_COL].where(
                 breakdown_df[std_col.AGE_COL].isin(ADULT_AGE_GROUPS_18PLUS)
             )
 
-            ahr_pop_18plus_pct_col = std_col.AHR_18PLUS_POPULATION_PCT
             breakdown_df = generate_pct_share_col_of_summed_alls(
                 breakdown_df, {ahr_pop18plus_col: ahr_pop_18plus_pct_col}, share_demo
             )
@@ -384,9 +390,8 @@ def _rows_with_only_birth_outcome_topics(df: pd.DataFrame, demo_col: str) -> pd.
     row must not count toward the 18+ population summed across groups.
 
     Any new rate-only topic should be masked here too. Severe maternal morbidity is rate-only
-    and does add such rows (it is the only measure reporting "Other Race" in some state-years),
-    but it is not masked yet: doing so would change already-published adult population shares,
-    which is being decided separately.
+    and adds such rows by race (it is the only measure reporting "Other Race" in some
+    state-years); that matters again once race regains adult population shares (#5476).
     """
     birth_outcome_cols = set(AHR_MEASURES_TO_RATES_MAP_BIRTH_OUTCOMES.values())
     other_topic_cols = [

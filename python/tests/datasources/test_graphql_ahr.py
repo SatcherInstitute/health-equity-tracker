@@ -392,10 +392,11 @@ def test_infant_mortality_write_to_bq_sex_state(mock_fetch: mock.MagicMock, mock
 def test_birth_outcome_only_groups_leave_adult_pop_shares_unchanged(
     mock_fetch: mock.MagicMock, mock_add: mock.MagicMock
 ):
-    """AHR reports birth outcomes for race groups that no adult measure covers (here
-    Multiracial). Those group rows must not join the 18+ population summed across groups,
-    or every other group's adult population share, and the inequity of the adult topics
-    compared against it, would shift just because a birth-outcome topic was added."""
+    """AHR can report a birth outcome for a group that no adult measure covers (here
+    infant mortality for Male, with asthma reported only for Female). That group row must
+    not join the 18+ population summed across groups, or every other group's adult
+    population share, and the inequity of the adult topics compared against it, would
+    shift just because a birth-outcome topic was added."""
 
     def rows(name, value):
         return {
@@ -404,13 +405,11 @@ def test_birth_outcome_only_groups_leave_adult_pop_shares_unchanged(
 
     adult_only = [
         rows("Asthma", 10.0),
-        rows("Asthma - Black", 12.0),
-        rows("Asthma - White", 9.0),
+        rows("Asthma - Female", 12.0),
     ]
     with_birth_outcomes = adult_only + [
         rows("Infant Mortality", 7.0),
-        rows("Infant Mortality - Black", 12.0),
-        rows("Infant Mortality - Multiracial", 6.0),
+        rows("Infant Mortality - Male", 8.0),
     ]
 
     def run(response):
@@ -418,27 +417,21 @@ def test_birth_outcome_only_groups_leave_adult_pop_shares_unchanged(
         mock_fetch.side_effect = lambda *_args: response
         mock_add.reset_mock()
         GraphQlAHRData().write_to_bq(
-            "dataset",
-            "gcs_bucket",
-            demographic="race_and_ethnicity",
-            geographic="state",
-            category="non-behavioral_health",
+            "dataset", "gcs_bucket", demographic="sex", geographic="state", category="non-behavioral_health"
         )
-        mock_fetch.assert_called_once_with("race_and_ethnicity", "state", "non-behavioral_health")
+        mock_fetch.assert_called_once_with("sex", "state", "non-behavioral_health")
         (current_df, _, current_table), (historical_df, _, historical_table) = [
             call[0] for call in mock_add.call_args_list
         ]
-        assert current_table == "non-behavioral_health_race_and_ethnicity_state_current"
-        assert historical_table == "non-behavioral_health_race_and_ethnicity_state_historical"
-        by_group = std_col.RACE_OR_HISPANIC_COL
-        return current_df.set_index(by_group), historical_df.set_index(by_group)
+        assert current_table == "non-behavioral_health_sex_state_current"
+        assert historical_table == "non-behavioral_health_sex_state_historical"
+        return current_df.set_index(std_col.SEX_COL), historical_df.set_index(std_col.SEX_COL)
 
     current_before, historical_before = run(adult_only)
     current_after, historical_after = run(with_birth_outcomes)
 
-    multiracial = std_col.Race.MULTI_NH.race_and_ethnicity
-    assert current_after.loc[multiracial, "infant_mortality_per_100k"] == 600.0
-    assert pd.isna(current_after.loc[multiracial, std_col.AHR_18PLUS_POPULATION_PCT])
+    assert current_after.loc["Male", "infant_mortality_per_100k"] == 800.0
+    assert pd.isna(current_after.loc["Male", std_col.AHR_18PLUS_POPULATION_PCT])
     for group in current_before.index:
         assert (
             current_after.loc[group, std_col.AHR_18PLUS_POPULATION_PCT]
@@ -448,6 +441,28 @@ def test_birth_outcome_only_groups_leave_adult_pop_shares_unchanged(
             historical_after.loc[group, "asthma_pct_relative_inequity"]
             == historical_before.loc[group, "asthma_pct_relative_inequity"]
         )
+
+
+@mock.patch("ingestion.gcs_to_bq_util.add_df_to_bq", return_value=None)
+@mock.patch("datasources.graphql_ahr.fetch_ahr_data_from_graphql", side_effect=_fetch_ahr_data_from_graphql)
+def test_race_tables_have_no_adult_population_shares(_mock_fetch: mock.MagicMock, mock_add_df_to_bq: mock.MagicMock):
+    """Race gets no adult (18+) counts, shares or inequity until there is an adult population
+    by race that matches AHR's non-Hispanic groups (#5476). Suicide is all ages, uses the
+    non-Hispanic population by race, and keeps its shares."""
+    GraphQlAHRData().write_to_bq(
+        "dataset", "gcs_bucket", demographic="race_and_ethnicity", geographic="state", category="behavioral_health"
+    )
+    (current_df, _, _), (historical_df, _, _) = [call[0] for call in mock_add_df_to_bq.call_args_list]
+    columns = set(current_df.columns) | set(historical_df.columns)
+
+    for prefix in ["depression", "excessive_drinking", "frequent_mental_distress", "non_medical_drug_use"]:
+        for suffix in ["estimated_total", "pct_share", "pct_relative_inequity"]:
+            assert f"{prefix}_{suffix}" not in columns
+    assert std_col.AHR_18PLUS_POPULATION_RAW not in columns
+    assert std_col.AHR_18PLUS_POPULATION_PCT not in columns
+
+    assert current_df["suicide_pct_share"].notna().any()
+    assert historical_df["suicide_pct_relative_inequity"].notna().any()
 
 
 def test_infant_mortality_zero_is_treated_as_suppressed():

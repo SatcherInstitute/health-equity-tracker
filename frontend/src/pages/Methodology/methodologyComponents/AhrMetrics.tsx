@@ -50,6 +50,17 @@ export default function AhrMetrics({ category }: AhrMetricsProps) {
   return (
     <>
       <p>{getCategoryText()}</p>
+      {category && (
+        <p>
+          By race and ethnicity, topics measured among adults show rates only,
+          with no share of cases, population share, or relative inequity. AHR
+          counts Hispanic adults only in the Hispanic group, and the tracker
+          does not yet have adult populations by race measured the same way, so
+          the estimated counts behind those figures would be inaccurate.
+          {category === 'behavioral-health' &&
+            ' Suicide covers all ages and keeps its shares by race and ethnicity.'}
+        </p>
+      )}
       {showFormula && (
         <FormulaFormat
           leftSide='5% rate'
