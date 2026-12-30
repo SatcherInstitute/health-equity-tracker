@@ -367,14 +367,9 @@ def percent_avoid_rounding_to_zero(
     denominator = pd.to_numeric(denominator)
     pct = numerator / denominator.where(denominator != 0) * 100
 
-    # Python's round, not Series.round: numpy rounds by scaling, which can round a value
-    # just under a tie (20.949999...) up, where Python rounds the exact float correctly.
-    def round_to(decimals):
-        return pct.map(lambda value: round(value, decimals), na_action="ignore").astype(float)
-
-    rounded = round_to(default_decimals)
+    rounded = pct.round(default_decimals)
     for decimals in range(default_decimals + 1, max_decimals + 1):
-        rounded = rounded.where((rounded != 0) | (numerator == 0), round_to(decimals))
+        rounded = rounded.where((rounded != 0) | (numerator == 0), pct.round(decimals))
 
     return rounded
 
