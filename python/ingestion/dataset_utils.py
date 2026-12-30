@@ -213,9 +213,6 @@ def generate_pct_share_col_with_unknowns(
 def _generate_pct_share_col(
     df, raw_count_to_pct_share: dict[str, str], breakdown_col: str, all_val: str
 ):  # pylint: disable=unsubscriptable-object
-    def calc_pct_share(record, raw_count_col):
-        return percent_avoid_rounding_to_zero(record[raw_count_col], record[f"{raw_count_col}_all"])
-
     rename_cols = {}
     for raw_count_col in raw_count_to_pct_share.keys():
         rename_cols[raw_count_col] = f"{raw_count_col}_all"
@@ -249,7 +246,7 @@ def _generate_pct_share_col(
     df = pd.merge(df, alls, how="left", on=on_cols)
 
     for raw_count_col, pct_share_col in raw_count_to_pct_share.items():
-        df[pct_share_col] = df.apply(calc_pct_share, axis=1, args=(raw_count_col,))
+        df[pct_share_col] = percent_avoid_rounding_to_zero(df[raw_count_col], df[f"{raw_count_col}_all"])
 
     df = df.drop(columns=list(rename_cols.values()))
     return df.reset_index(drop=True)
@@ -356,23 +353,25 @@ def generate_pct_rate_col(df, raw_count_col, pop_col, pct_rate_col):
     return df
 
 
-def percent_avoid_rounding_to_zero(numerator, denominator, default_decimals=1, max_decimals=2):
-    """Calculates percentage to `default_decimals` number of decimal places. If
-    the percentage would round to 0, calculates with more decimal places until
+def percent_avoid_rounding_to_zero(
+    numerator: pd.Series, denominator: pd.Series, default_decimals=1, max_decimals=2
+) -> pd.Series:
+    """Calculates percentages to `default_decimals` number of decimal places. Where
+    a percentage would round to 0, calculates with more decimal places until
     either it doesn't round to 0, or until `max_decimals`. `default_decimals`
     and `max_decimals` should be >= -1 and `max_decimals` should be >=
-    `default_decimals`."""
+    `default_decimals`. A zero or missing denominator, or a missing numerator,
+    gives a null percentage."""
 
-    if (float(denominator) == 0.0) or (numerator is None) or (denominator is None):
-        return None
+    numerator = pd.to_numeric(numerator)
+    denominator = pd.to_numeric(denominator)
+    pct = numerator / denominator.where(denominator != 0) * 100
 
-    decimals = default_decimals
-    pct = round((float(numerator) / float(denominator) * 100), decimals)
-    while pct == 0 and numerator != 0 and decimals < max_decimals:
-        decimals += 1
-        pct = round((float(numerator) / float(denominator) * 100), decimals)
+    rounded = pct.round(default_decimals)
+    for decimals in range(default_decimals + 1, max_decimals + 1):
+        rounded = rounded.where((rounded != 0) | (numerator == 0), pct.round(decimals))
 
-    return pct
+    return rounded
 
 
 def ratio_round_to_None(numerator, denominator):

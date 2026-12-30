@@ -235,9 +235,20 @@ def testRatioRoundToNone():
 
 
 def testPercentAvoidRoundingToZero():
-    assert dataset_utils.percent_avoid_rounding_to_zero(1, 3) == 33.3
-    assert dataset_utils.percent_avoid_rounding_to_zero(1, 5000) == 0.02
-    assert dataset_utils.percent_avoid_rounding_to_zero(1, 0) is None
+    cases = [
+        # (numerator, denominator, expected percent)
+        (1, 3, 33.3),
+        (1, 5000, 0.02),  # rounds to 0 at 1 decimal place, so takes a 2nd
+        (1, 0, None),  # zero denominator
+        (0, 5, 0.0),  # a true zero stays 0
+        (None, 5, None),  # missing numerator
+        (1, 1_000_000, 0.0),  # still 0 at 2 decimal places, the maximum
+    ]
+    numerator, denominator, expected = (pd.Series(col, dtype=float) for col in zip(*cases))
+
+    pct = dataset_utils.percent_avoid_rounding_to_zero(numerator, denominator)
+
+    pd.testing.assert_series_equal(pct, expected)
 
 
 def testAddSumOfRows():
