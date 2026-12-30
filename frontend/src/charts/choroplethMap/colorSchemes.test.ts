@@ -109,6 +109,35 @@ describe('getStrokeColor', () => {
   })
 })
 
+describe('topic colors for a single geography', () => {
+  it.each([
+    ['men', mapGlobals.menHigherIsWorseMapConfig, colors.mapMenMid],
+    ['youth', mapGlobals.youthHigherIsWorseMapConfig, colors.mapYouthDarker],
+  ] as const)(
+    'uses the %s palette for both map and summary legend',
+    (_, config, expected) => {
+      const fill = getFillColor({
+        d: feature('01'),
+        dataMap: new Map([['01', { value: 12 } as MetricData]]),
+        colorScale: null,
+        mapConfig: config,
+        isExtremesMode: false,
+        isMultiMap: false,
+      })
+      const legend = createColorScale({
+        data: [{ rate: 12 }],
+        metricId: 'rate' as MetricConfig['metricId'],
+        mapConfig: config,
+        isUnknown: false,
+        isPhrmaAdherence: false,
+        isSummaryLegend: true,
+      })
+      expect(fill).toBe(expected)
+      expect(legend(12)).toBe(expected)
+    },
+  )
+})
+
 describe('createColorScale', () => {
   const data = [1, 2, 3, 4, 5, 6, 7, 8].map((rate) => ({ rate }))
   const scale = (mapConfig: MapConfig, isUnknown = false) =>
