@@ -45,7 +45,7 @@ platformdirs==4.14.2
 pluggy==1.7.0
 proto-plus==1.28.0  # 1.29.0+ requires protobuf 6 (see protobuf pin below)
 protobuf>=3.20.2,<6.0.0      # Critical constraint
-pyarrow==23.0.1
+pyarrow==26.0.1
 pyasn1-modules==0.4.1
 pyasn1==0.6.5
 pycparser==2.23
