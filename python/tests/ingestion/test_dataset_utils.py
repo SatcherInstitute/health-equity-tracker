@@ -235,9 +235,13 @@ def testRatioRoundToNone():
 
 
 def testPercentAvoidRoundingToZero():
-    assert dataset_utils.percent_avoid_rounding_to_zero(1, 3) == 33.3
-    assert dataset_utils.percent_avoid_rounding_to_zero(1, 5000) == 0.02
-    assert dataset_utils.percent_avoid_rounding_to_zero(1, 0) is None
+    numerator = pd.Series([1, 1, 1, 0, None, 1])
+    denominator = pd.Series([3, 5000, 0, 5, 5, 1_000_000])
+    pct = dataset_utils.percent_avoid_rounding_to_zero(numerator, denominator)
+    # 1 in a million rounds to 0 even at 2 decimal places, the maximum
+    assert pct.tolist()[:2] + pct.tolist()[3:4] + pct.tolist()[5:] == [33.3, 0.02, 0.0, 0.0]
+    assert pd.isna(pct[2])
+    assert pd.isna(pct[4])
 
 
 def testAddSumOfRows():
